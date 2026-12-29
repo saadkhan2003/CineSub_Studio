@@ -1,3 +1,4 @@
+use super::icons::Icon;
 use super::shell::truncate_middle;
 use super::waveform_render::{cached_minimap_pixels, cached_waveform_pixels, nice_ruler_step_s};
 use crate::settings::StudioLayout;
@@ -83,33 +84,37 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         format!("{:.1}m", view_span_s / 60.0)
     };
 
-    // ─── Zone 1: Clean 3-Cluster NLE Command Toolbar ─────────────────────────
+    // ─── Zone 1: Clean 3-Cluster Material 3 NLE Command Toolbar ──────────────
     let undo_cluster = row()
-        .padding(1.5)
-        .gap(1.0)
-        .radius(p.r_sm)
+        .padding(2.0)
+        .gap(2.0)
+        .radius(14.0)
         .fill(p.input_bg)
         .border(1.0, p.border)
         .child(
-            ui::button_sm(
+            ui::button_sm_icon(
                 p,
                 "st-undo",
-                "↶",
+                Icon::Undo,
+                "",
                 if can_undo { BtnVariant::Ghost } else { BtnVariant::Disabled },
             )
-            .h(p.sz(21.0))
-            .px(5.0)
+            .w(p.sz(26.0))
+            .h(p.sz(22.0))
+            .px(0.0)
             .on_press(|s: &mut State| s.undo()),
         )
         .child(
-            ui::button_sm(
+            ui::button_sm_icon(
                 p,
                 "st-redo",
-                "↷",
+                Icon::Redo,
+                "",
                 if can_redo { BtnVariant::Ghost } else { BtnVariant::Disabled },
             )
-            .h(p.sz(21.0))
-            .px(5.0)
+            .w(p.sz(26.0))
+            .h(p.sz(22.0))
+            .px(0.0)
             .on_press(|s: &mut State| s.redo()),
         );
 
@@ -117,11 +122,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         .gap(4.0)
         .center_y()
         .child(
-            ui::button_sm_kbd(
+            ui::button_sm_icon(
                 p,
                 "tl-play-sel",
-                if drag_range.is_some() { "▶ Sel" } else { "▶ Cue" },
-                if compact_wf { "" } else { "P" },
+                Icon::Play,
+                if drag_range.is_some() { "Sel" } else { "Cue" },
                 if drag_range.is_some() {
                     BtnVariant::Primary
                 } else if has_sel {
@@ -130,32 +135,32 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                     BtnVariant::Outline
                 },
             )
-            .h(p.sz(24.0))
-            .px(btn_px)
+            .h(p.sz(26.0))
+            .px(btn_px + 3.0)
             .on_press(|s: &mut State| s.play_waveform_selection_or_cue()),
         )
         .child(
-            ui::button_sm_kbd(
+            ui::button_sm_icon(
                 p,
                 "tl-add-cue",
-                if drag_range.is_some() { "+Sel" } else { "+Cue" },
-                if compact_wf { "" } else { "N" },
+                Icon::Plus,
+                if drag_range.is_some() { "Sel" } else { "Cue" },
                 if drag_range.is_some() {
                     BtnVariant::Primary
                 } else {
                     BtnVariant::Outline
                 },
             )
-            .h(p.sz(24.0))
-            .px(btn_px)
+            .h(p.sz(26.0))
+            .px(btn_px + 3.0)
             .on_press(|s: &mut State| s.insert_cue_from_selection_or_playhead()),
         )
         .child(
-            ui::button_sm_kbd(
+            ui::button_sm_icon(
                 p,
                 "tl-rescue-sel",
-                if compact_wf { "Rescue" } else { "✨ Rescue Sel" },
-                if compact_wf { "" } else { "⇧T" },
+                Icon::Wand,
+                if compact_wf { "Rescue" } else { "Rescue Sel" },
                 if s.is_running() {
                     BtnVariant::Disabled
                 } else if drag_range.is_some() {
@@ -164,15 +169,15 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                     BtnVariant::Outline
                 },
             )
-            .h(p.sz(24.0))
-            .px(btn_px)
+            .h(p.sz(26.0))
+            .px(btn_px + 3.0)
             .on_press(|s: &mut State| s.start_rescue_transcribe_selection()),
         );
 
     let timing_cluster = row()
-        .padding(1.5)
+        .padding(2.0)
         .gap(1.0)
-        .radius(p.r_sm)
+        .radius(14.0)
         .fill(p.input_bg)
         .border(1.0, p.border)
         .child(
@@ -183,8 +188,8 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 if compact_wf { "" } else { "I" },
                 BtnVariant::Ghost,
             )
-            .h(p.sz(21.0))
-            .px(5.5)
+            .h(p.sz(22.0))
+            .px(7.0)
             .on_press(|s: &mut State| s.set_selected_in_from_playhead()),
         )
         .child(
@@ -195,8 +200,8 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 if compact_wf { "" } else { "O" },
                 BtnVariant::Ghost,
             )
-            .h(p.sz(21.0))
-            .px(5.5)
+            .h(p.sz(22.0))
+            .px(7.0)
             .on_press(|s: &mut State| s.set_selected_out_from_playhead()),
         )
         .child(
@@ -211,21 +216,21 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                     BtnVariant::Ghost
                 },
             )
-            .h(p.sz(21.0))
-            .px(5.5)
+            .h(p.sz(22.0))
+            .px(7.0)
             .on_press(|s: &mut State| s.loop_selected_cue = !s.loop_selected_cue),
         );
 
-    // Center Digital LCD Timecode Display
+    // Center Digital LCD Timecode Pill
     let mut center_lcd = row()
         .key("tl-live-tc")
-        .h(p.sz(24.0))
-        .px(10.0)
+        .h(p.sz(26.0))
+        .px(12.0)
         .gap(6.0)
         .center_y()
-        .radius(p.r_sm)
+        .radius(13.0)
         .fill(p.bg)
-        .border(1.0, p.border_strong)
+        .border(1.0, p.border)
         .child(
             text(format_short_ts((s.player_time_s * 1000.0).round() as i64))
                 .font(rune::tok::TextStyle::new(11.5, 700.0).mono())

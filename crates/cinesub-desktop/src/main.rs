@@ -311,7 +311,7 @@ fn scene_studio_audio(s: &mut State) {
 fn scene_studio_light(s: &mut State) {
     scene_studio(s);
     s.settings.theme = ThemeMode::CrispLight;
-    s.settings.accent = AccentColor::Zinc;
+    s.settings.accent = AccentColor::Indigo;
 }
 
 fn scene_settings(s: &mut State) {

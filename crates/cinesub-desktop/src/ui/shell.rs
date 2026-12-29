@@ -3,6 +3,7 @@ use super::cue_ai_modal::studio_single_cue_ai_overlay;
 use super::dashboard::page_dashboard;
 use super::dropdown::dropdown_overlay;
 use super::glossaries::page_glossaries;
+use super::icons::{Icon, icon_el};
 use super::onboarding::onboarding_overlay;
 use super::sidebar::left_sidebar;
 use super::studio_layouts::{page_studio, studio_layout_picker_overlay};
@@ -77,7 +78,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
             Phase::Down => {
                 if d.clicks == 2 {
-                    s.settings.sidebar_width = 216.0;
+                    s.settings.sidebar_width = 232.0;
                     let _ = s.settings.save();
                     return;
                 }
@@ -180,11 +181,11 @@ fn top_header(s: &State, p: &Palette) -> El {
 
     let file_chip = row()
         .key("header-file-chip")
-        .h(p.sz(28.0))
-        .px(10.0)
-        .gap(6.0)
+        .h(p.sz(30.0))
+        .px(12.0)
+        .gap(7.0)
         .center_y()
-        .radius(p.r_sm)
+        .radius(15.0)
         .fill(p.card)
         .border(1.0, p.border)
         .cursor(Cursor::Pointer)
@@ -196,12 +197,11 @@ fn top_header(s: &State, p: &Palette) -> El {
                 s.page = NavPage::Studio;
             }
         })
-        .child(
-            el().w(6.0)
-                .h(6.0)
-                .radius(3.0)
-                .fill(if has_media { p.success } else { p.fg_muted }),
-        )
+        .child(icon_el(
+            Icon::Film,
+            p.sz(13.5),
+            if has_media { p.success } else { p.fg_muted },
+        ))
         .child(
             text(if has_media {
                 truncate_middle(&file_name, 30)
@@ -218,22 +218,25 @@ fn top_header(s: &State, p: &Palette) -> El {
     } else if !ready {
         "No Models"
     } else {
-        "▶ Transcribe"
+        "Transcribe"
     };
 
     let mut bar = row()
         .key("top-header")
         .w_full()
-        .h(p.sz(48.0))
+        .h(p.sz(52.0))
         .px(14.0)
         .gap(8.0)
         .center_y()
         .fill(p.bg)
         .child(
-            ui::button_sm(p, "hdr-toggle-sb", "☰", BtnVariant::Ghost).on_press(|s: &mut State| {
-                s.settings.show_sidebar = !s.settings.show_sidebar;
-                let _ = s.settings.save();
-            }),
+            ui::button_sm_icon(p, "hdr-toggle-sb", Icon::Menu, "", BtnVariant::Ghost)
+                .w(p.sz(32.0))
+                .px(0.0)
+                .on_press(|s: &mut State| {
+                    s.settings.show_sidebar = !s.settings.show_sidebar;
+                    let _ = s.settings.save();
+                }),
         )
         .child(text(s.page.title()).font(p.font_h2()).color(p.fg));
 
@@ -246,12 +249,24 @@ fn top_header(s: &State, p: &Palette) -> El {
     if show_media_pickers {
         bar = bar
             .child(
-                ui::button_sm_kbd(p, "hdr-open-vid", "Media", "⌃O", BtnVariant::Outline)
-                    .on_press(|s: &mut State| s.start_file_picker(false, false)),
+                ui::button_sm_icon(
+                    p,
+                    "hdr-open-vid",
+                    Icon::FolderOpen,
+                    "Media",
+                    BtnVariant::Outline,
+                )
+                .on_press(|s: &mut State| s.start_file_picker(false, false)),
             )
             .child(
-                ui::button_sm(p, "hdr-open-srt", "Subs", BtnVariant::Ghost)
-                    .on_press(|s: &mut State| s.start_file_picker(true, false)),
+                ui::button_sm_icon(
+                    p,
+                    "hdr-open-srt",
+                    Icon::Subtitles,
+                    "Subs",
+                    BtnVariant::Ghost,
+                )
+                .on_press(|s: &mut State| s.start_file_picker(true, false)),
             );
     }
 
@@ -301,7 +316,7 @@ fn top_header(s: &State, p: &Palette) -> El {
 
     if show_save_actions {
         bar = bar.child(
-            ui::button_sm_kbd(p, "hdr-save-tr", save_label, "⌃S", BtnVariant::Outline)
+            ui::button_sm_icon(p, "hdr-save-tr", Icon::Save, save_label, BtnVariant::Outline)
                 .on_press(|s: &mut State| s.export_current(s.settings.output_format)),
         );
         if s.has_translations() {
@@ -339,11 +354,11 @@ fn top_header(s: &State, p: &Palette) -> El {
         );
     } else if show_transcribe_cta {
         bar = bar.child(
-            ui::button_kbd(
+            ui::button_icon(
                 p,
                 "hdr-primary-run",
+                Icon::Play,
                 start_label,
-                "F5",
                 if running || !ready {
                     BtnVariant::Disabled
                 } else {
@@ -357,11 +372,11 @@ fn top_header(s: &State, p: &Palette) -> El {
     if s.page == NavPage::Studio {
         bar = bar
             .child(
-                ui::button_sm_kbd(
+                ui::button_sm_icon(
                     p,
                     "hdr-studio-layouts",
-                    format!("⊞ L{}/9", s.settings.studio_layout.number()),
-                    "⌃L",
+                    Icon::LayoutGrid,
+                    format!("L{}/9", s.settings.studio_layout.number()),
                     if s.layout_picker_open {
                         BtnVariant::AccentSoft
                     } else {
@@ -373,9 +388,10 @@ fn top_header(s: &State, p: &Palette) -> El {
                 }),
             )
             .child(
-                ui::button_sm(
+                ui::button_sm_icon(
                     p,
                     "hdr-toggle-panel",
+                    Icon::PanelRight,
                     if s.settings.show_right_panel {
                         "Inspector"
                     } else {
@@ -519,63 +535,100 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
                 .child(text("+").font(p.font_mono_sm()).color(p.fg_muted)), "st-zm-in"),
         );
 
-    let theme_ctrl = ui::studio_control(p, el()
-        .key("st-theme")
-        .px(6.0)
-        .py(2.0)
-        .radius(2.0)
-        .cursor(Cursor::Pointer)
-        .hover_fill(p.hover)
-        .on_press(|s: &mut State| s.toggle_theme())
-        .child(
-            text(if p.is_light { "Dark" } else { "Light" })
-                .font(p.font_mono_sm())
-                .color(p.fg_secondary),
-        ), "st-theme");
+    let theme_ctrl = ui::studio_control(
+        p,
+        row()
+            .key("st-theme")
+            .px(7.0)
+            .py(2.0)
+            .gap(4.0)
+            .center_y()
+            .radius(10.0)
+            .cursor(Cursor::Pointer)
+            .hover_fill(p.hover)
+            .on_press(|s: &mut State| s.toggle_theme())
+            .child(icon_el(
+                if p.is_light { Icon::Moon } else { Icon::Sun },
+                p.sz(12.5),
+                p.fg_secondary,
+            ))
+            .child(
+                text(if p.is_light { "Dark" } else { "Light" })
+                    .font(p.font_mono_sm())
+                    .color(p.fg_secondary),
+            ),
+        "st-theme",
+    );
 
-    let tour_ctrl = ui::studio_control(p, row()
-        .key("st-tour")
-        .px(6.0)
-        .py(2.0)
-        .gap(4.0)
-        .center_y()
-        .radius(2.0)
-        .cursor(Cursor::Pointer)
-        .hover_fill(p.hover)
-        .on_press(|s: &mut State| {
-            if s.walkthrough_active {
-                s.finish_walkthrough_tour();
-            } else {
-                s.start_walkthrough_tour();
-            }
-        })
-        .child(
-            text(if s.walkthrough_active { "End Tour" } else { "Tour" })
+    let tour_ctrl = ui::studio_control(
+        p,
+        row()
+            .key("st-tour")
+            .px(7.0)
+            .py(2.0)
+            .gap(4.0)
+            .center_y()
+            .radius(10.0)
+            .cursor(Cursor::Pointer)
+            .hover_fill(p.hover)
+            .on_press(|s: &mut State| {
+                if s.walkthrough_active {
+                    s.finish_walkthrough_tour();
+                } else {
+                    s.start_walkthrough_tour();
+                }
+            })
+            .child(icon_el(
+                Icon::HelpCircle,
+                p.sz(12.5),
+                if s.walkthrough_active {
+                    p.accent
+                } else {
+                    p.fg_secondary
+                },
+            ))
+            .child(
+                text(if s.walkthrough_active {
+                    "End Tour"
+                } else {
+                    "Tour"
+                })
                 .font(p.font_mono_sm())
-                .color(if s.walkthrough_active { p.accent } else { p.fg_secondary }),
-        ), "st-tour");
+                .color(if s.walkthrough_active {
+                    p.accent
+                } else {
+                    p.fg_secondary
+                }),
+            ),
+        "st-tour",
+    );
 
-    let shortcuts_ctrl = ui::studio_control(p, row()
-        .key("st-shortcuts")
-        .px(6.0)
-        .py(2.0)
-        .gap(4.0)
-        .center_y()
-        .radius(2.0)
-        .cursor(Cursor::Pointer)
-        .hover_fill(p.hover)
-        .on_press(|s: &mut State| s.shortcuts_modal_open = !s.shortcuts_modal_open)
-        .child(text("Shortcuts").font(p.font_mono_sm()).color(p.fg_secondary)), "st-shortcuts");
+    let shortcuts_ctrl = ui::studio_control(
+        p,
+        row()
+            .key("st-shortcuts")
+            .px(7.0)
+            .py(2.0)
+            .gap(4.0)
+            .center_y()
+            .radius(10.0)
+            .cursor(Cursor::Pointer)
+            .hover_fill(p.hover)
+            .on_press(|s: &mut State| s.shortcuts_modal_open = !s.shortcuts_modal_open)
+            .child(icon_el(Icon::Keyboard, p.sz(12.5), p.fg_secondary))
+            .child(text("Shortcuts").font(p.font_mono_sm()).color(p.fg_secondary)),
+        "st-shortcuts",
+    );
 
     row()
         .key("bottom-bar")
         .w_full()
-        .h(p.sz(28.0))
+        .h(p.sz(30.0))
         .px(14.0)
         .gap(8.0)
         .center_y()
         .fill(p.sidebar)
-        .child(el().w(6.0).h(6.0).radius(1.0).fill(dot_color))
+        .child(el().w(7.0).h(7.0).radius(3.5).fill(dot_color))
         .child(
             text(truncate_middle(&msg, 90))
                 .font(p.font_small())

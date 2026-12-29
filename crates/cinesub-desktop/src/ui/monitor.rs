@@ -1,3 +1,4 @@
+use super::icons::Icon;
 use super::shell::truncate_middle;
 use super::studio_layouts::MonitorSizing;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
@@ -90,14 +91,14 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
         .key("mon-track-pills")
         .gap(2.0)
         .padding(2.0)
-        .radius(p.r_sm)
+        .radius(14.0)
         .fill(p.bg)
         .border(1.0, p.border)
         .child(
             el().key("mon-trk-orig")
-                .px(6.0)
+                .px(8.0)
                 .py(2.0)
-                .radius(p.r_sm)
+                .radius(12.0)
                 .cursor(Cursor::Pointer)
                 .fill(if track_mode == BurnTrackMode::OriginalOnly {
                     p.accent
@@ -128,9 +129,9 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
         )
         .child(
             el().key("mon-trk-tr")
-                .px(6.0)
+                .px(8.0)
                 .py(2.0)
-                .radius(p.r_sm)
+                .radius(12.0)
                 .cursor(Cursor::Pointer)
                 .fill(if track_mode == BurnTrackMode::TranslatedOnly {
                     p.accent
@@ -155,9 +156,9 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
         )
         .child(
             el().key("mon-trk-both")
-                .px(6.0)
+                .px(8.0)
                 .py(2.0)
-                .radius(p.r_sm)
+                .radius(12.0)
                 .cursor(Cursor::Pointer)
                 .fill(if track_mode == BurnTrackMode::Bilingual {
                     p.accent
@@ -477,12 +478,15 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                 .on_press(|s: &mut State| s.step_player_frames(-1)),
         )
         .child(
-            ui::button_sm(
+            ui::button_sm_icon(
                 p,
                 "tr-play",
-                if is_playing { "⏸" } else { "▶" },
+                if is_playing { Icon::Pause } else { Icon::Play },
+                "",
                 if is_playing { BtnVariant::AccentSoft } else { BtnVariant::Primary },
             )
+            .w(p.sz(34.0))
+            .px(0.0)
             .on_press(|s: &mut State| s.toggle_play()),
         )
         .child(
@@ -508,12 +512,19 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                 .on_press(|s: &mut State| s.cycle_playback_rate()),
         )
         .child(
-            ui::button_sm(
+            ui::button_sm_icon(
                 p,
                 "tr-mute",
-                if is_muted || s.player_volume <= 0.01 { "Mute" } else { "Vol" },
+                if is_muted || s.player_volume <= 0.01 {
+                    Icon::VolumeMute
+                } else {
+                    Icon::Volume
+                },
+                "",
                 BtnVariant::Ghost,
             )
+            .w(p.sz(28.0))
+            .px(0.0)
             .on_press(|s: &mut State| s.toggle_mute()),
         )
         .child(if !compact_tr {

@@ -1,3 +1,4 @@
+use super::icons::{Icon, icon_el};
 use crate::i18n::UiLocale;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
@@ -40,15 +41,15 @@ pub fn select_trigger(
     let mut trigger_row = row()
         .key(key.into())
         .w_full()
-        .h(p.sz(31.0))
-        .px(10.0)
-        .gap(7.0)
+        .h(p.sz(34.0))
+        .px(12.0)
+        .gap(8.0)
         .center_y()
-        .radius(p.r_sm)
+        .radius(10.0)
         .cursor(Cursor::Pointer)
         .fill(if is_open { p.selected } else { p.input_bg })
         .hover_fill(p.hover)
-        .border(1.0, if is_open { p.accent } else { p.border })
+        .border(if is_open { 1.5 } else { 1.0 }, if is_open { p.accent } else { p.border })
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.toggle_dropdown(kind))
         .child(
@@ -63,11 +64,15 @@ pub fn select_trigger(
         trigger_row = trigger_row.child(ui::badge(p, b_txt, b_var));
     }
 
-    trigger_row = trigger_row.child(
-        text(if is_open { "▴" } else { "▾" })
-            .font(p.font_small())
-            .color(if is_open { p.accent } else { p.fg_muted }),
-    );
+    trigger_row = trigger_row.child(icon_el(
+        if is_open {
+            Icon::ChevronUp
+        } else {
+            Icon::ChevronDown
+        },
+        p.sz(14.0),
+        if is_open { p.accent } else { p.fg_muted },
+    ));
 
     if let Some(lbl) = label {
         col()
@@ -507,11 +512,11 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<El> {
     let mut card = col()
         .key("dropdown-popover-card")
         .w(p.sz(480.0))
-        .padding(14.0)
-        .gap(10.0)
-        .radius(p.r_md)
+        .padding(18.0)
+        .gap(12.0)
+        .radius(20.0)
         .fill(p.popover)
-        .border(1.0, p.border_strong)
+        .border(1.0, p.border)
         .on_press(|_s: &mut State| {})
         .child(
             row()
@@ -521,32 +526,41 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<El> {
                 .child(
                     col()
                         .grow(1.0)
-                        .gap(1.0)
+                        .gap(2.0)
                         .child(text(title).font(p.font_h2()).color(p.fg))
                         .child(text(subtitle).font(p.font_micro()).color(p.fg_muted)),
                 )
                 .child(
-                    ui::button_sm_kbd(p, "dd-close", "Close", "Esc", BtnVariant::Ghost)
+                    ui::button_sm_icon(p, "dd-close", Icon::Close, "", BtnVariant::Ghost)
+                        .w(p.sz(30.0))
+                        .px(0.0)
                         .on_press(|s: &mut State| s.close_dropdown()),
                 ),
         );
 
     if searchable {
         card = card.child(
-            text_input(&s.dropdown_search, p.font_small())
-                .key("dd-search-input")
-                .label("Filter options")
-                .placeholder("Type to search...", p.fg_muted)
-                .color(p.fg)
+            row()
                 .w_full()
-                .h(p.sz(30.0))
-                .px(10.0)
-                .py(5.0)
-                .radius(p.r_sm)
+                .h(p.sz(36.0))
+                .px(12.0)
+                .gap(8.0)
+                .center_y()
+                .radius(18.0)
                 .fill(p.input_bg)
                 .border(1.0, p.border)
-                .focus_border(p.ring)
-                .on_edit(|s: &mut State| &mut s.dropdown_search),
+                .child(icon_el(Icon::Search, p.sz(14.5), p.fg_muted))
+                .child(
+                    text_input(&s.dropdown_search, p.font_small())
+                        .key("dd-search-input")
+                        .label("Filter options")
+                        .placeholder("Search...", p.fg_muted)
+                        .color(p.fg)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .py(4.0)
+                        .on_edit(|s: &mut State| &mut s.dropdown_search),
+                ),
         );
     }
 
@@ -616,23 +630,22 @@ fn dd_option_row(
     let mut r = row()
         .key(key)
         .w_full()
-        .px(10.0)
-        .py(7.0)
-        .gap(8.0)
+        .px(12.0)
+        .py(8.0)
+        .gap(10.0)
         .center_y()
-        .radius(p.r_sm)
+        .radius(14.0)
         .cursor(Cursor::Pointer)
         .fill(if active { p.accent_soft } else { rune::Color::TRANSPARENT })
         .hover_fill(if active { p.accent_soft } else { p.hover })
-        .border(1.0, if active { p.accent_border } else { rune::Color::TRANSPARENT })
         .motion(motion::SNAPPY)
         .on_press(on_press)
         .child(
-            el().w(p.sz(16.0)).center().child(
-                text(if active { "✓" } else { "" })
-                    .font(p.font_label())
-                    .color(p.accent),
-            ),
+            el().w(p.sz(18.0)).h(p.sz(18.0)).center().child(if active {
+                icon_el(Icon::Check, p.sz(15.0), p.accent)
+            } else {
+                el().w(1.0).h(1.0)
+            }),
         )
         .child(
             col()

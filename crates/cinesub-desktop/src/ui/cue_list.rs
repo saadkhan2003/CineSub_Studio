@@ -1,4 +1,5 @@
 use super::dashboard::setup_missing_banner;
+use super::icons::{Icon, icon_el};
 use super::shell::{job_status_banner, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{JobStatus, NavPage, SegmentFilter, State, StudioViewMode};
@@ -31,27 +32,41 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
             .center_y()
             .fill(p.sidebar)
             .child(
-                ui::studio_control(p, text_input(&s.search_query, p.font_small())
-                    .key("studio-search")
-                    .label("Filter subtitles")
-                    .placeholder("Search cues...", p.fg_muted)
-                    .color(p.fg)
+                row()
                     .grow(1.0)
-                    .min_w(p.sz(100.0))
-                    .h(p.sz(27.0))
-                    .px(8.0)
-                    .py(5.0)
-                    .radius(p.r_sm)
+                    .min_w(p.sz(110.0))
+                    .h(p.sz(30.0))
+                    .px(10.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(15.0)
                     .fill(p.input_bg)
                     .border(1.0, p.border)
-                    .focus_border(p.ring)
-                    .on_edit(|s: &mut State| &mut s.search_query), "studio-search"),
+                    .child(icon_el(Icon::Search, p.sz(13.5), p.fg_muted))
+                    .child(
+                        ui::studio_control(
+                            p,
+                            text_input(&s.search_query, p.font_small())
+                                .key("studio-search")
+                                .label("Filter subtitles")
+                                .placeholder(
+                                    if p.scale >= 1.15 { "Search…" } else { "Search cues…" },
+                                    p.fg_muted,
+                                )
+                                .color(p.fg)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .py(4.0)
+                                .on_edit(|s: &mut State| &mut s.search_query),
+                            "studio-search",
+                        ),
+                    ),
             )
             .child(
                 row()
                     .padding(2.0)
                     .gap(2.0)
-                    .radius(p.r_sm)
+                    .radius(15.0)
                     .fill(p.muted)
                     .border(1.0, p.border)
                     .child(filter_tab(
@@ -1260,18 +1275,18 @@ fn filter_tab(
 ) -> El {
     let button = el().key(key)
         .h(p.sz(25.0))
-        .px(9.0)
-        .radius(p.r_sm.min(2.0))
+        .px(10.0)
+        .radius(13.0)
         .center()
         .cursor(Cursor::Pointer)
-        .fill(if active { p.card } else { Color::TRANSPARENT })
-        .hover_fill(if active { p.card } else { p.hover })
+        .fill(if active { p.accent_soft } else { Color::TRANSPARENT })
+        .hover_fill(if active { p.accent_soft } else { p.hover })
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.filter = target)
         .child(
             text(label)
                 .font(p.font_small())
-                .color(if active { p.fg } else { p.fg_secondary }),
+                .color(if active { p.accent } else { p.fg_secondary }),
         );
     ui::studio_control(p, button, key)
 }

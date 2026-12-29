@@ -1,5 +1,6 @@
 use crate::settings::{AccentColor, AppSettings, ThemeMode};
 use crate::shortcuts::studio_button_shortcut;
+use crate::ui::icons::{Icon, icon_el};
 use cinesub_core::translate::TargetLanguage;
 use std::collections::BTreeMap;
 use rune::tok::motion;
@@ -102,98 +103,106 @@ impl Palette {
     pub fn from_settings(s: &AppSettings) -> Self {
         let scale = s.text_scale.clamp(0.80, 1.50);
         let cue_font_size = s.cue_font_size.clamp(11.0, 22.0);
-        let r_sm = s.corner_radius.clamp(0.0, 10.0);
-        let r_md = (r_sm + if r_sm > 0.0 { 1.0 } else { 0.0 }).min(12.0);
+        // Google Material Design 3 shape scale: 10px controls, 14px cards, full-pill buttons/nav
+        let r_sm = s.corner_radius.max(8.0).clamp(6.0, 14.0);
+        let r_md = (r_sm + 4.0).clamp(12.0, 18.0);
         let is_light = s.theme.is_light();
 
+        // Authentic Google Material 3 tonal color seeds (Google Blue default)
         let (accent, accent_hover, accent_fg, accent_soft, accent_border) = match (s.accent, is_light) {
             (AccentColor::Zinc, false) => (
-                rgb(250, 250, 250),
-                rgb(228, 228, 231),
-                rgb(9, 9, 11),
-                rgba(250, 250, 250, 0.10),
-                rgba(250, 250, 250, 0.28),
+                rgb(227, 227, 227),
+                rgb(245, 245, 245),
+                rgb(19, 19, 20),
+                rgba(227, 227, 227, 0.12),
+                rgba(227, 227, 227, 0.28),
             ),
             (AccentColor::Zinc, true) => (
-                rgb(24, 24, 27),
-                rgb(39, 39, 42),
-                rgb(250, 250, 250),
-                rgba(24, 24, 27, 0.08),
-                rgba(24, 24, 27, 0.26),
-            ),
-            (AccentColor::Indigo, false) => (
-                rgb(99, 102, 241),
-                rgb(129, 140, 248),
+                rgb(31, 31, 31),
+                rgb(55, 57, 60),
                 rgb(255, 255, 255),
-                rgba(99, 102, 241, 0.14),
-                rgba(99, 102, 241, 0.42),
+                rgba(31, 31, 31, 0.08),
+                rgba(31, 31, 31, 0.24),
+            ),
+            // Google Blue (Material You / Google AI Studio / Cloud / Drive)
+            (AccentColor::Indigo, false) => (
+                rgb(168, 199, 250),       // M3 Primary Dark (#a8c7fa)
+                rgb(211, 227, 253),       // M3 Primary Hover (#d3e3fd)
+                rgb(6, 46, 111),          // M3 On-Primary (#062e6f)
+                rgb(0, 74, 119),          // M3 Primary Tonal Container (#004a77)
+                rgba(168, 199, 250, 0.34),
             ),
             (AccentColor::Indigo, true) => (
-                rgb(79, 70, 229),
-                rgb(67, 56, 202),
-                rgb(255, 255, 255),
-                rgba(79, 70, 229, 0.10),
-                rgba(79, 70, 229, 0.34),
+                rgb(11, 87, 208),         // M3 Primary Light (#0b57d0)
+                rgb(8, 66, 160),          // M3 Primary Hover (#0842a0)
+                rgb(255, 255, 255),       // M3 On-Primary
+                rgb(211, 227, 253),       // M3 Primary Tonal Container (#d3e3fd)
+                rgba(11, 87, 208, 0.28),
             ),
+            // Gemini Purple
             (AccentColor::Violet, false) => (
-                rgb(139, 92, 246),
-                rgb(167, 139, 250),
-                rgb(255, 255, 255),
-                rgba(139, 92, 246, 0.15),
-                rgba(139, 92, 246, 0.42),
+                rgb(208, 188, 255),       // M3 Purple Primary Dark (#d0bcff)
+                rgb(234, 221, 255),
+                rgb(56, 30, 114),
+                rgb(79, 55, 139),
+                rgba(208, 188, 255, 0.35),
             ),
             (AccentColor::Violet, true) => (
-                rgb(124, 58, 237),
-                rgb(109, 40, 217),
+                rgb(103, 80, 164),        // M3 Baseline Purple Light (#6750a4)
+                rgb(85, 62, 146),
                 rgb(255, 255, 255),
-                rgba(124, 58, 237, 0.10),
-                rgba(124, 58, 237, 0.34),
+                rgb(234, 221, 255),
+                rgba(103, 80, 164, 0.28),
             ),
+            // Google Green
             (AccentColor::Emerald, false) => (
-                rgb(16, 185, 129),
-                rgb(52, 211, 153),
-                rgb(6, 20, 14),
-                rgba(16, 185, 129, 0.14),
-                rgba(16, 185, 129, 0.40),
+                rgb(129, 201, 149),       // Google Green 300 (#81c995)
+                rgb(168, 218, 181),
+                rgb(13, 56, 28),
+                rgb(15, 82, 35),
+                rgba(129, 201, 149, 0.35),
             ),
             (AccentColor::Emerald, true) => (
-                rgb(5, 150, 105),
-                rgb(4, 120, 87),
+                rgb(19, 115, 51),         // Google Green 700 (#137333)
+                rgb(13, 101, 45),
                 rgb(255, 255, 255),
-                rgba(5, 150, 105, 0.10),
-                rgba(5, 150, 105, 0.34),
+                rgb(206, 234, 214),
+                rgba(19, 115, 51, 0.28),
             ),
+            // Google Amber
             (AccentColor::Amber, false) => (
-                rgb(245, 158, 11),
-                rgb(251, 191, 36),
-                rgb(18, 12, 4),
-                rgba(245, 158, 11, 0.14),
-                rgba(245, 158, 11, 0.42),
+                rgb(253, 214, 99),        // Google Yellow 300 (#fdd663)
+                rgb(254, 229, 145),
+                rgb(63, 45, 0),
+                rgb(94, 67, 0),
+                rgba(253, 214, 99, 0.36),
             ),
             (AccentColor::Amber, true) => (
-                rgb(217, 119, 6),
-                rgb(180, 83, 9),
+                rgb(176, 96, 0),          // Google Yellow 800 (#b06000)
+                rgb(148, 78, 0),
                 rgb(255, 255, 255),
-                rgba(217, 119, 6, 0.11),
-                rgba(217, 119, 6, 0.35),
+                rgb(254, 239, 195),
+                rgba(176, 96, 0, 0.30),
             ),
+            // Google Red
             (AccentColor::Rose, false) => (
-                rgb(244, 63, 94),
-                rgb(251, 113, 133),
-                rgb(255, 255, 255),
-                rgba(244, 63, 94, 0.14),
-                rgba(244, 63, 94, 0.42),
+                rgb(242, 139, 130),       // Google Red 300 (#f28b82)
+                rgb(246, 174, 169),
+                rgb(96, 20, 16),
+                rgb(140, 29, 24),
+                rgba(242, 139, 130, 0.36),
             ),
             (AccentColor::Rose, true) => (
-                rgb(225, 29, 72),
-                rgb(190, 18, 60),
+                rgb(197, 34, 31),         // Google Red 700 (#c5221f)
+                rgb(165, 14, 14),
                 rgb(255, 255, 255),
-                rgba(225, 29, 72, 0.10),
-                rgba(225, 29, 72, 0.34),
+                rgb(250, 210, 207),
+                rgba(197, 34, 31, 0.28),
             ),
         };
 
         match s.theme {
+            // Authentic Google Material 3 Dark (Google AI Studio / Gemini / YouTube Studio)
             ThemeMode::ZincDark => Self {
                 is_light: false,
                 scale,
@@ -204,55 +213,43 @@ impl Palette {
                 urdu_translation: s.target_lang == TargetLanguage::Urdu,
                 r_sm,
                 r_md,
-                bg: rgb(10, 11, 15),
-                sidebar: rgb(13, 14, 19),
-                card: rgb(17, 19, 25),
-                popover: rgb(23, 25, 33),
-                muted: rgb(25, 28, 36),
-                hover: rgb(32, 36, 46),
-                selected: rgb(28, 32, 43),
-                input_bg: rgb(12, 13, 18),
-                border: rgb(34, 38, 49),
-                border_strong: rgb(56, 62, 78),
+                bg: rgb(19, 19, 20),           // --md-sys-color-surface (#131314)
+                sidebar: rgb(27, 28, 30),      // --md-sys-color-surface-container-low (#1b1c1e)
+                card: rgb(30, 31, 34),         // --md-sys-color-surface-container (#1e1f22)
+                popover: rgb(40, 42, 46),      // --md-sys-color-surface-container-high (#282a2e)
+                muted: rgb(46, 48, 53),        // --md-sys-color-surface-container-highest (#2e3035)
+                hover: rgb(54, 57, 63),
+                selected: rgb(39, 44, 54),
+                input_bg: rgb(21, 22, 24),     // --md-sys-color-surface-container-lowest
+                border: rgb(51, 53, 58),       // --md-sys-color-outline-variant (#33353a)
+                border_strong: rgb(92, 95, 102), // --md-sys-color-outline
                 ring: accent,
-                fg: rgb(248, 250, 252),
-                fg_secondary: rgb(163, 171, 186),
-                fg_muted: rgb(113, 122, 140),
-                primary: if s.accent == AccentColor::Zinc {
-                    rgb(250, 250, 250)
-                } else {
-                    accent
-                },
-                primary_hover: if s.accent == AccentColor::Zinc {
-                    rgb(228, 228, 231)
-                } else {
-                    accent_hover
-                },
-                primary_fg: if s.accent == AccentColor::Zinc {
-                    rgb(9, 9, 11)
-                } else {
-                    accent_fg
-                },
+                fg: rgb(227, 227, 227),        // --md-sys-color-on-surface (#e3e3e3)
+                fg_secondary: rgb(196, 199, 197), // --md-sys-color-on-surface-variant (#c4c7c5)
+                fg_muted: rgb(142, 145, 143),  // #8e918f
+                primary: accent,
+                primary_hover: accent_hover,
+                primary_fg: accent_fg,
                 accent,
                 accent_hover,
                 accent_fg,
                 accent_soft,
                 accent_border,
-                success: rgb(52, 211, 153),
-                success_soft: rgba(16, 185, 129, 0.13),
-                success_border: rgba(16, 185, 129, 0.34),
-                warning: rgb(251, 191, 36),
-                warning_soft: rgba(245, 158, 11, 0.13),
-                warning_border: rgba(245, 158, 11, 0.35),
-                info: rgb(56, 189, 248),
-                info_soft: rgba(56, 189, 248, 0.12),
-                info_border: rgba(56, 189, 248, 0.34),
-                destructive: rgb(248, 113, 113),
-                destructive_soft: rgba(239, 68, 68, 0.13),
-                destructive_border: rgba(239, 68, 68, 0.36),
-                destructive_fg: rgb(255, 255, 255),
-                switch_off: rgb(42, 46, 58),
-                switch_knob: rgb(250, 250, 250),
+                success: rgb(129, 201, 149),   // Google Green 300
+                success_soft: rgba(129, 201, 149, 0.14),
+                success_border: rgba(129, 201, 149, 0.34),
+                warning: rgb(253, 214, 99),    // Google Yellow 300
+                warning_soft: rgba(253, 214, 99, 0.14),
+                warning_border: rgba(253, 214, 99, 0.35),
+                info: rgb(127, 207, 255),      // Google Cyan 300
+                info_soft: rgba(127, 207, 255, 0.13),
+                info_border: rgba(127, 207, 255, 0.34),
+                destructive: rgb(242, 139, 130), // Google Red 300
+                destructive_soft: rgba(242, 139, 130, 0.14),
+                destructive_border: rgba(242, 139, 130, 0.36),
+                destructive_fg: rgb(96, 20, 16),
+                switch_off: rgb(51, 53, 58),
+                switch_knob: rgb(227, 227, 227),
             },
             ThemeMode::OledBlack => Self {
                 is_light: false,
@@ -265,55 +262,44 @@ impl Palette {
                 r_sm,
                 r_md,
                 bg: rgb(0, 0, 0),
-                sidebar: rgb(7, 7, 10),
-                card: rgb(12, 13, 17),
-                popover: rgb(18, 20, 25),
-                muted: rgb(20, 22, 28),
-                hover: rgb(28, 30, 38),
-                selected: rgb(24, 26, 34),
-                input_bg: rgb(7, 8, 11),
-                border: rgb(32, 34, 42),
-                border_strong: rgb(54, 58, 68),
+                sidebar: rgb(12, 13, 15),
+                card: rgb(18, 19, 22),
+                popover: rgb(28, 30, 34),
+                muted: rgb(32, 34, 39),
+                hover: rgb(42, 45, 51),
+                selected: rgb(30, 35, 45),
+                input_bg: rgb(10, 11, 13),
+                border: rgb(40, 42, 48),
+                border_strong: rgb(74, 78, 88),
                 ring: accent,
-                fg: rgb(250, 250, 250),
-                fg_secondary: rgb(161, 166, 178),
-                fg_muted: rgb(112, 118, 132),
-                primary: if s.accent == AccentColor::Zinc {
-                    rgb(250, 250, 250)
-                } else {
-                    accent
-                },
-                primary_hover: if s.accent == AccentColor::Zinc {
-                    rgb(228, 228, 231)
-                } else {
-                    accent_hover
-                },
-                primary_fg: if s.accent == AccentColor::Zinc {
-                    rgb(9, 9, 11)
-                } else {
-                    accent_fg
-                },
+                fg: rgb(236, 238, 240),
+                fg_secondary: rgb(184, 188, 194),
+                fg_muted: rgb(134, 138, 144),
+                primary: accent,
+                primary_hover: accent_hover,
+                primary_fg: accent_fg,
                 accent,
                 accent_hover,
                 accent_fg,
                 accent_soft,
                 accent_border,
-                success: rgb(52, 211, 153),
-                success_soft: rgba(16, 185, 129, 0.14),
-                success_border: rgba(16, 185, 129, 0.36),
-                warning: rgb(251, 191, 36),
-                warning_soft: rgba(245, 158, 11, 0.14),
-                warning_border: rgba(245, 158, 11, 0.36),
-                info: rgb(56, 189, 248),
-                info_soft: rgba(56, 189, 248, 0.13),
-                info_border: rgba(56, 189, 248, 0.36),
-                destructive: rgb(248, 113, 113),
-                destructive_soft: rgba(239, 68, 68, 0.14),
-                destructive_border: rgba(239, 68, 68, 0.38),
-                destructive_fg: rgb(255, 255, 255),
-                switch_off: rgb(36, 38, 46),
-                switch_knob: rgb(250, 250, 250),
+                success: rgb(129, 201, 149),
+                success_soft: rgba(129, 201, 149, 0.14),
+                success_border: rgba(129, 201, 149, 0.36),
+                warning: rgb(253, 214, 99),
+                warning_soft: rgba(253, 214, 99, 0.14),
+                warning_border: rgba(253, 214, 99, 0.36),
+                info: rgb(127, 207, 255),
+                info_soft: rgba(127, 207, 255, 0.13),
+                info_border: rgba(127, 207, 255, 0.36),
+                destructive: rgb(242, 139, 130),
+                destructive_soft: rgba(242, 139, 130, 0.14),
+                destructive_border: rgba(242, 139, 130, 0.38),
+                destructive_fg: rgb(96, 20, 16),
+                switch_off: rgb(44, 46, 52),
+                switch_knob: rgb(236, 238, 240),
             },
+            // Authentic Google Material 3 Light (Google Workspace / AI Studio / Drive Light)
             ThemeMode::CrispLight => Self {
                 is_light: true,
                 scale,
@@ -324,50 +310,42 @@ impl Palette {
                 urdu_translation: s.target_lang == TargetLanguage::Urdu,
                 r_sm,
                 r_md,
-                bg: rgb(245, 246, 250),
-                sidebar: rgb(239, 241, 246),
-                card: rgb(255, 255, 255),
+                bg: rgb(248, 250, 253),        // Google Workspace Alabaster (#f8fafd)
+                sidebar: rgb(238, 243, 252),   // Google Drive / Gmail Rail (#eef3fc)
+                card: rgb(255, 255, 255),      // Pure elevated surface (#ffffff)
                 popover: rgb(255, 255, 255),
-                muted: rgb(238, 240, 245),
-                hover: rgb(229, 232, 240),
-                selected: rgb(232, 236, 246),
-                input_bg: rgb(249, 250, 252),
-                border: rgb(224, 228, 236),
-                border_strong: rgb(198, 204, 216),
+                muted: rgb(232, 238, 248),     // M3 surface-container-high
+                hover: rgb(222, 230, 243),
+                selected: rgb(211, 227, 253),  // M3 primary-container (#d3e3fd)
+                input_bg: rgb(243, 246, 252),
+                border: rgb(215, 222, 233),    // M3 outline-variant
+                border_strong: rgb(116, 119, 117), // M3 outline (#747775)
                 ring: accent,
-                fg: rgb(15, 23, 42),
-                fg_secondary: rgb(71, 85, 105),
-                fg_muted: rgb(100, 116, 139),
-                primary: if s.accent == AccentColor::Zinc {
-                    rgb(24, 24, 27)
-                } else {
-                    accent
-                },
-                primary_hover: if s.accent == AccentColor::Zinc {
-                    rgb(39, 39, 42)
-                } else {
-                    accent_hover
-                },
+                fg: rgb(31, 31, 31),           // M3 on-surface (#1f1f1f)
+                fg_secondary: rgb(68, 71, 70), // M3 on-surface-variant (#444746)
+                fg_muted: rgb(110, 114, 113),
+                primary: accent,
+                primary_hover: accent_hover,
                 primary_fg: rgb(255, 255, 255),
                 accent,
                 accent_hover,
                 accent_fg,
                 accent_soft,
                 accent_border,
-                success: rgb(5, 150, 105),
-                success_soft: rgba(16, 185, 129, 0.10),
-                success_border: rgba(5, 150, 105, 0.32),
-                warning: rgb(180, 83, 9),
-                warning_soft: rgba(245, 158, 11, 0.13),
-                warning_border: rgba(217, 119, 6, 0.35),
-                info: rgb(2, 132, 199),
-                info_soft: rgba(14, 165, 233, 0.10),
-                info_border: rgba(2, 132, 199, 0.32),
-                destructive: rgb(220, 38, 38),
-                destructive_soft: rgba(239, 68, 68, 0.09),
-                destructive_border: rgba(220, 38, 38, 0.30),
+                success: rgb(19, 115, 51),     // Google Green 700
+                success_soft: rgb(230, 244, 234),
+                success_border: rgba(19, 115, 51, 0.28),
+                warning: rgb(176, 96, 0),      // Google Amber 800
+                warning_soft: rgb(254, 247, 224),
+                warning_border: rgba(176, 96, 0, 0.30),
+                info: rgb(11, 87, 208),
+                info_soft: rgb(211, 227, 253),
+                info_border: rgba(11, 87, 208, 0.28),
+                destructive: rgb(197, 34, 31), // Google Red 700
+                destructive_soft: rgb(252, 232, 230),
+                destructive_border: rgba(197, 34, 31, 0.28),
                 destructive_fg: rgb(255, 255, 255),
-                switch_off: rgb(203, 213, 225),
+                switch_off: rgb(224, 227, 231),
                 switch_knob: rgb(255, 255, 255),
             },
         }
@@ -375,12 +353,12 @@ impl Palette {
 
     pub fn accent_swatch(accent: AccentColor) -> Color {
         match accent {
-            AccentColor::Zinc => rgb(161, 161, 170),
-            AccentColor::Indigo => rgb(99, 102, 241),
-            AccentColor::Violet => rgb(139, 92, 246),
-            AccentColor::Emerald => rgb(16, 185, 129),
-            AccentColor::Amber => rgb(245, 158, 11),
-            AccentColor::Rose => rgb(244, 63, 94),
+            AccentColor::Zinc => rgb(154, 160, 166),
+            AccentColor::Indigo => rgb(26, 115, 232),   // Google Blue
+            AccentColor::Violet => rgb(147, 52, 230),   // Gemini Purple
+            AccentColor::Emerald => rgb(30, 142, 62),   // Google Green
+            AccentColor::Amber => rgb(249, 171, 0),     // Google Amber
+            AccentColor::Rose => rgb(217, 48, 37),      // Google Red
         }
     }
 
@@ -530,11 +508,51 @@ fn studio_control_hint(p: &Palette, button: El, key: &str, title: &str, shortcut
 }
 
 pub fn button(p: &Palette, key: impl Into<String>, label: impl Into<String>, variant: BtnVariant) -> El {
-    button_sized(p, key, label, variant, p.sz(34.0), 13.0, p.font_label())
+    button_sized(p, key, None, label, variant, p.sz(36.0), 16.0, p.font_label())
 }
 
 pub fn button_sm(p: &Palette, key: impl Into<String>, label: impl Into<String>, variant: BtnVariant) -> El {
-    button_sized(p, key, label, variant, p.sz(29.0), 10.0, p.font_small())
+    button_sized(p, key, None, label, variant, p.sz(30.0), 12.0, p.font_small())
+}
+
+/// Google Material 3 filled/tonal/outlined pill button with a leading Material Symbols vector icon.
+pub fn button_icon(
+    p: &Palette,
+    key: impl Into<String>,
+    icon: Icon,
+    label: impl Into<String>,
+    variant: BtnVariant,
+) -> El {
+    button_sized(
+        p,
+        key,
+        Some((icon, p.sz(15.0))),
+        label,
+        variant,
+        p.sz(36.0),
+        14.0,
+        p.font_label(),
+    )
+}
+
+/// Compact Google Material 3 pill button with a leading Material Symbols vector icon.
+pub fn button_sm_icon(
+    p: &Palette,
+    key: impl Into<String>,
+    icon: Icon,
+    label: impl Into<String>,
+    variant: BtnVariant,
+) -> El {
+    button_sized(
+        p,
+        key,
+        Some((icon, p.sz(13.5))),
+        label,
+        variant,
+        p.sz(30.0),
+        11.0,
+        p.font_small(),
+    )
 }
 
 /// Primary/standard button whose shortcut keycap is hidden by default and
@@ -595,12 +613,18 @@ pub fn kbd_sm(p: &Palette, label: &str) -> El {
 fn button_sized(
     p: &Palette,
     key: impl Into<String>,
+    icon: Option<(Icon, f32)>,
     label: impl Into<String>,
     variant: BtnVariant,
     height: f32,
     pad_x: f32,
     font: rune::tok::TextStyle,
 ) -> El {
+    let tonal_hover = if p.is_light {
+        rgb(194, 217, 252)
+    } else {
+        rgb(11, 87, 138)
+    };
     let (fill, hover, border, fg, cursor) = match variant {
         BtnVariant::Primary => (
             p.primary,
@@ -612,12 +636,12 @@ fn button_sized(
         BtnVariant::Secondary => (
             p.muted,
             p.hover,
-            Some(p.border),
+            None,
             p.fg,
             Cursor::Pointer,
         ),
         BtnVariant::Outline => (
-            p.card,
+            Color::TRANSPARENT,
             p.hover,
             Some(p.border),
             p.fg,
@@ -639,8 +663,8 @@ fn button_sized(
         ),
         BtnVariant::AccentSoft => (
             p.accent_soft,
-            p.accent_soft,
-            Some(p.accent_border),
+            tonal_hover,
+            None,
             p.accent,
             Cursor::Pointer,
         ),
@@ -654,18 +678,39 @@ fn button_sized(
     };
 
     let key = key.into();
-    let mut out = el()
-        .key(key.clone())
-        .h(height)
-        .px(pad_x)
-        .radius(p.r_sm)
-        .center()
-        .cursor(cursor)
-        .fill(fill)
-        .hover_fill(hover)
-        .press_scale(if variant == BtnVariant::Disabled { 1.0 } else { 0.98 })
-        .motion(motion::SNAPPY)
-        .child(text(label.into()).font(font).color(fg));
+    let pill_r = (height * 0.5).max(8.0);
+    let label_str = label.into();
+    let mut out = if let Some((ic, sz)) = icon {
+        let mut r = row()
+            .key(key.clone())
+            .h(height)
+            .px(pad_x)
+            .gap(if label_str.is_empty() { 0.0 } else { 6.0 })
+            .radius(pill_r)
+            .center()
+            .cursor(cursor)
+            .fill(fill)
+            .hover_fill(hover)
+            .press_scale(if variant == BtnVariant::Disabled { 1.0 } else { 0.98 })
+            .motion(motion::SNAPPY)
+            .child(icon_el(ic, sz, fg));
+        if !label_str.is_empty() {
+            r = r.child(text(label_str).font(font).color(fg));
+        }
+        r
+    } else {
+        el().key(key.clone())
+            .h(height)
+            .px(pad_x)
+            .radius(pill_r)
+            .center()
+            .cursor(cursor)
+            .fill(fill)
+            .hover_fill(hover)
+            .press_scale(if variant == BtnVariant::Disabled { 1.0 } else { 0.98 })
+            .motion(motion::SNAPPY)
+            .child(text(label_str).font(font).color(fg))
+    };
 
     if let Some(bc) = border {
         out = out.border(1.0, bc);
@@ -676,19 +721,19 @@ fn button_sized(
 pub fn badge(p: &Palette, label: impl Into<String>, variant: BadgeVariant) -> El {
     let (fill, border, fg) = match variant {
         BadgeVariant::Default => (p.primary, None, p.primary_fg),
-        BadgeVariant::Secondary => (p.muted, Some(p.border), p.fg_secondary),
+        BadgeVariant::Secondary => (p.muted, None, p.fg_secondary),
         BadgeVariant::Outline => (Color::TRANSPARENT, Some(p.border), p.fg_secondary),
-        BadgeVariant::Success => (p.success_soft, Some(p.success_border), p.success),
-        BadgeVariant::Warning => (p.warning_soft, Some(p.warning_border), p.warning),
-        BadgeVariant::Info => (p.info_soft, Some(p.info_border), p.info),
-        BadgeVariant::Destructive => (p.destructive_soft, Some(p.destructive_border), p.destructive),
-        BadgeVariant::Accent => (p.accent_soft, Some(p.accent_border), p.accent),
+        BadgeVariant::Success => (p.success_soft, None, p.success),
+        BadgeVariant::Warning => (p.warning_soft, None, p.warning),
+        BadgeVariant::Info => (p.info_soft, None, p.info),
+        BadgeVariant::Destructive => (p.destructive_soft, None, p.destructive),
+        BadgeVariant::Accent => (p.accent_soft, None, p.accent),
     };
 
     let mut out = el()
-        .h(p.sz(20.0))
-        .px(6.0)
-        .radius(p.r_sm)
+        .h(p.sz(22.0))
+        .px(8.0)
+        .radius(8.0)
         .center()
         .fill(fill)
         .child(text(label.into()).font(p.font_micro()).color(fg));
@@ -742,20 +787,24 @@ pub fn card_header(p: &Palette, title: &str, description: &str) -> El {
 }
 
 pub fn switch_pill(p: &Palette, key: impl Into<String>, on: bool) -> El {
-    let w = 34.0;
-    let h = 19.0;
-    let knob_size = 13.0;
+    // Authentic Google Material Design 3 Switch: 44x24 full-pill track with
+    // larger filled thumb when ON and compact outlined thumb when OFF.
+    let w = 44.0;
+    let h = 24.0;
+    let knob_size = if on { 18.0 } else { 13.0 };
     let track_fill = if on { p.primary } else { p.switch_off };
-    let knob_fill = if on && !p.is_light && p.primary.r > 0.85 && p.primary.g > 0.85 {
-        rgb(9, 9, 11)
+    let knob_fill = if on {
+        p.primary_fg
+    } else if p.is_light {
+        p.border_strong
     } else {
-        p.switch_knob
+        p.fg_muted
     };
 
     let knob = el()
         .w(knob_size)
         .h(knob_size)
-        .radius(p.r_sm.min(4.0))
+        .radius(knob_size * 0.5)
         .fill(knob_fill)
         .motion(Spring::new(0.22, 0.25));
 
@@ -763,11 +812,12 @@ pub fn switch_pill(p: &Palette, key: impl Into<String>, on: bool) -> El {
         .key(key.into())
         .w(w)
         .h(h)
-        .px(3.0)
+        .px(if on { 3.0 } else { 5.0 })
         .center_y()
-        .radius(p.r_sm.min(5.0))
+        .radius(h * 0.5)
         .cursor(Cursor::Pointer)
         .fill(track_fill)
+        .border(if on { 0.0 } else { 1.5 }, if on { Color::TRANSPARENT } else { p.border_strong })
         .motion(motion::SNAPPY);
 
     if on {
@@ -867,10 +917,10 @@ pub fn kpi_card(
         .child(text(sub.into()).font(p.font_small()).color(p.fg_secondary))
 }
 
-/// Responsive 0..1 progress bar that adapts cleanly to any container width.
+/// Responsive 0..1 Google Material 3 linear progress indicator.
 pub fn progress_bar(p: &Palette, fraction: f32, fill_color: Color, height: f32) -> El {
     let clamped = fraction.clamp(0.0, 1.0);
-    let r = 2.0;
+    let r = (height * 0.5).max(2.0);
     let filled = clamped.max(0.001);
     let rem = (1.0 - filled).max(0.0);
 
@@ -911,11 +961,11 @@ pub fn alert(
     let mut box_el = row()
         .key(key.into())
         .w_full()
-        .px(12.0)
-        .py(8.0)
-        .gap(8.0)
+        .px(14.0)
+        .py(10.0)
+        .gap(10.0)
         .center_y()
-        .radius(p.r_sm)
+        .radius(12.0)
         .fill(fill)
         .border(1.0, border);
     if !title.is_empty() {

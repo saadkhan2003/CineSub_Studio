@@ -170,10 +170,10 @@ fn render_waveform_pixels(
     drag_sel: Option<(i64, i64)>,
 ) -> Pixels {
     let mut buf = vec![0u8; w * h * 4];
-    let (bg_r, bg_g, bg_b) = if is_light { (248, 250, 252) } else { (8, 10, 15) };
-    let (grid_r, grid_g, grid_b) = if is_light { (226, 232, 240) } else { (22, 27, 38) };
-    let (sub_r, sub_g, sub_b) = if is_light { (236, 241, 247) } else { (14, 18, 26) };
-    let (axis_r, axis_g, axis_b) = if is_light { (203, 213, 225) } else { (42, 52, 70) };
+    let (bg_r, bg_g, bg_b) = if is_light { (248, 250, 253) } else { (19, 19, 20) };
+    let (grid_r, grid_g, grid_b) = if is_light { (215, 222, 233) } else { (38, 40, 46) };
+    let (sub_r, sub_g, sub_b) = if is_light { (232, 238, 248) } else { (28, 30, 34) };
+    let (axis_r, axis_g, axis_b) = if is_light { (186, 198, 214) } else { (56, 60, 68) };
 
     for px in buf.chunks_exact_mut(4) {
         px[0] = bg_r;
@@ -302,15 +302,15 @@ fn render_waveform_pixels(
             ((6, 182, 212), (34, 211, 238), (207, 250, 254))
         } else if in_sel {
             if is_light {
-                ((99, 102, 241), (79, 70, 229), (55, 48, 163))
+                ((26, 115, 232), (11, 87, 208), (6, 46, 111))
             } else {
-                ((99, 102, 241), (139, 148, 255), (224, 231, 255))
+                ((66, 133, 244), (138, 180, 248), (211, 227, 253))
             }
         } else if in_music {
             if is_light {
-                ((217, 119, 6), (245, 158, 11), (180, 83, 9))
+                ((217, 119, 6), (249, 171, 0), (176, 96, 0))
             } else {
-                ((180, 118, 20), (245, 178, 42), (254, 230, 138))
+                ((196, 138, 22), (253, 214, 99), (254, 239, 195))
             }
         } else if played {
             if is_light {

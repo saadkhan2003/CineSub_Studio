@@ -337,7 +337,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         ));
 
     let footer = sidebar_footer_card(s, p);
-    let base_w = s.settings.sidebar_width.max(216.0);
+    let base_w = s.settings.sidebar_width.max(228.0);
     let effective_width = if p.scale > 1.0 {
         (base_w * (1.0 + (p.scale - 1.0) * 0.55)).clamp(176.0, 340.0)
     } else {
@@ -432,20 +432,9 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
         p.accent_soft
     } else if alert_count > 0 {
         if has_urgent {
-            ui::rgba(239, 68, 68, 0.14)
+            p.destructive_soft
         } else {
-            ui::rgba(245, 158, 11, 0.14)
-        }
-    } else {
-        Color::TRANSPARENT
-    };
-    let bell_border = if bell_active {
-        p.accent_border
-    } else if alert_count > 0 {
-        if has_urgent {
-            ui::rgba(248, 113, 113, 0.36)
-        } else {
-            ui::rgba(251, 191, 36, 0.36)
+            p.warning_soft
         }
     } else {
         Color::TRANSPARENT
@@ -454,9 +443,9 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
         p.accent
     } else if alert_count > 0 {
         if has_urgent {
-            ui::rgb(248, 113, 113)
+            p.destructive
         } else {
-            ui::rgb(251, 191, 36)
+            p.warning
         }
     } else {
         p.fg_muted
@@ -464,15 +453,14 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
 
     let mut bell_btn = row()
         .key("sb-bell")
-        .h(p.sz(26.0))
-        .px(if alert_count > 0 { 6.0 } else { 5.0 })
+        .h(p.sz(28.0))
+        .px(if alert_count > 0 { 8.0 } else { 6.0 })
         .gap(4.0)
-        .radius(6.0)
+        .radius(14.0)
         .center_y()
         .cursor(Cursor::Pointer)
         .fill(bell_bg)
         .hover_fill(p.hover)
-        .border(1.0, bell_border)
         .motion(motion::SNAPPY)
         .help(if alert_count > 0 {
             "Toggle active studio notifications"
@@ -482,21 +470,21 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
         .on_press(|s: &mut State| {
             s.sidebar_notifs_open = !s.sidebar_notifs_open;
         })
-        .child(icon_el(Icon::Bell, p.sz(14.0), bell_fg));
+        .child(icon_el(Icon::Bell, p.sz(14.5), bell_fg));
 
     if alert_count > 0 {
         bell_btn = bell_btn.child(
             text(format!("{alert_count}"))
-                .font(rune::tok::TextStyle::new(p.fs(9.8), 700.0).mono())
+                .font(rune::tok::TextStyle::new(p.fs(10.0), 700.0).mono())
                 .color(bell_fg),
         );
     }
 
     let collapse_btn = el()
         .key("sb-collapse")
-        .w(p.sz(26.0))
-        .h(p.sz(26.0))
-        .radius(6.0)
+        .w(p.sz(28.0))
+        .h(p.sz(28.0))
+        .radius(14.0)
         .center()
         .cursor(Cursor::Pointer)
         .hover_fill(p.hover)
@@ -507,7 +495,7 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
             s.settings.show_sidebar = false;
             let _ = s.settings.save();
         })
-        .child(icon_el(Icon::PanelLeftClose, p.sz(15.0), p.fg_muted));
+        .child(icon_el(Icon::PanelLeftClose, p.sz(15.5), p.fg_muted));
 
     row()
         .key("sidebar-brand")
@@ -569,11 +557,11 @@ fn sidebar_project_card(s: &State, p: &Palette) -> El {
             row()
                 .key("sb-project-card")
                 .w_full()
-                .px(9.0)
-                .py(7.0)
-                .gap(8.0)
+                .px(10.0)
+                .py(8.0)
+                .gap(9.0)
                 .center_y()
-                .radius(8.0)
+                .radius(14.0)
                 .cursor(Cursor::Pointer)
                 .fill(p.card)
                 .hover_fill(p.hover)
@@ -588,15 +576,14 @@ fn sidebar_project_card(s: &State, p: &Palette) -> El {
                     }
                 })
                 .child(
-                    el().w(p.sz(26.0))
-                        .h(p.sz(26.0))
-                        .radius(6.0)
+                    el().w(p.sz(28.0))
+                        .h(p.sz(28.0))
+                        .radius(14.0)
                         .center()
                         .fill(if has_media { p.accent_soft } else { p.muted })
-                        .border(1.0, if has_media { p.accent_border } else { p.border })
                         .child(icon_el(
                             Icon::Film,
-                            p.sz(14.0),
+                            p.sz(14.5),
                             if has_media { p.accent } else { p.fg_muted },
                         )),
                 )
@@ -790,60 +777,38 @@ fn sidebar_item(
         _ => None,
     };
 
-    // Distinct row surface:
-    // 1. Active item -> crisp elevated card fill + glowing accent left bar
-    // 2. Notification item (when inactive) -> subtle warm amber/rose tinted alert row
-    // 3. Regular item -> transparent with smooth hover fill
-    let (row_fill, row_hover, row_border, bar_color, icon_color, label_color) = if active {
+    // Authentic Google Material Design 3 Navigation Drawer stadium pill rows:
+    // 1. Active item -> full stadium pill with M3 tonal container fill (Google Blue / Drive / AI Studio)
+    // 2. Notification item (when inactive) -> distinct warm amber/rose M3 tonal alert pill
+    // 3. Regular item -> transparent stadium pill with M3 state-layer hover
+    let active_on_container = if p.is_light {
+        ui::rgb(4, 30, 73) // M3 on-primary-container light (#041e49)
+    } else {
+        ui::rgb(194, 231, 255) // M3 on-primary-container dark (#c2e7ff)
+    };
+    let (row_fill, row_hover, row_border, icon_color, label_color) = if active {
         (
-            if p.is_light {
-                p.card
-            } else {
-                ui::rgba(99, 102, 241, 0.14)
-            },
-            if p.is_light {
-                p.card
-            } else {
-                ui::rgba(99, 102, 241, 0.18)
-            },
-            if p.is_light {
-                p.border_strong
-            } else {
-                ui::rgba(129, 140, 248, 0.34)
-            },
-            p.accent,
-            p.accent,
-            p.fg,
+            p.accent_soft,
+            p.accent_soft,
+            Color::TRANSPARENT,
+            if p.is_light { p.accent } else { active_on_container },
+            if p.is_light { active_on_container } else { active_on_container },
         )
     } else if let Some(urgent) = notif_meta {
         if urgent {
             (
-                if p.is_light {
-                    ui::rgba(239, 68, 68, 0.08)
-                } else {
-                    ui::rgba(239, 68, 68, 0.09)
-                },
-                ui::rgba(239, 68, 68, 0.15),
-                ui::rgba(248, 113, 113, 0.24),
-                ui::rgb(239, 68, 68),
-                ui::rgb(248, 113, 113),
+                p.destructive_soft,
+                p.destructive_soft,
+                p.destructive_border,
+                p.destructive,
                 p.fg,
             )
         } else {
             (
-                if p.is_light {
-                    ui::rgba(245, 158, 11, 0.10)
-                } else {
-                    ui::rgba(245, 158, 11, 0.08)
-                },
-                ui::rgba(245, 158, 11, 0.15),
-                ui::rgba(251, 191, 36, 0.24),
-                ui::rgb(245, 158, 11),
-                if p.is_light {
-                    ui::rgb(180, 83, 9)
-                } else {
-                    ui::rgb(251, 191, 36)
-                },
+                p.warning_soft,
+                p.warning_soft,
+                p.warning_border,
+                p.warning,
                 p.fg,
             )
         }
@@ -851,7 +816,6 @@ fn sidebar_item(
         (
             Color::TRANSPARENT,
             p.hover,
-            Color::TRANSPARENT,
             Color::TRANSPARENT,
             p.fg_muted,
             p.fg_secondary,
@@ -861,36 +825,24 @@ fn sidebar_item(
     let mut item = row()
         .key(key)
         .w_full()
-        .h(p.sz(33.0))
-        .pl(5.0)
-        .pr(8.0)
-        .gap(8.0)
+        .h(p.sz(35.0))
+        .pl(10.0)
+        .pr(9.0)
+        .gap(9.0)
         .center_y()
-        .radius(7.0)
+        .radius(18.0)
         .cursor(Cursor::Pointer)
         .fill(row_fill)
         .hover_fill(row_hover)
         .border(1.0, row_border)
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.open_page(target))
-        .child(
-            el().w(3.0)
-                .h(if active {
-                    p.sz(17.0)
-                } else if notif_meta.is_some() {
-                    p.sz(10.0)
-                } else {
-                    p.sz(14.0)
-                })
-                .radius(1.5)
-                .fill(bar_color),
-        )
-        .child(icon_el(icon, p.sz(15.5), icon_color))
+        .child(icon_el(icon, p.sz(16.0), icon_color))
         .child(
             el().grow(1.0).min_w(0.0).clip_x().child(
                 text(label)
                     .font(rune::tok::TextStyle::new(
-                        p.fs(12.2),
+                        p.fs(12.4),
                         if active || notif_meta.is_some() {
                             600.0
                         } else {
@@ -1153,10 +1105,10 @@ fn sidebar_footer_card(s: &State, p: &Palette) -> El {
         .child(
             col()
                 .w_full()
-                .px(9.0)
-                .py(7.0)
-                .gap(6.0)
-                .radius(8.0)
+                .px(10.0)
+                .py(8.0)
+                .gap(7.0)
+                .radius(14.0)
                 .fill(p.card)
                 .border(1.0, p.border)
                 .child(hardware_row)

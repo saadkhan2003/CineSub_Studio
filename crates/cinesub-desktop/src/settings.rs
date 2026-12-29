@@ -54,9 +54,9 @@ impl ThemeMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::ZincDark => "Zinc Dark",
+            Self::ZincDark => "Google Dark",
             Self::OledBlack => "OLED Black",
-            Self::CrispLight => "Crisp Light",
+            Self::CrispLight => "Google Light",
         }
     }
 
@@ -94,12 +94,12 @@ impl AccentColor {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Zinc => "Mono",
-            Self::Indigo => "Indigo",
-            Self::Violet => "Violet",
-            Self::Emerald => "Emerald",
-            Self::Amber => "Amber",
-            Self::Rose => "Rose",
+            Self::Zinc => "Graphite",
+            Self::Indigo => "Google Blue",
+            Self::Violet => "Gemini Purple",
+            Self::Emerald => "Google Green",
+            Self::Amber => "Google Amber",
+            Self::Rose => "Google Red",
         }
     }
 }
@@ -388,10 +388,10 @@ impl Default for AppSettings {
             accent: AccentColor::Indigo,
             text_scale: 1.0,
             cue_font_size: 14.5,
-            corner_radius: 3.0,
+            corner_radius: 10.0,
             row_density: RowDensity::Normal,
             show_sidebar: true,
-            sidebar_width: 216.0,
+            sidebar_width: 232.0,
             show_right_panel: true,
             right_panel_width: 348.0,
             show_studio_toolbar: true,

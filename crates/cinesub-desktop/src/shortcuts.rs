@@ -282,6 +282,28 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
 
+    // While a searchable dropdown is open, route any unmodified typing directly into
+    // its search box (even if focus hasn't landed yet) and block single-key shortcuts.
+    if s.open_dropdown.is_some() && !ctrl_or_cmd && !alt {
+        match &ev.key {
+            Key::Text(t) if !t.is_empty() && !t.chars().all(|c| c.is_control()) => {
+                let mut next = s.dropdown_search.text.clone();
+                next.push_str(t);
+                s.dropdown_search.replace_text(next);
+                tx.focus("dd-search-input", false);
+                return true;
+            }
+            Key::Backspace => {
+                let mut next = s.dropdown_search.text.clone();
+                next.pop();
+                s.dropdown_search.replace_text(next);
+                tx.focus("dd-search-input", false);
+                return true;
+            }
+            _ => return true,
+        }
+    }
+
     // Interactive shortcut rebinding capture mode (Settings → Storage & Shortcuts)
     if let Some(action_id) = s.shortcut_capturing_action.clone() {
         if let Some(chord) = format_key_chord(ev) {

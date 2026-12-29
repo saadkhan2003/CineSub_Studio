@@ -8,7 +8,7 @@ use cinesub_core::languages::{GenreTone, SourceLanguage, TargetLanguage};
 use cinesub_core::subtitle::{BurnTrackMode, SocialCaptionStyle};
 use cinesub_core::translate::ProviderPreset;
 use rune::tok::motion;
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 
 /// All searchable dropdown select popovers available across CineSub Studio.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -55,7 +55,12 @@ pub fn select_trigger(
         .hover_fill(p.hover)
         .border(if is_open { 1.5 } else { 1.0 }, if is_open { p.accent } else { p.border })
         .motion(motion::SNAPPY)
-        .on_press(move |s: &mut State| s.toggle_dropdown(kind, anchor_key.clone()))
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            s.toggle_dropdown(kind, anchor_key.clone());
+            if s.open_dropdown.is_some() {
+                tx.focus_when_shown("dd-search-input", false);
+            }
+        })
         .child(
             el().grow(1.0).min_w(0.0).clip_x().child(
                 text(value.into())
@@ -111,7 +116,9 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
     let mut list = col()
         .key("dd-scroll-list")
         .w_full()
-        .max_h(p.sz(292.0))
+        .max_h(192.0)
+        .min_h(0.0)
+        .shrink()
         .px(6.0)
         .py(6.0)
         .gap(2.0)
@@ -524,6 +531,7 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
         .anchored_fit(&anchor_key, rune::Side::Bottom, rune::Align::Start, 4.0)
         .anchored_round()
         .w(menu_width)
+        .min_h(0.0)
         .radius(12.0)
         .fill(p.popover)
         .border(1.0, p.border)
@@ -538,7 +546,7 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
         let has_q = !s.dropdown_search.text.is_empty();
         let mut search_bar = row()
             .w_full()
-            .h(p.sz(40.0))
+            .h(p.sz(36.0))
             .px(12.0)
             .gap(8.0)
             .center_y()
@@ -546,8 +554,9 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
             .child(
                 text_input(&s.dropdown_search, p.font_small())
                     .key("dd-search-input")
+                    .autofocus()
                     .label("Filter options")
-                    .placeholder("Search…", p.fg_muted)
+                    .placeholder("Type to search…", p.fg_muted)
                     .color(p.fg)
                     .grow(1.0)
                     .min_w(0.0)

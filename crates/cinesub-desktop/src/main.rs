@@ -654,6 +654,13 @@ fn scene_walkthrough(s: &mut State) {
     s.walkthrough_step = 1;
 }
 
+fn scene_dashboard_dd(s: &mut State) {
+    scene_dashboard(s);
+    s.settings.text_scale = 1.1;
+    s.open_dropdown = Some(crate::ui::dropdown::DropdownKind::SourceLanguage);
+    s.open_dropdown_anchor = Some("dash-dd-src".to_string());
+}
+
 fn scene_sidebar_notifs(s: &mut State) {
     scene_page_edit_qc(s);
     s.settings.text_scale = 1.2;
@@ -734,6 +741,7 @@ fn main() {
             ("translator_dd", scene_translator_dd),
             ("settings_dd", scene_settings_dd),
             ("settings_dd_light", scene_settings_dd_light),
+            ("dashboard_dd", scene_dashboard_dd),
             ("sidebar_notifs", scene_sidebar_notifs),
             ("sidebar_ctrl", scene_sidebar_ctrl),
             ("sidebar_drawer", scene_sidebar_drawer),

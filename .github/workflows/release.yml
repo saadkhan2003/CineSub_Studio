@@ -70,19 +70,29 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows-dist
-      - name: Install Vulkan SDK for Whisper GPU acceleration
-        uses: humbletim/install-vulkan-sdk@v1.2
-        with:
-          version: latest
-          cache: true
+      - name: Install official LunarG Vulkan SDK (headers, vulkan-1.lib, glslc)
+        shell: pwsh
+        run: |
+          $ver = (Invoke-RestMethod "https://vulkan.lunarg.com/sdk/latest/windows.txt").Trim()
+          Write-Host "Installing LunarG Vulkan SDK $ver ..."
+          $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK-$ver.exe"
+          curl.exe -fsSL -o $installer "https://sdk.lunarg.com/sdk/download/$ver/windows/vulkansdk-windows-X64-$ver.exe"
+          $p = Start-Process -FilePath $installer -ArgumentList "--accept-licenses --default-answer --confirm-command install" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer exited with $($p.ExitCode)" }
+          $sdk = "C:\VulkanSDK\$ver"
+          if (-not (Test-Path "$sdk\Include\vulkan\vulkan.h")) { throw "Missing $sdk\Include\vulkan\vulkan.h" }
+          if (-not (Test-Path "$sdk\Lib\vulkan-1.lib")) { throw "Missing $sdk\Lib\vulkan-1.lib" }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_PATH "$sdk\Bin"
       - name: Verify Vulkan SDK & NSIS
         shell: pwsh
         run: |
-          echo "VULKAN_SDK=$env:VULKAN_SDK"
+          Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
+          Get-Item "$env:VULKAN_SDK\Include\vulkan\vulkan.h", "$env:VULKAN_SDK\Lib\vulkan-1.lib"
           glslc --version
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
             choco install nsis -y --no-progress
-            echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            Add-Content $env:GITHUB_PATH "C:\Program Files (x86)\NSIS"
           }
       - name: Build optimized Windows dist binaries
         shell: pwsh

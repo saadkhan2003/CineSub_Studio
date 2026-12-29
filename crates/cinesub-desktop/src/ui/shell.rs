@@ -6,6 +6,7 @@ use super::glossaries::page_glossaries;
 use super::onboarding::onboarding_overlay;
 use super::studio_layouts::{page_studio, studio_layout_picker_overlay};
 use super::translator::page_translator;
+use super::walkthrough::walkthrough_coachmark;
 use crate::i18n::t;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::shortcuts::{handle_global_key, shortcuts_modal_overlay};
@@ -134,6 +135,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     if s.shortcuts_modal_open {
         root = root.child(shortcuts_modal_overlay(s, &p));
+    }
+
+    if let Some(wt) = walkthrough_coachmark(s, &p) {
+        root = root.child(wt);
     }
 
     if s.onboarding_open {
@@ -855,6 +860,28 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
                 .color(p.fg_secondary),
         ), "st-theme");
 
+    let tour_ctrl = ui::studio_control(p, row()
+        .key("st-tour")
+        .px(6.0)
+        .py(2.0)
+        .gap(4.0)
+        .center_y()
+        .radius(2.0)
+        .cursor(Cursor::Pointer)
+        .hover_fill(p.hover)
+        .on_press(|s: &mut State| {
+            if s.walkthrough_active {
+                s.finish_walkthrough_tour();
+            } else {
+                s.start_walkthrough_tour();
+            }
+        })
+        .child(
+            text(if s.walkthrough_active { "End Tour" } else { "Tour" })
+                .font(p.font_mono_sm())
+                .color(if s.walkthrough_active { p.accent } else { p.fg_secondary }),
+        ), "st-tour");
+
     let shortcuts_ctrl = ui::studio_control(p, row()
         .key("st-shortcuts")
         .px(6.0)
@@ -883,6 +910,8 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
                 .color(p.fg_secondary),
         )
         .child(spacer())
+        .child(tour_ctrl)
+        .child(el().w(1.0).h(12.0).fill(p.border))
         .child(shortcuts_ctrl)
         .child(el().w(1.0).h(12.0).fill(p.border))
         .child(theme_ctrl)

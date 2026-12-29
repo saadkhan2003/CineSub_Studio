@@ -360,9 +360,12 @@ pub struct State {
     pub update_download_pct: f32,
     pub update_rx: Option<Receiver<BgMessage>>,
 
-    // Global Studio: Onboarding, Dropdowns, Multi-Language Batch Export & Hardware Encoders
+    // Global Studio: Onboarding, Interactive Walkthrough Tour, Dropdowns, Multi-Language & HW Encoders
     pub onboarding_open: bool,
     pub onboarding_step: usize,
+    pub onboarding_profile: u8,
+    pub walkthrough_active: bool,
+    pub walkthrough_step: usize,
     pub open_dropdown: Option<crate::ui::dropdown::DropdownKind>,
     pub dropdown_search: TextEdit,
     pub multilang_targets: Vec<cinesub_core::languages::TargetLanguage>,
@@ -383,6 +386,7 @@ impl State {
         let mut settings = AppSettings::load();
         if is_first_run {
             settings.onboarding_completed = false;
+            settings.walkthrough_completed = false;
         }
         let hw_encoders_detected = cinesub_core::edit::detect_available_hw_encoders();
 
@@ -751,6 +755,9 @@ impl State {
             update_rx: None,
             onboarding_open,
             onboarding_step: 0,
+            onboarding_profile: 0,
+            walkthrough_active: false,
+            walkthrough_step: 0,
             open_dropdown: None,
             dropdown_search: TextEdit::default(),
             multilang_targets: vec![

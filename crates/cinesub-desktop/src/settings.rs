@@ -279,6 +279,8 @@ pub struct AppSettings {
     pub ui_locale: UiLocale,
     #[serde(default = "default_true_setting")]
     pub onboarding_completed: bool,
+    #[serde(default = "default_true_setting")]
+    pub walkthrough_completed: bool,
     pub default_series: SeriesPreset,
     pub beam_size: i32,
     pub no_speech_thold: f32,
@@ -431,6 +433,7 @@ impl Default for AppSettings {
             genre_tone: GenreTone::HollywoodCinema,
             ui_locale: UiLocale::English,
             onboarding_completed: true,
+            walkthrough_completed: true,
             default_series: SeriesPreset::HollywoodCinema,
             beam_size: 3,
             no_speech_thold: 0.85,

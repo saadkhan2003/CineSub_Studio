@@ -624,6 +624,31 @@ fn scene_translator_dd(s: &mut State) {
     s.open_dropdown = Some(crate::ui::dropdown::DropdownKind::TargetLanguage);
 }
 
+fn scene_onboarding_step3(s: &mut State) {
+    scene_studio(s);
+    s.onboarding_step = 2;
+    s.onboarding_open = true;
+}
+
+fn scene_onboarding_step4(s: &mut State) {
+    scene_studio(s);
+    s.onboarding_step = 3;
+    s.onboarding_open = true;
+}
+
+fn scene_onboarding_step5(s: &mut State) {
+    scene_studio(s);
+    s.onboarding_step = 4;
+    s.onboarding_open = true;
+}
+
+fn scene_walkthrough(s: &mut State) {
+    scene_studio(s);
+    s.onboarding_open = false;
+    s.walkthrough_active = true;
+    s.walkthrough_step = 1;
+}
+
 fn main() {
     rune::set_app_id("cinesub-studio");
     rune::App::new(AppSpec::<State> {
@@ -668,6 +693,10 @@ fn main() {
             ("layout_wave_pro", scene_layout_wave_pro),
             ("layout_wave_pro_zoomed", scene_layout_wave_pro_zoomed),
             ("onboarding", scene_onboarding),
+            ("onboarding_step3", scene_onboarding_step3),
+            ("onboarding_step4", scene_onboarding_step4),
+            ("onboarding_step5", scene_onboarding_step5),
+            ("walkthrough", scene_walkthrough),
             ("export_9x16", scene_export_9x16),
             ("translator_dd", scene_translator_dd),
         ],

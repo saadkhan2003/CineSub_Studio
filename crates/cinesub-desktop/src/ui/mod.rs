@@ -13,6 +13,7 @@ mod shell;
 mod speaker_cast;
 mod studio_layouts;
 mod translator;
+mod walkthrough;
 mod waveform;
 
 pub use monitor::video_scrubber_bar;

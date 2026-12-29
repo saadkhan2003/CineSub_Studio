@@ -67,7 +67,116 @@ impl State {
 
     pub fn open_onboarding(&mut self) {
         self.onboarding_step = 0;
+        self.walkthrough_active = false;
         self.onboarding_open = true;
+    }
+
+    /// Applies one of 5 1-click onboarding creator profiles (auto-tunes Source Lang, Genre,
+    /// Series Bible, Word Limits, and 9:16 Karaoke defaults).
+    pub fn apply_onboarding_profile(&mut self, profile_id: u8) {
+        self.onboarding_profile = profile_id;
+        match profile_id {
+            0 => {
+                // Hollywood / Global Cinema
+                self.settings.source_lang = SourceLanguage::Auto;
+                self.settings.genre_tone = GenreTone::HollywoodCinema;
+                self.series = cinesub_core::glossary::SeriesPreset::HollywoodCinema;
+                self.settings.default_series = self.series;
+                self.settings.export_platform = cinesub_core::edit::ExportPlatformPreset::Standard16x9;
+                self.apply_word_limit_preset(7, 14, 42, "Netflix Cinema");
+            }
+            1 => {
+                // Turkish Historical Series
+                self.settings.source_lang = SourceLanguage::Turkish;
+                self.settings.target_lang = TargetLanguage::Urdu;
+                self.settings.genre_tone = GenreTone::OttomanHistorical;
+                self.series = cinesub_core::glossary::SeriesPreset::Mehmed;
+                self.settings.default_series = self.series;
+                self.settings.ass_style.font_name = TargetLanguage::Urdu.default_font().to_string();
+                self.settings.export_platform = cinesub_core::edit::ExportPlatformPreset::Standard16x9;
+                self.apply_word_limit_preset(7, 14, 42, "Broadcast Drama");
+            }
+            2 => {
+                // Anime & K-Drama
+                self.settings.source_lang = SourceLanguage::Auto;
+                self.settings.genre_tone = GenreTone::AnimeKDrama;
+                self.series = cinesub_core::glossary::SeriesPreset::AnimeJapanese;
+                self.settings.default_series = self.series;
+                self.settings.export_platform = cinesub_core::edit::ExportPlatformPreset::Standard16x9;
+                self.apply_word_limit_preset(7, 14, 42, "Anime / K-Drama");
+            }
+            3 => {
+                // YouTube Shorts / TikTok / Reels (9:16)
+                self.settings.source_lang = SourceLanguage::Auto;
+                self.settings.genre_tone = GenreTone::DocumentaryYouTube;
+                self.series = cinesub_core::glossary::SeriesPreset::DocumentaryYouTube;
+                self.settings.default_series = self.series;
+                self.settings.export_platform = cinesub_core::edit::ExportPlatformPreset::Vertical9x16;
+                self.settings.use_social_karaoke_on_9x16 = true;
+                self.apply_word_limit_preset(5, 10, 32, "Reels / Shorts");
+            }
+            _ => {
+                // Documentary / Podcast / Custom
+                self.settings.source_lang = SourceLanguage::Auto;
+                self.settings.genre_tone = GenreTone::DocumentaryYouTube;
+                self.series = cinesub_core::glossary::SeriesPreset::None;
+                self.settings.default_series = self.series;
+                self.settings.export_platform = cinesub_core::edit::ExportPlatformPreset::Standard16x9;
+                self.apply_word_limit_preset(7, 14, 42, "Documentary");
+            }
+        }
+        self.reload_series_memory();
+        self.settings_dirty = true;
+        let _ = self.settings.save();
+    }
+
+    pub fn start_walkthrough_tour(&mut self) {
+        self.onboarding_open = false;
+        self.settings.onboarding_completed = true;
+        let _ = self.settings.save();
+        self.walkthrough_active = true;
+        self.walkthrough_step = 0;
+        self.navigate_for_walkthrough_step(0);
+    }
+
+    pub fn walkthrough_set_step(&mut self, step: usize) {
+        let clamped = step.min(5);
+        self.walkthrough_step = clamped;
+        self.navigate_for_walkthrough_step(clamped);
+    }
+
+    pub fn walkthrough_next(&mut self) {
+        if self.walkthrough_step >= 5 {
+            self.finish_walkthrough_tour();
+        } else {
+            self.walkthrough_set_step(self.walkthrough_step + 1);
+        }
+    }
+
+    pub fn walkthrough_prev(&mut self) {
+        if self.walkthrough_step > 0 {
+            self.walkthrough_set_step(self.walkthrough_step - 1);
+        }
+    }
+
+    pub fn finish_walkthrough_tour(&mut self) {
+        self.walkthrough_active = false;
+        self.settings.walkthrough_completed = true;
+        let _ = self.settings.save();
+        self.page = super::NavPage::Studio;
+        self.toast = Some("Guided tour complete — you're ready to produce! (Press F1 anytime for shortcuts)".into());
+    }
+
+    fn navigate_for_walkthrough_step(&mut self, step: usize) {
+        self.close_dropdown();
+        self.page = match step {
+            0 => super::NavPage::Dashboard,
+            1 => super::NavPage::Studio,
+            2 => super::NavPage::Translator,
+            3 => super::NavPage::Glossaries,
+            4 => super::NavPage::AssaDesigner,
+            _ => super::NavPage::ExportBurn,
+        };
     }
 
     pub fn toggle_dropdown(&mut self, kind: crate::ui::dropdown::DropdownKind) {

@@ -152,8 +152,17 @@ pub(super) fn tab_appearance(s: &State, p: &Palette, compact: bool) -> El {
                         .color(p.fg),
                 )
                 .child(
-                    ui::button_sm(p, "set-open-onb", "Run Setup Wizard", BtnVariant::AccentSoft)
-                        .on_press(|s: &mut State| s.open_onboarding()),
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            ui::button_sm(p, "set-start-tour", "Interactive Tour", BtnVariant::Outline)
+                                .on_press(|s: &mut State| s.start_walkthrough_tour()),
+                        )
+                        .child(
+                            ui::button_sm(p, "set-open-onb", "Run Setup Wizard", BtnVariant::AccentSoft)
+                                .on_press(|s: &mut State| s.open_onboarding()),
+                        ),
                 ),
         )
         .child(global_body);

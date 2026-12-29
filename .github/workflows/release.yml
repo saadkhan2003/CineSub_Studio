@@ -68,6 +68,9 @@ jobs:
       CARGO_TARGET_DIR: D:\t
       CMAKE_GENERATOR: Ninja
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      CMAKE_CXX_FLAGS: "/FS /utf-8"
+      CMAKE_C_FLAGS: "/FS"
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
     steps:
       - uses: actions/checkout@v5
       - uses: ilammy/msvc-dev-cmd@v1
@@ -75,6 +78,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows-dist-ninja
+          cache-on-failure: true
       - name: Install official LunarG Vulkan SDK (headers, vulkan-1.lib, glslc)
         shell: pwsh
         run: |
@@ -106,7 +110,18 @@ jobs:
       - name: Build optimized Windows dist binaries
         shell: pwsh
         run: |
-          cargo build --profile dist --workspace
+          $ErrorActionPreference = "Continue"
+          cargo build --profile dist --workspace 2>&1 | Tee-Object -FilePath build.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $errLines = Select-String -Path build.log -Pattern "error(\[|[: ])|fatal error|LNK[0-9]|panicked at|CMake Error|FAILED:" | Select-Object -Last 20
+            foreach ($l in $errLines) {
+              Write-Host "::error::$($l.Line)"
+            }
+            Write-Host "::error::--- LAST 15 LINES OF build.log ---"
+            Get-Content build.log -Tail 15 | ForEach-Object { Write-Host "::error::$_" }
+            exit $code
+          }
       - name: Run full workspace unit tests
         shell: pwsh
         run: |

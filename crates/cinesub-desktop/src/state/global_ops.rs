@@ -180,6 +180,7 @@ impl State {
     }
 
     pub fn toggle_dropdown(&mut self, kind: crate::ui::dropdown::DropdownKind, anchor_key: String) {
+        self.sidebar_notifs_open = false;
         if self.open_dropdown == Some(kind) && self.open_dropdown_anchor.as_deref() == Some(anchor_key.as_str()) {
             self.open_dropdown = None;
             self.open_dropdown_anchor = None;

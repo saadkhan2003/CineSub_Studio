@@ -4,6 +4,7 @@ use super::dashboard::page_dashboard;
 use super::dropdown::dropdown_overlay;
 use super::glossaries::page_glossaries;
 use super::icons::{Icon, icon_el};
+use super::notifications::{notifications_bell_button, notifications_overlay};
 use super::onboarding::onboarding_overlay;
 use super::sidebar::left_sidebar;
 use super::studio_layouts::{page_studio, studio_layout_picker_overlay};
@@ -31,6 +32,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         && !s.cue_ai_open
         && !s.layout_picker_open
         && !s.onboarding_open
+        && !s.sidebar_notifs_open
         && s.open_dropdown.is_none();
     p.studio_key_overrides
         .clone_from(&s.settings.custom_shortcuts);
@@ -150,6 +152,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(scrim).child(menu);
     }
 
+    if let Some((scrim, popover)) = notifications_overlay(s, &p) {
+        root = root.child(scrim).child(popover);
+    }
+
     root
 }
 
@@ -181,8 +187,9 @@ fn top_header(s: &State, p: &Palette) -> El {
     let file_chip = row()
         .key("header-file-chip")
         .h(p.sz(30.0))
-        .px(12.0)
-        .gap(7.0)
+        .max_w(p.sz(if s.page == NavPage::Studio { 176.0 } else { 230.0 }))
+        .px(10.0)
+        .gap(6.0)
         .center_y()
         .radius(15.0)
         .fill(p.card)
@@ -202,13 +209,15 @@ fn top_header(s: &State, p: &Palette) -> El {
             if has_media { p.success } else { p.fg_muted },
         ))
         .child(
-            text(if has_media {
-                truncate_middle(&file_name, 30)
-            } else {
-                "Open media…".to_string()
-            })
-            .font(p.font_mono_sm())
-            .color(if has_media { p.fg } else { p.fg_muted }),
+            el().grow(1.0).min_w(0.0).clip_x().child(
+                text(if has_media {
+                    truncate_middle(&file_name, if s.page == NavPage::Studio { 18 } else { 28 })
+                } else {
+                    "Open media…".to_string()
+                })
+                .font(p.font_mono_sm())
+                .color(if has_media { p.fg } else { p.fg_muted }),
+            ),
         );
 
     let save_label = if s.dirty { "Save •" } else { "Save" };
@@ -224,8 +233,8 @@ fn top_header(s: &State, p: &Palette) -> El {
         .key("top-header")
         .w_full()
         .h(p.sz(52.0))
-        .px(14.0)
-        .gap(8.0)
+        .px(12.0)
+        .gap(6.0)
         .center_y()
         .fill(p.bg)
         .child(
@@ -277,9 +286,9 @@ fn top_header(s: &State, p: &Palette) -> El {
                     p,
                     "hdr-toggle-vocsep",
                     if s.settings.separate_vocals {
-                        "Vocal-Sep ON"
+                        "Vocals ON"
                     } else {
-                        "Fast (GPU)"
+                        "Fast GPU"
                     },
                     if s.settings.separate_vocals {
                         BtnVariant::AccentSoft
@@ -391,23 +400,23 @@ fn top_header(s: &State, p: &Palette) -> El {
                     p,
                     "hdr-toggle-panel",
                     Icon::PanelRight,
+                    "",
                     if s.settings.show_right_panel {
-                        "Inspector"
+                        BtnVariant::AccentSoft
                     } else {
-                        "+ Inspector"
-                    },
-                    if s.settings.show_right_panel {
                         BtnVariant::Ghost
-                    } else {
-                        BtnVariant::Outline
                     },
                 )
+                .w(p.sz(32.0))
+                .px(0.0)
                 .on_press(|s: &mut State| {
                     s.settings.show_right_panel = !s.settings.show_right_panel;
                     let _ = s.settings.save();
                 }),
             );
     }
+
+    bar = bar.child(notifications_bell_button(s, p));
 
     bar
 }

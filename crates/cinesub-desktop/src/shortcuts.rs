@@ -248,6 +248,10 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.close_dropdown();
             return true;
         }
+        if s.sidebar_notifs_open {
+            s.sidebar_notifs_open = false;
+            return true;
+        }
         if s.onboarding_open {
             s.complete_onboarding();
             return true;
@@ -319,6 +323,10 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.shortcuts_modal_open = !s.shortcuts_modal_open;
         if s.open_dropdown.is_some() {
             s.close_dropdown();
+            return true;
+        }
+        if s.sidebar_notifs_open {
+            s.sidebar_notifs_open = false;
             return true;
         }
         if s.onboarding_open {

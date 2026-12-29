@@ -9,6 +9,7 @@ pub mod icons;
 mod inspector;
 mod monitor;
 mod multilang_card;
+mod notifications;
 mod onboarding;
 mod shell;
 mod sidebar;

@@ -1,40 +1,26 @@
 use super::icons::{Icon, icon_el};
-use super::shell::{short_preset_name, truncate_middle};
 use crate::i18n::t;
 use crate::shadcn::{self as ui, Palette};
 use crate::state::{JobStatus, NavPage, QueueItemStatus, State, shorten_gpu};
 use rune::tok::motion;
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, text};
 
-/// Material Design 3 trailing indicator styles:
-/// - `Notification` uses a vivid M3 alert capsule + warm tonal row tint so alerts stand out.
-/// - `Live` shows a subtle green/blue active indicator dot + label.
-/// - `Count` uses clean Gmail/Drive-style borderless tabular numerals (zero pill clutter).
+/// Calm Google Material Design 3 navigation trailing indicators:
+/// - `Live` shows a subtle active-job indicator chip (only while running or Logo ON).
+/// - `Count` uses clean Gmail/Drive-style borderless tabular numerals.
 #[derive(Clone)]
 enum SidebarBadge {
-    Notification { label: String, urgent: bool },
     Live { label: String, emerald: bool },
     Count(String),
     Ready,
     UnsavedDot,
 }
 
-struct SidebarAlert {
-    title: String,
-    subtitle: String,
-    target: NavPage,
-    urgent: bool,
-}
-
 pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
-    let alerts = collect_sidebar_alerts(s);
-    let alert_count = alerts.len();
-    let has_urgent = alerts.iter().any(|a| a.urgent);
+    let brand = sidebar_brand_header(s, p);
+    let fab_section = sidebar_google_fab_section(p);
 
-    let brand = sidebar_brand_header(s, p, alert_count, has_urgent);
-    let fab_and_media = sidebar_google_fab_section(s, p);
-
-    // ── Semantic Badges & Notifications ──────────────────────────────────────
+    // ── Calm Status & Counts (Notifications live in the Top App Bar Bell) ────
     let transcribing = matches!(s.status, JobStatus::Running { .. })
         && !s.ai_running
         && !s.burn_running
@@ -55,21 +41,11 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         None
     };
 
-    let q_failed = s
-        .queue
-        .iter()
-        .filter(|q| matches!(q.status, QueueItemStatus::Failed(_)))
-        .count();
     let q_running = s
         .queue
         .iter()
         .any(|q| matches!(q.status, QueueItemStatus::Running { .. }));
-    let q_badge = if q_failed > 0 {
-        Some(SidebarBadge::Notification {
-            label: format!("!{q_failed}"),
-            urgent: true,
-        })
-    } else if q_running {
+    let q_badge = if q_running {
         Some(SidebarBadge::Live {
             label: format!("{}", s.queue.len()),
             emerald: false,
@@ -105,16 +81,6 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         Some(SidebarBadge::Count(format!("{}", s.shot_changes_ms.len())))
     };
 
-    let qc_issues = s.qc_report().total_issues;
-    let qc_badge = if qc_issues > 0 {
-        Some(SidebarBadge::Notification {
-            label: format!("{qc_issues}"),
-            urgent: qc_issues >= 5,
-        })
-    } else {
-        None
-    };
-
     let compare_badge = if s.compare_segments.is_empty() {
         None
     } else {
@@ -135,11 +101,6 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             label: "…".to_string(),
             emerald: false,
         })
-    } else if !s.scouted_candidates.is_empty() {
-        Some(SidebarBadge::Notification {
-            label: format!("{}", s.scouted_candidates.len()),
-            urgent: false,
-        })
     } else {
         None
     };
@@ -150,28 +111,20 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             label: "↓".to_string(),
             emerald: false,
         })
-    } else if models_ready < 3 {
-        Some(SidebarBadge::Notification {
-            label: format!("{models_ready}/3"),
-            urgent: true,
-        })
-    } else {
+    } else if models_ready == 3 {
         Some(SidebarBadge::Ready)
+    } else {
+        None
     };
 
-    let settings_badge = if s.update_available.is_some() {
-        Some(SidebarBadge::Notification {
-            label: "UPD".to_string(),
-            urgent: false,
-        })
-    } else if s.settings_dirty {
+    let settings_badge = if s.settings_dirty {
         Some(SidebarBadge::UnsavedDot)
     } else {
         None
     };
 
     let loc = s.settings.ui_locale;
-    let mut nav_items = col()
+    let nav_items = col()
         .key("sidebar-nav")
         .w_full()
         .grow(1.0)
@@ -179,13 +132,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         .px(12.0)
         .py(4.0)
         .gap(2.0)
-        .scroll(ScrollSpec { stick_bottom: false });
-
-    if s.sidebar_notifs_open {
-        nav_items = nav_items.child(sidebar_alerts_drawer(p, &alerts));
-    }
-
-    nav_items = nav_items
+        .scroll(ScrollSpec { stick_bottom: false })
         .child(sidebar_section_header(p, "Workspace", false))
         .child(sidebar_item(
             p,
@@ -256,7 +203,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             t(loc, "nav.qc"),
             NavPage::EditQc,
             s.page == NavPage::EditQc,
-            qc_badge,
+            None,
             "⌥8",
         ))
         .child(sidebar_item(
@@ -325,72 +272,13 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         .h_full()
         .fill(p.sidebar)
         .child(brand)
-        .child(fab_and_media)
+        .child(fab_section)
         .child(nav_items)
         .child(footer)
 }
 
-fn collect_sidebar_alerts(s: &State) -> Vec<SidebarAlert> {
-    let mut alerts = Vec::new();
-    let qc = s.qc_report().total_issues;
-    if qc > 0 {
-        alerts.push(SidebarAlert {
-            title: format!(
-                "{qc} Broadcast QC {}",
-                if qc == 1 { "issue" } else { "issues" }
-            ),
-            subtitle: "Overlaps, CPS or duration violations".to_string(),
-            target: NavPage::EditQc,
-            urgent: qc >= 5,
-        });
-    }
-    let failed_q = s
-        .queue
-        .iter()
-        .filter(|q| matches!(q.status, QueueItemStatus::Failed(_)))
-        .count();
-    if failed_q > 0 {
-        alerts.push(SidebarAlert {
-            title: format!(
-                "{failed_q} failed batch {}",
-                if failed_q == 1 { "job" } else { "jobs" }
-            ),
-            subtitle: "Inspect or retry in Batch Queue".to_string(),
-            target: NavPage::BatchQueue,
-            urgent: true,
-        });
-    }
-    let ready = s.deps.core_models_ready();
-    if ready < 3 && !s.download_running {
-        alerts.push(SidebarAlert {
-            title: format!("Core AI models {ready}/3 ready"),
-            subtitle: "Download missing Whisper / VAD weights".to_string(),
-            target: NavPage::Downloads,
-            urgent: true,
-        });
-    }
-    if !s.scouted_candidates.is_empty() {
-        let n = s.scouted_candidates.len();
-        alerts.push(SidebarAlert {
-            title: format!("{n} new episode {}", if n == 1 { "name" } else { "names" }),
-            subtitle: "Review & add to Living Series Memory".to_string(),
-            target: NavPage::Glossaries,
-            urgent: false,
-        });
-    }
-    if let Some(ref rel) = s.update_available {
-        alerts.push(SidebarAlert {
-            title: format!("Update {} available", rel.tag_name),
-            subtitle: "1-click installer ready in Settings".to_string(),
-            target: NavPage::Settings,
-            urgent: false,
-        });
-    }
-    alerts
-}
-
-/// Clean Google Workspace / Google AI Studio top lockup with circular M3 icon buttons.
-fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: bool) -> El {
+/// Clean Google Workspace / Google AI Studio top lockup with drawer collapse button.
+fn sidebar_brand_header(s: &State, p: &Palette) -> El {
     let icon_box = if let Some(ref px) = s.brand_icon {
         el().w(p.sz(26.0))
             .h(p.sz(26.0))
@@ -405,59 +293,6 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
             .fill(p.primary)
             .child(text("C").font(p.font_brand()).color(p.primary_fg))
     };
-
-    let bell_active = s.sidebar_notifs_open;
-    let bell_bg = if bell_active {
-        p.accent_soft
-    } else if alert_count > 0 {
-        if has_urgent {
-            p.destructive_soft
-        } else {
-            p.warning_soft
-        }
-    } else {
-        Color::TRANSPARENT
-    };
-    let bell_fg = if bell_active {
-        p.accent
-    } else if alert_count > 0 {
-        if has_urgent {
-            p.destructive
-        } else {
-            p.warning
-        }
-    } else {
-        p.fg_secondary
-    };
-
-    let mut bell_btn = row()
-        .key("sb-bell")
-        .h(p.sz(30.0))
-        .px(if alert_count > 0 { 8.0 } else { 7.0 })
-        .gap(4.0)
-        .radius(15.0)
-        .center_y()
-        .cursor(Cursor::Pointer)
-        .fill(bell_bg)
-        .hover_fill(p.hover)
-        .motion(motion::SNAPPY)
-        .help(if alert_count > 0 {
-            "Toggle active studio notifications"
-        } else {
-            "Notifications (all clear)"
-        })
-        .on_press(|s: &mut State| {
-            s.sidebar_notifs_open = !s.sidebar_notifs_open;
-        })
-        .child(icon_el(Icon::Bell, p.sz(15.5), bell_fg));
-
-    if alert_count > 0 {
-        bell_btn = bell_btn.child(
-            text(format!("{alert_count}"))
-                .font(rune::tok::TextStyle::new(p.fs(10.0), 700.0).mono())
-                .color(bell_fg),
-        );
-    }
 
     let collapse_btn = el()
         .key("sb-collapse")
@@ -492,20 +327,11 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
                     .color(p.fg),
             ),
         )
-        .child(bell_btn)
         .child(collapse_btn)
 }
 
-/// Iconic Google Drive / Google AI Studio Extended FAB (`+ Open media`)
-/// paired with a subtle borderless active-episode context line.
-fn sidebar_google_fab_section(s: &State, p: &Palette) -> El {
-    let has_media = !s.input_path.text.trim().is_empty();
-    let media_title = truncate_middle(&s.active_filename(), 24);
-    let series_name = short_preset_name(s.series);
-    let src_code = s.settings.source_lang.short_code();
-    let tgt_code = s.settings.target_lang.code().to_uppercase();
-
-    // Elevated M3 Extended FAB (squircle 16px radius, surface-container-high in dark / crisp white in light)
+/// Iconic Google Drive / Google AI Studio Extended FAB (`+ Open media`).
+fn sidebar_google_fab_section(p: &Palette) -> El {
     let fab_fill = if p.is_light {
         ui::rgb(255, 255, 255)
     } else {
@@ -524,15 +350,20 @@ fn sidebar_google_fab_section(s: &State, p: &Palette) -> El {
 
     let fab = row()
         .key("sb-google-fab")
-        .h(p.sz(38.0))
-        .px(15.0)
-        .gap(9.0)
+        .h(p.sz(40.0))
+        .px(16.0)
+        .gap(10.0)
         .center_y()
         .radius(14.0)
         .cursor(Cursor::Pointer)
         .fill(fab_fill)
         .hover_fill(fab_hover)
         .border(1.0, fab_border)
+        .shadow(
+            2.0,
+            8.0,
+            ui::rgba(0, 0, 0, if p.is_light { 0.08 } else { 0.24 }),
+        )
         .press_scale(0.98)
         .motion(motion::SNAPPY)
         .help("Open a new video or audio episode (Ctrl+O)")
@@ -545,157 +376,13 @@ fn sidebar_google_fab_section(s: &State, p: &Palette) -> El {
                 .color(p.fg),
         );
 
-    let mut wrap = col()
+    row()
         .key("sb-fab-section")
         .w_full()
         .px(12.0)
-        .pt(0.0)
-        .pb(6.0)
-        .gap(5.0)
-        .child(row().w_full().child(fab));
-
-    if has_media {
-        wrap = wrap.child(
-            row()
-                .key("sb-active-media")
-                .w_full()
-                .px(8.0)
-                .py(5.0)
-                .gap(7.0)
-                .center_y()
-                .radius(10.0)
-                .cursor(Cursor::Pointer)
-                .hover_fill(p.hover)
-                .motion(motion::SNAPPY)
-                .help("Active episode · click to jump to Studio")
-                .on_press(|s: &mut State| s.open_page(NavPage::Studio))
-                .child(el().w(6.0).h(6.0).radius(3.0).fill(p.success))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .clip_x()
-                        .gap(1.0)
-                        .child(
-                            text(media_title)
-                                .font(rune::tok::TextStyle::new(p.fs(11.0), 500.0))
-                                .color(p.fg),
-                        )
-                        .child(
-                            text(format!("{series_name} · {src_code}→{tgt_code}"))
-                                .font(rune::tok::TextStyle::new(p.fs(9.6), 400.0))
-                                .color(p.fg_muted),
-                        ),
-                ),
-        );
-    }
-
-    wrap
-}
-
-fn sidebar_alerts_drawer(p: &Palette, alerts: &[SidebarAlert]) -> El {
-    let mut box_col = col()
-        .key("sb-alerts-drawer")
-        .w_full()
-        .mb(8.0)
-        .padding(10.0)
-        .gap(6.0)
-        .radius(16.0)
-        .fill(if p.is_light {
-            ui::rgb(254, 247, 224)
-        } else {
-            ui::rgba(253, 214, 99, 0.10)
-        })
-        .border(1.0, p.warning_border)
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .justify_between()
-                .child(
-                    row()
-                        .gap(6.0)
-                        .center_y()
-                        .child(icon_el(Icon::Bell, p.sz(13.0), p.warning))
-                        .child(
-                            text(if alerts.is_empty() {
-                                "Notifications".to_string()
-                            } else {
-                                format!("Notifications ({})", alerts.len())
-                            })
-                            .font(rune::tok::TextStyle::new(p.fs(11.0), 600.0))
-                            .color(p.warning),
-                        ),
-                )
-                .child(
-                    el().key("sb-alerts-close")
-                        .w(p.sz(22.0))
-                        .h(p.sz(22.0))
-                        .radius(11.0)
-                        .center()
-                        .cursor(Cursor::Pointer)
-                        .hover_fill(p.hover)
-                        .on_press(|s: &mut State| s.sidebar_notifs_open = false)
-                        .child(icon_el(Icon::Close, p.sz(12.0), p.fg_muted)),
-                ),
-        );
-
-    if alerts.is_empty() {
-        box_col = box_col.child(
-            text("All clear — no active warnings or updates.")
-                .font(rune::tok::TextStyle::new(p.fs(10.8), 400.0))
-                .color(p.fg_muted),
-        );
-        return box_col;
-    }
-
-    for (idx, a) in alerts.iter().enumerate() {
-        let dot_col = if a.urgent { p.destructive } else { p.warning };
-        let target = a.target;
-        box_col = box_col.child(
-            row()
-                .key(format!("sb-alert-row-{idx}"))
-                .w_full()
-                .px(9.0)
-                .py(7.0)
-                .gap(8.0)
-                .center_y()
-                .radius(12.0)
-                .cursor(Cursor::Pointer)
-                .fill(p.card)
-                .hover_fill(p.hover)
-                .motion(motion::SNAPPY)
-                .on_press(move |s: &mut State| {
-                    s.sidebar_notifs_open = false;
-                    s.open_page(target);
-                })
-                .child(el().w(7.0).h(7.0).radius(3.5).fill(dot_col))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .clip_x()
-                        .gap(1.0)
-                        .child(
-                            text(a.title.clone())
-                                .font(rune::tok::TextStyle::new(p.fs(11.0), 600.0))
-                                .color(p.fg),
-                        )
-                        .child(
-                            text(a.subtitle.clone())
-                                .font(rune::tok::TextStyle::new(p.fs(9.6), 400.0))
-                                .color(p.fg_muted),
-                        ),
-                )
-                .child(
-                    text("›")
-                        .font(rune::tok::TextStyle::new(p.fs(13.0), 600.0))
-                        .color(p.fg_muted),
-                ),
-        );
-    }
-
-    box_col
+        .pt(2.0)
+        .pb(10.0)
+        .child(fab)
 }
 
 /// Official Material Design 3 Navigation Drawer section header (Title Small, sentence case)
@@ -734,39 +421,22 @@ fn sidebar_item(
     badge: Option<SidebarBadge>,
     shortcut: &str,
 ) -> El {
-    let notif_meta = match &badge {
-        Some(SidebarBadge::Notification { urgent, .. }) => Some(*urgent),
-        _ => None,
-    };
-
     // Official Google Material Design 3 Navigation Drawer states:
     // - Active: Secondary Container full stadium pill (`#004a77`/`#c2e7ff` dark, `#c2e7ff`/`#041e49` light)
-    // - Notification (inactive): Subtle M3 tonal warning/error tint so alerts stand out cleanly
-    // - Default: Transparent stadium pill with M3 state-layer hover
+    // - Default: Transparent stadium pill with subtle M3 hover state layer
     let active_on_container = if p.is_light {
         ui::rgb(4, 30, 73)
     } else {
         ui::rgb(194, 231, 255)
     };
     let active_fill = if p.is_light {
-        ui::rgb(194, 231, 255) // Google Drive / Gmail exact light active pill (#c2e7ff)
+        ui::rgb(194, 231, 255)
     } else {
-        p.accent_soft // Google Drive / AI Studio dark active pill (#004a77)
+        p.accent_soft
     };
 
     let (row_fill, row_hover, icon_color, label_color) = if active {
         (active_fill, active_fill, active_on_container, active_on_container)
-    } else if let Some(urgent) = notif_meta {
-        if urgent {
-            (
-                p.destructive_soft,
-                p.destructive_soft,
-                p.destructive,
-                p.fg,
-            )
-        } else {
-            (p.warning_soft, p.warning_soft, p.warning, p.fg)
-        }
     } else {
         (Color::TRANSPARENT, p.hover, p.fg_secondary, p.fg_secondary)
     };
@@ -774,7 +444,7 @@ fn sidebar_item(
     let mut item = row()
         .key(key)
         .w_full()
-        .h(p.sz(33.5))
+        .h(p.sz(34.0))
         .pl(13.0)
         .pr(11.0)
         .gap(11.0)
@@ -791,11 +461,7 @@ fn sidebar_item(
                 text(label)
                     .font(rune::tok::TextStyle::new(
                         p.fs(12.8),
-                        if active || notif_meta.is_some() {
-                            600.0
-                        } else {
-                            500.0
-                        },
+                        if active { 600.0 } else { 500.0 },
                     ))
                     .color(label_color),
             ),
@@ -831,28 +497,6 @@ fn shortcut_keycap_pill(p: &Palette, shortcut: &str) -> El {
 
 fn render_sidebar_badge(p: &Palette, badge: SidebarBadge, active: bool) -> El {
     match badge {
-        // Distinct M3 Notification Pill (vivid high-contrast capsule)
-        SidebarBadge::Notification { label, urgent } => {
-            let (fill, fg) = if urgent {
-                (ui::rgb(217, 48, 37), ui::rgb(255, 255, 255)) // Google Red 600
-            } else {
-                (ui::rgb(249, 171, 0), ui::rgb(28, 22, 10)) // Google Yellow 600
-            };
-            row()
-                .h(p.sz(20.0))
-                .px(7.0)
-                .gap(4.0)
-                .radius(10.0)
-                .center_y()
-                .fill(fill)
-                .child(el().w(4.5).h(4.5).radius(2.25).fill(fg))
-                .child(
-                    text(label)
-                        .font(rune::tok::TextStyle::new(p.fs(10.0), 700.0).mono())
-                        .color(fg),
-                )
-        }
-        // Subtle M3 Live Feature / Active Process Chip
         SidebarBadge::Live { label, emerald } => {
             let (fill, fg) = if emerald {
                 (p.success_soft, p.success)
@@ -884,7 +528,6 @@ fn render_sidebar_badge(p: &Palette, badge: SidebarBadge, active: bool) -> El {
                         .color(fg),
                 )
         }
-        // Authentic Gmail / Google Drive clean borderless tabular trailing numeral
         SidebarBadge::Count(label) => {
             let fg = if active {
                 if p.is_light {
@@ -904,7 +547,7 @@ fn render_sidebar_badge(p: &Palette, badge: SidebarBadge, active: bool) -> El {
     }
 }
 
-/// Seamless Google Drive–style System & AI Models meter footer (zero clunky nested borders).
+/// Seamless Google Drive–style System & AI Models meter footer.
 fn sidebar_google_system_footer(s: &State, p: &Palette) -> El {
     let gpu_line = s
         .sys_info
@@ -921,17 +564,13 @@ fn sidebar_google_system_footer(s: &State, p: &Palette) -> El {
     let models_ok = s.ready_model_count();
     let models_frac = (models_ok as f32 / 3.0).clamp(0.0, 1.0);
     let models_all_ok = models_ok == 3;
-    let src_code = s.settings.source_lang.short_code();
-    let tgt_code = s.settings.target_lang.code().to_uppercase();
-    let watch_on = s.settings.watch_config.enabled;
-
     let meter_color = if models_all_ok { p.success } else { p.warning };
 
     let hw_block = col()
         .key("sb-footer-hw")
         .w_full()
-        .px(8.0)
-        .py(6.0)
+        .px(10.0)
+        .py(8.0)
         .gap(6.0)
         .radius(12.0)
         .cursor(Cursor::Pointer)
@@ -960,68 +599,6 @@ fn sidebar_google_system_footer(s: &State, p: &Palette) -> El {
         )
         .child(ui::progress_bar(p, models_frac, meter_color, 4.0));
 
-    let right_ctrl = if watch_on {
-        row()
-            .key("sb-footer-watch")
-            .h(p.sz(22.0))
-            .px(8.0)
-            .gap(4.0)
-            .radius(11.0)
-            .center_y()
-            .cursor(Cursor::Pointer)
-            .fill(p.success_soft)
-            .on_press(|s: &mut State| s.open_page(NavPage::BatchQueue))
-            .child(el().w(5.0).h(5.0).radius(2.5).fill(p.success))
-            .child(
-                text("Watch")
-                    .font(rune::tok::TextStyle::new(p.fs(10.0), 600.0))
-                    .color(p.success),
-            )
-    } else {
-        row()
-            .key("sb-footer-ctrl")
-            .h(p.sz(22.0))
-            .px(8.0)
-            .radius(11.0)
-            .center_y()
-            .cursor(Cursor::Pointer)
-            .hover_fill(p.hover)
-            .on_press(|s: &mut State| s.shortcuts_modal_open = !s.shortcuts_modal_open)
-            .child(
-                text(if p.reveal_shortcuts { "Ctrl ON" } else { "Hold Ctrl" })
-                    .font(rune::tok::TextStyle::new(p.fs(10.0), 500.0))
-                    .color(if p.reveal_shortcuts { p.accent } else { p.fg_muted }),
-            )
-    };
-
-    let bottom_row = row()
-        .w_full()
-        .px(8.0)
-        .gap(6.0)
-        .center_y()
-        .child(
-            el().key("sb-footer-lang")
-                .h(p.sz(22.0))
-                .px(9.0)
-                .radius(11.0)
-                .center()
-                .cursor(Cursor::Pointer)
-                .fill(p.accent_soft)
-                .hover_fill(p.hover)
-                .on_press(|s: &mut State| s.open_page(NavPage::Translator))
-                .child(
-                    text(format!("{src_code} → {tgt_code}"))
-                        .font(rune::tok::TextStyle::new(p.fs(10.0), 600.0).mono())
-                        .color(if p.is_light {
-                            ui::rgb(4, 30, 73)
-                        } else {
-                            ui::rgb(194, 231, 255)
-                        }),
-                ),
-        )
-        .child(spacer())
-        .child(right_ctrl);
-
     col()
         .key("sidebar-footer")
         .w_full()
@@ -1040,5 +617,4 @@ fn sidebar_google_system_footer(s: &State, p: &Palette) -> El {
                 }),
         )
         .child(hw_block)
-        .child(bottom_row)
 }

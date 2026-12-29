@@ -503,6 +503,14 @@ impl State {
                 (l.clone(), asp)
             })
             .collect();
+        let social_karaoke = if self.settings.export_platform
+            == cinesub_core::edit::ExportPlatformPreset::Vertical9x16
+            && self.settings.use_social_karaoke_on_9x16
+        {
+            Some((self.settings.social_caption_style, self.settings.target_lang))
+        } else {
+            None
+        };
         RenderExtraOptions {
             platform: self.settings.export_platform,
             normalize_loudness: self.settings.normalize_loudness,
@@ -512,6 +520,7 @@ impl State {
                 .then(|| PathBuf::from(self.settings.intro_clip_path.trim())),
             outro_clip_path: (!self.settings.outro_clip_path.trim().is_empty())
                 .then(|| PathBuf::from(self.settings.outro_clip_path.trim())),
+            social_karaoke,
         }
     }
 

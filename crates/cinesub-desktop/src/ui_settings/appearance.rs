@@ -1,7 +1,9 @@
 use super::stepper;
+use crate::i18n::UiLocale;
 use crate::settings::{AccentColor, RowDensity, ThemeMode};
 use crate::shadcn::{self as ui, BtnVariant, Palette};
 use crate::state::State;
+use cinesub_core::languages::{GenreTone, SourceLanguage};
 use rune::tok::motion;
 use rune::{Cursor, El, col, el, row, text};
 
@@ -98,6 +100,114 @@ pub(super) fn tab_appearance(s: &State, p: &Palette, compact: bool) -> El {
             }),
         );
     }
+
+    let mut locale_grid = col().w_full().gap(4.0);
+    for chunk in UiLocale::ALL.chunks(if compact { 3 } else { 6 }) {
+        let mut r = row().w_full().gap(5.0);
+        for &loc in chunk {
+            let active = s.settings.ui_locale == loc;
+            r = r.child(
+                ui::button_sm(
+                    p,
+                    format!("set-loc-{}", loc.short_code()),
+                    loc.label(),
+                    if active { BtnVariant::Primary } else { BtnVariant::Outline },
+                )
+                .grow(1.0)
+                .on_press(move |s: &mut State| s.select_ui_locale(loc)),
+            );
+        }
+        locale_grid = locale_grid.child(r);
+    }
+
+    let src_choices = [
+        SourceLanguage::Auto,
+        SourceLanguage::English,
+        SourceLanguage::Turkish,
+        SourceLanguage::Spanish,
+        SourceLanguage::Japanese,
+        SourceLanguage::Korean,
+        SourceLanguage::Arabic,
+        SourceLanguage::Hindi,
+        SourceLanguage::French,
+        SourceLanguage::German,
+    ];
+    let mut src_grid = col().w_full().gap(4.0);
+    for chunk in src_choices.chunks(if compact { 2 } else { 5 }) {
+        let mut r = row().w_full().gap(4.0);
+        for &src in chunk {
+            let active = s.settings.source_lang == src;
+            r = r.child(
+                ui::button_sm(
+                    p,
+                    format!("set-src-{}", src.short_code()),
+                    src.label(),
+                    if active { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                )
+                .grow(1.0)
+                .on_press(move |s: &mut State| s.select_source_language(src)),
+            );
+        }
+        src_grid = src_grid.child(r);
+    }
+
+    let mut genre_grid = col().w_full().gap(4.0);
+    for chunk in GenreTone::ALL.chunks(if compact { 2 } else { 4 }) {
+        let mut r = row().w_full().gap(4.0);
+        for &g in chunk {
+            let active = s.settings.genre_tone == g;
+            r = r.child(
+                ui::button_sm(
+                    p,
+                    format!("set-gen-{}", g.short_label()),
+                    g.label(),
+                    if active { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                )
+                .grow(1.0)
+                .on_press(move |s: &mut State| s.select_genre_tone(g)),
+            );
+        }
+        genre_grid = genre_grid.child(r);
+    }
+
+    let global_card = ui::card_padded(p, "card-global-i18n", pad)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .justify_between()
+                .gap(8.0)
+                .child(
+                    text("Global Languages & Setup Wizard")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
+                .child(
+                    ui::button_sm(p, "set-open-onb", "Run Setup Wizard", BtnVariant::AccentSoft)
+                        .on_press(|s: &mut State| s.open_onboarding()),
+                ),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(text("App UI Language").font(p.font_small()).color(p.fg_muted))
+                .child(locale_grid),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(text("Default Source Audio Language").font(p.font_small()).color(p.fg_muted))
+                .child(src_grid),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(text("Default Content Genre & Tone").font(p.font_small()).color(p.fg_muted))
+                .child(genre_grid),
+        );
 
     let style_card = ui::card_padded(p, "card-theme", pad)
         .child(ui::card_header(p, "Theme & Radius", ""))
@@ -293,6 +403,7 @@ pub(super) fn tab_appearance(s: &State, p: &Palette, compact: bool) -> El {
     col()
         .w_full()
         .gap(10.0)
+        .child(global_card)
         .child(style_card)
         .child(typo_card)
         .child(layout_card)

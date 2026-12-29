@@ -12,7 +12,8 @@ use whisper_rs::{
 pub struct TranscribeConfig<'a> {
     pub model_path: &'a Path,
     pub vad_model_path: Option<&'a Path>,
-    pub language: &'a str,
+    /// ISO-639-1 language code (`Some("en")`, `Some("tr")`, etc.) or `None` for 99-language Auto-Detect.
+    pub language: Option<&'a str>,
     pub initial_prompt: Option<&'a str>,
     pub use_gpu: bool,
     pub gpu_device: i32,
@@ -213,7 +214,7 @@ fn build_full_params<'a>(cfg: &'a TranscribeConfig<'a>) -> FullParams<'a, 'a> {
 
     let mut params = FullParams::new(strategy);
     params.set_n_threads(cfg.n_threads);
-    params.set_language(Some(cfg.language));
+    params.set_language(cfg.language);
     params.set_translate(false);
 
     params.set_no_context(cfg.no_context);
@@ -1071,7 +1072,7 @@ mod rescue_tests {
         let cfg = TranscribeConfig {
             model_path: Path::new("/nonexistent-model.bin"),
             vad_model_path: None,
-            language: "tr",
+            language: Some("tr"),
             initial_prompt: None,
             use_gpu: false,
             gpu_device: 0,
@@ -1113,7 +1114,7 @@ mod rescue_tests {
         let cfg = TranscribeConfig {
             model_path: model,
             vad_model_path: None,
-            language: "tr",
+            language: Some("tr"),
             initial_prompt: Some("Mehmed: Fetihler Sultanı. Hünkârım, sultanım."),
             use_gpu: true,
             gpu_device: 0,

@@ -2,12 +2,14 @@ mod ass_render;
 mod ass_style;
 mod ass_writer;
 mod parsers;
+mod social_karaoke;
 mod wrap;
 mod writers;
 
 pub use ass_style::*;
 pub use ass_writer::*;
 pub use parsers::*;
+pub use social_karaoke::*;
 pub use wrap::*;
 pub use writers::*;
 

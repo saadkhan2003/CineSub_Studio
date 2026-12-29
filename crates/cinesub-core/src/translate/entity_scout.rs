@@ -1,7 +1,7 @@
 use super::cache::normalize_urdu_subtitle;
 use super::config::TranslateConfig;
 use super::transport::{call_llm_batch, prepare_provider};
-use crate::entity_grounding::ground_unknown_candidates_web;
+use crate::entity_grounding::ground_unknown_candidates_web_for_lang;
 use crate::series_memory::{EntityKind, LearnedEntity, ScoutedCandidate};
 use anyhow::Result;
 use std::collections::HashMap;
@@ -34,8 +34,9 @@ pub fn resolve_entities_with_grounding(
     let series_name = cfg.series.display_name();
 
     let web_snippets = if web_grounding {
+        let wiki_lang = cfg.source_lang.wiki_subdomain();
         on_status("Web Grounding: verifying unknown names & places (Wikipedia / Web)...");
-        ground_unknown_candidates_web(series_name, candidates, 8)
+        ground_unknown_candidates_web_for_lang(series_name, wiki_lang, candidates, 8)
     } else {
         HashMap::new()
     };

@@ -1,9 +1,11 @@
+use crate::i18n::UiLocale;
 use cinesub_core::edit::{
     ExportPlatformPreset, LogoOverlayConfig, RenderQualityPreset, VideoBlurMask, VideoEncoderMode,
 };
 use cinesub_core::glossary::{CustomSeriesBible, SeriesPreset};
+use cinesub_core::languages::{GenreTone, SourceLanguage};
 use cinesub_core::music::MusicDetectConfig;
-use cinesub_core::subtitle::{AssStyleConfig, BurnTrackMode, OutputFormat};
+use cinesub_core::subtitle::{AssStyleConfig, BurnTrackMode, OutputFormat, SocialCaptionStyle};
 use cinesub_core::translate::{ProviderPreset, TargetLanguage};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -269,6 +271,14 @@ pub struct AppSettings {
     pub vad_speech_pad_ms: i32,
 
     // E. Whisper Decoding & Subtitles
+    #[serde(default)]
+    pub source_lang: SourceLanguage,
+    #[serde(default)]
+    pub genre_tone: GenreTone,
+    #[serde(default)]
+    pub ui_locale: UiLocale,
+    #[serde(default = "default_true_setting")]
+    pub onboarding_completed: bool,
     pub default_series: SeriesPreset,
     pub beam_size: i32,
     pub no_speech_thold: f32,
@@ -332,6 +342,10 @@ pub struct AppSettings {
     pub extra_logos: Vec<LogoOverlayConfig>,
     #[serde(default)]
     pub export_platform: ExportPlatformPreset,
+    #[serde(default)]
+    pub social_caption_style: SocialCaptionStyle,
+    #[serde(default = "default_true_setting")]
+    pub use_social_karaoke_on_9x16: bool,
     #[serde(default)]
     pub normalize_loudness: bool,
     #[serde(default)]
@@ -413,7 +427,11 @@ impl Default for AppSettings {
             vad_min_silence_ms: 350,
             vad_speech_pad_ms: 180,
 
-            default_series: SeriesPreset::Mehmed,
+            source_lang: SourceLanguage::Auto,
+            genre_tone: GenreTone::HollywoodCinema,
+            ui_locale: UiLocale::English,
+            onboarding_completed: true,
+            default_series: SeriesPreset::HollywoodCinema,
             beam_size: 3,
             no_speech_thold: 0.85,
             no_context: true,
@@ -445,11 +463,7 @@ impl Default for AppSettings {
             burn_track_mode: BurnTrackMode::OriginalOnly,
             burn_external_sub_path: String::new(),
             burn_apply_style_to_external: true,
-            video_encoder: if cinesub_core::edit::detect_vaapi_device().is_some() {
-                VideoEncoderMode::GpuVaapiH264
-            } else {
-                VideoEncoderMode::CpuX264
-            },
+            video_encoder: VideoEncoderMode::AutoGpu,
             render_quality: RenderQualityPreset::Balanced,
             batch_auto_split: true,
             batch_ai_translate: false,
@@ -458,6 +472,8 @@ impl Default for AppSettings {
             saved_logo_presets: Vec::new(),
             extra_logos: Vec::new(),
             export_platform: ExportPlatformPreset::Standard16x9,
+            social_caption_style: SocialCaptionStyle::HormoziPop,
+            use_social_karaoke_on_9x16: true,
             normalize_loudness: false,
             intro_clip_path: String::new(),
             outro_clip_path: String::new(),
@@ -474,9 +490,7 @@ impl Default for AppSettings {
 impl AppSettings {
     pub(crate) fn default_subtitle_style(language: TargetLanguage) -> AssStyleConfig {
         let mut style = AssStyleConfig::default();
-        if language == TargetLanguage::Urdu {
-            style.font_name = cinesub_core::subtitle::JAMEEL_NOORI_NASTALEEQ.to_owned();
-        }
+        style.font_name = language.default_font().to_owned();
         style
     }
 

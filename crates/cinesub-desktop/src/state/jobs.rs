@@ -452,6 +452,7 @@ impl State {
             input,
             output_base: None,
             format: s.output_format,
+            source_lang: s.source_lang,
             series,
             glossary_file: None,
             extra_prompt,

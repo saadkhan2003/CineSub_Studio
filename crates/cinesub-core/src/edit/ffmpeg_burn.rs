@@ -499,31 +499,59 @@ pub fn burn_subtitles_and_logo_with_track(
     )
 }
 
-/// Hardware or software video encoder backend for MP4 Burn-In rendering.
+/// Hardware or software video encoder backend for MP4 Burn-In rendering across all OSes.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VideoEncoderMode {
+    /// Automatically chooses the fastest detected GPU encoder (NVENC / AMF / VAAPI / QSV / VideoToolbox), falling back to CPU x264.
+    AutoGpu,
     /// Software `libx264` CPU encoder (universal compatibility).
     #[default]
     CpuX264,
+    /// NVIDIA GTX/RTX hardware H.264 encoder (`h264_nvenc` — Windows & Linux, 5–10× faster).
+    GpuNvencH264,
+    /// AMD Radeon Windows hardware H.264 encoder (`h264_amf` — Windows, 4–8× faster).
+    GpuAmfH264,
     /// AMD / Intel Linux VAAPI hardware H.264 encoder (`h264_vaapi` — 3–5× faster, low CPU heat).
     GpuVaapiH264,
     /// AMD / Intel Linux VAAPI hardware H.265/HEVC encoder (`hevc_vaapi` — smaller files, GPU speed).
     GpuVaapiHevc,
+    /// Intel QuickSync hardware H.264 encoder (`h264_qsv` — Windows & Linux).
+    GpuQsvH264,
+    /// Apple Silicon / macOS hardware H.264 encoder (`h264_videotoolbox` — 5–10× faster).
+    GpuVideoToolboxH264,
 }
 
 impl VideoEncoderMode {
-    pub const ALL: &'static [Self] = &[Self::CpuX264, Self::GpuVaapiH264, Self::GpuVaapiHevc];
+    pub const ALL: &'static [Self] = &[
+        Self::AutoGpu,
+        Self::CpuX264,
+        Self::GpuNvencH264,
+        Self::GpuAmfH264,
+        Self::GpuVaapiH264,
+        Self::GpuVaapiHevc,
+        Self::GpuQsvH264,
+        Self::GpuVideoToolboxH264,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::AutoGpu => "Auto GPU",
             Self::CpuX264 => "CPU x264",
-            Self::GpuVaapiH264 => "GPU VAAPI H.264",
-            Self::GpuVaapiHevc => "GPU VAAPI HEVC",
+            Self::GpuNvencH264 => "NVIDIA NVENC",
+            Self::GpuAmfH264 => "AMD AMF",
+            Self::GpuVaapiH264 => "VAAPI H.264",
+            Self::GpuVaapiHevc => "VAAPI HEVC",
+            Self::GpuQsvH264 => "Intel QSV",
+            Self::GpuVideoToolboxH264 => "Apple VideoToolbox",
         }
     }
 
     pub fn is_gpu(self) -> bool {
         !matches!(self, Self::CpuX264)
+    }
+
+    pub fn is_vaapi(self) -> bool {
+        matches!(self, Self::GpuVaapiH264 | Self::GpuVaapiHevc)
     }
 }
 
@@ -637,6 +665,60 @@ pub struct RenderExtraOptions {
     pub extra_logos: Vec<(LogoOverlayConfig, f32)>,
     pub intro_clip_path: Option<PathBuf>,
     pub outro_clip_path: Option<PathBuf>,
+    /// Optional 9:16 Social / Shorts / TikTok / Reels word-pop karaoke caption style + language.
+    pub social_karaoke: Option<(crate::subtitle::SocialCaptionStyle, crate::languages::TargetLanguage)>,
+}
+
+/// Losslessly muxes multiple translated subtitle files (`.srt` / `.ass`) with proper ISO-639-2
+/// language metadata tags into a single commercial multi-track `.mkv` container (zero video re-encode!).
+pub fn remux_multilang_mkv(
+    media_path: &Path,
+    out_mkv: &Path,
+    tracks: &[(crate::languages::TargetLanguage, PathBuf)],
+) -> Result<PathBuf> {
+    if !media_path.exists() {
+        bail!("Media file not found: {}", media_path.display());
+    }
+    if tracks.is_empty() {
+        bail!("No translated subtitle tracks provided for multi-language MKV muxing.");
+    }
+    let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(media_path);
+    for (_, path) in tracks {
+        cmd.arg("-i").arg(path);
+    }
+    cmd.args(["-map", "0:v?", "-map", "0:a?"]);
+    for idx in 0..tracks.len() {
+        cmd.args(["-map", &format!("{}:0", idx + 1)]);
+    }
+    cmd.args(["-c:v", "copy", "-c:a", "copy"]);
+    for (idx, (lang, path)) in tracks.iter().enumerate() {
+        let is_ass = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("ass") || e.eq_ignore_ascii_case("ssa"));
+        cmd.args([
+            format!("-c:s:{idx}"),
+            (if is_ass { "ass" } else { "srt" }).to_string(),
+            format!("-metadata:s:s:{idx}"),
+            format!("language={}", lang.iso639_2()),
+            format!("-metadata:s:s:{idx}"),
+            format!("title={}", lang.display_name()),
+        ]);
+        if idx == 0 {
+            cmd.args([format!("-disposition:s:{idx}"), "default".to_string()]);
+        }
+    }
+    cmd.arg(out_mkv);
+    let out = cmd
+        .output()
+        .context("Failed to spawn ffmpeg for multi-language MKV muxing")?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        bail!("FFmpeg multi-language MKV mux failed: {}", err.trim());
+    }
+    Ok(out_mkv.to_path_buf())
 }
 
 /// Extracts a single crisp PNG thumbnail frame from a video file (used by Dashboard Recent Projects).
@@ -873,15 +955,30 @@ where
     };
 
     let tmp_ass = std::env::temp_dir().join(format!("cinesub_burn_{}.ass", std::process::id()));
-    let (ass_path, remove_tmp) = prepare_burn_ass_file(
-        &shifted_segments,
-        track,
-        if clip_dur_s.is_some() { None } else { external_sub_path },
-        apply_style_to_external,
-        max_wrap_chars,
-        style,
-        &tmp_ass,
-    )?;
+    let (ass_path, remove_tmp) = if let Some((social_style, target_lang)) = extra.social_karaoke {
+        let use_translation = matches!(
+            track,
+            BurnTrackMode::TranslatedOnly | BurnTrackMode::Bilingual
+        );
+        let ass_bytes = crate::subtitle::build_vertical_karaoke_ass(
+            &shifted_segments,
+            use_translation,
+            social_style,
+            target_lang,
+        );
+        std::fs::write(&tmp_ass, ass_bytes).context("Failed writing 9:16 social karaoke .ASS")?;
+        (tmp_ass.clone(), true)
+    } else {
+        prepare_burn_ass_file(
+            &shifted_segments,
+            track,
+            if clip_dur_s.is_some() { None } else { external_sub_path },
+            apply_style_to_external,
+            max_wrap_chars,
+            style,
+            &tmp_ass,
+        )?
+    };
 
     let probed_s = probe_media_duration_s(media_path);
     let total_s = clip_dur_s.unwrap_or(probed_s).max(0.1);
@@ -938,12 +1035,13 @@ where
     let use_outro = clip_dur_s.is_none()
         && extra.outro_clip_path.as_ref().is_some_and(|p| p.exists());
 
-    let vaapi_dev = if encoder.is_gpu() {
+    let effective_encoder = super::hw_encode::resolve_effective_encoder(encoder);
+    let vaapi_dev = if effective_encoder.is_vaapi() {
         detect_vaapi_device()
     } else {
         None
     };
-    let use_vaapi = encoder.is_gpu() && vaapi_dev.is_some();
+    let use_vaapi = effective_encoder.is_vaapi() && vaapi_dev.is_some();
 
     let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
     cmd.args([
@@ -1156,30 +1254,19 @@ where
     }
 
     let audio_codec = if needs_audio_reencode { "aac" } else { "copy" };
-    if use_vaapi {
-        let codec = match encoder {
-            VideoEncoderMode::GpuVaapiHevc => "hevc_vaapi",
-            _ => "h264_vaapi",
-        };
-        cmd.args(["-c:v", codec, "-qp", quality.vaapi_qp(), "-c:a", audio_codec]);
-    } else {
-        cmd.args([
-            "-c:v",
-            "libx264",
-            "-preset",
-            quality.x264_preset(),
-            "-crf",
-            if extra.platform == ExportPlatformPreset::TelegramCompact {
-                "24"
-            } else {
-                quality.crf()
-            },
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            audio_codec,
-        ]);
-    }
+    let enc_args = super::hw_encode::build_video_encoder_args(
+        if use_vaapi {
+            effective_encoder
+        } else if effective_encoder.is_vaapi() {
+            VideoEncoderMode::CpuX264
+        } else {
+            effective_encoder
+        },
+        quality,
+        extra.platform,
+    );
+    cmd.args(&enc_args);
+    cmd.args(["-c:a", audio_codec]);
     if needs_audio_reencode {
         cmd.args(["-b:a", "192k"]);
     }

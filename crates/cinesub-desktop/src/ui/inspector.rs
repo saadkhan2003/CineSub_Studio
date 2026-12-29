@@ -199,7 +199,7 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
         .gap(5.0)
         .child(ui::inspector_header(
             p,
-            "TURKISH",
+            &format!("ORIGINAL ({})", s.source_lang_code()),
             Some(
                 text(format!("{}", seg.text.chars().count()))
                     .font(p.font_mono_sm())
@@ -210,8 +210,8 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
         .child(
             text_input(&s.cue_editor, p.font_cue())
                 .key("insp-cue-edit")
-                .label("Turkish text")
-                .placeholder("Turkish subtitle...", p.fg_muted)
+                .label("Original subtitle text")
+                .placeholder("Original subtitle...", p.fg_muted)
                 .color(p.fg)
                 .w_full()
                 .h(p.sz(76.0))

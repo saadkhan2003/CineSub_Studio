@@ -6,7 +6,7 @@ use cinesub_core::edit::{
     analyze_qc, apply_duration_limits, apply_min_gap, apply_multiple_replace_script,
     audit_episode_consistency_with_memory, auto_fix_episode_consistency, bridge_gaps, change_casing,
     change_speed_percent, compute_stats, convert_framerate, detect_shot_changes,
-    extract_embedded_subtitles, find_and_replace_regex, fix_common_errors, fix_netflix_errors,
+    extract_embedded_subtitles, find_and_replace_regex, fix_common_errors,
     merge_same_text, merge_short_lines, recalculate_optimal_duration,
     remux_soft_subtitles_to_path, remove_formatting_tags, remove_hearing_impaired,
     restore_latest_backup, save_auto_backup, shift_timestamps, snap_to_shot_changes, sort_segments,
@@ -355,6 +355,7 @@ impl State {
         let beam_size = self.settings.beam_size.max(5);
         let quiet_logs = self.settings.quiet_logs;
         let total_regions = regions_ms.len();
+        let source_lang_code = self.settings.source_lang.whisper_code();
         let vocal_model_path = self
             .settings
             .resolve_model_path(&self.project_root, &self.settings.vocal_model_path);
@@ -389,7 +390,7 @@ impl State {
             let cfg = cinesub_core::transcribe::TranscribeConfig {
                 model_path: &model_path,
                 vad_model_path: None,
-                language: "tr",
+                language: source_lang_code,
                 initial_prompt: prompt.as_deref(),
                 use_gpu,
                 gpu_device,
@@ -589,13 +590,21 @@ impl State {
             return;
         }
         self.sync_selected_editor_to_cue();
+        let lang = self.settings.target_lang;
         self.push_undo("Fix Netflix Errors");
-        let sum = fix_netflix_errors(&mut self.segments);
+        let use_tr = self.has_translations();
+        let sum = cinesub_core::edit::fix_netflix_errors_for_lang(&mut self.segments, lang, use_tr);
         self.dirty = true;
         self.reselect_after_mutation();
         self.toast = Some(format!(
-            "Netflix QC: {} ovl, {} short/CPS, {} long trimmed, {} gaps.",
-            sum.fixed_overlaps, sum.extended_short, sum.trimmed_long, sum.bridged_gaps
+            "Netflix QC ({} · {:.0} CPS / {} ch): {} ovl, {} short/CPS, {} long trimmed, {} gaps.",
+            lang.short_code(),
+            lang.netflix_max_cps(),
+            lang.netflix_max_chars_per_line(),
+            sum.fixed_overlaps,
+            sum.extended_short,
+            sum.trimmed_long,
+            sum.bridged_gaps
         ));
     }
 

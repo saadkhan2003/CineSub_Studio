@@ -1170,6 +1170,53 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 s.status = JobStatus::Error(err);
                 finished_channel = true;
             }
+            BgMessage::MultiLangProgress {
+                lang_idx,
+                total_langs,
+                lang_label,
+                detail,
+            } => {
+                let frac = (lang_idx.saturating_sub(1) as f32 + 0.5) / total_langs.max(1) as f32;
+                s.status = JobStatus::Running {
+                    stage: format!("Multi-Language ({lang_idx}/{total_langs} · {lang_label})"),
+                    progress: frac.clamp(0.05, 0.96),
+                    detail,
+                };
+            }
+            BgMessage::MultiLangDone {
+                languages_done,
+                exported_files,
+                mkv_path,
+            } => {
+                s.ai_running = false;
+                s.multilang_running = false;
+                s.ai_cancel = None;
+                let mkv_note = mkv_path
+                    .as_ref()
+                    .and_then(|p| p.file_name())
+                    .and_then(|n| n.to_str())
+                    .map(|n| format!(" + MKV ({n})"))
+                    .unwrap_or_default();
+                let summary = format!(
+                    "Multi-Language complete: {languages_done} languages · {} subtitle files{mkv_note}",
+                    exported_files.len()
+                );
+                s.last_ai_summary = Some(summary.clone());
+                s.status = JobStatus::Done {
+                    summary: summary.clone(),
+                };
+                s.toast = Some(summary.clone());
+                s.notify_desktop("Multi-Language Export Complete", &summary);
+                finished_channel = true;
+            }
+            BgMessage::MultiLangFailed(err) => {
+                s.ai_running = false;
+                s.multilang_running = false;
+                s.ai_cancel = None;
+                s.toast = Some(format!("Multi-Language export failed: {err}"));
+                s.status = JobStatus::Error(err);
+                finished_channel = true;
+            }
             BgMessage::Pipeline(ev) => match ev {
                 ProgressEvent::Stage(stage) => {
                     let prev_p = match s.status {
@@ -1203,7 +1250,11 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                     total_s,
                 } => {
                     s.status = JobStatus::Running {
-                        stage: "Stage 2/2 · Transcribing Turkish on Vulkan GPU".to_string(),
+                        stage: format!(
+                            "Stage 2/2 · Transcribing {} on {}",
+                            s.settings.source_lang.label(),
+                            if s.settings.use_gpu { "GPU" } else { "CPU" }
+                        ),
                         progress: if s.settings.separate_vocals {
                             0.57
                         } else {
@@ -1227,7 +1278,11 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                         0.08
                     };
                     s.status = JobStatus::Running {
-                        stage: "Stage 2/2 · Transcribing Turkish on Vulkan GPU".to_string(),
+                        stage: format!(
+                            "Stage 2/2 · Transcribing {} on {}",
+                            s.settings.source_lang.label(),
+                            if s.settings.use_gpu { "GPU" } else { "CPU" }
+                        ),
                         progress: base + frac * (0.98 - base),
                         detail: format!(
                             "Chunk {done}/{total} · {elapsed_s:.0}s elapsed · ETA {eta_s:.0}s"

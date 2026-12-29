@@ -111,7 +111,7 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                     s.save_active_video_project();
                 })
                 .child(
-                    text("TR").font(p.font_micro()).color(
+                    text(s.source_lang_code()).font(p.font_micro()).color(
                         if track_mode == BurnTrackMode::OriginalOnly {
                             p.accent_fg
                         } else {

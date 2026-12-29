@@ -2,8 +2,10 @@ use super::batch_queue::page_batch_queue;
 use super::cue_ai_modal::studio_single_cue_ai_overlay;
 use super::dashboard::page_dashboard;
 use super::glossaries::page_glossaries;
+use super::onboarding::onboarding_overlay;
 use super::studio_layouts::{page_studio, studio_layout_picker_overlay};
 use super::translator::page_translator;
+use crate::i18n::t;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::shortcuts::{handle_global_key, shortcuts_modal_overlay};
 use crate::state::{ActiveSplitter, JobStatus, NavPage, State, shorten_gpu};
@@ -133,6 +135,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(shortcuts_modal_overlay(s, &p));
     }
 
+    if s.onboarding_open {
+        root = root.child(onboarding_overlay(s, &p));
+    }
+
     root
 }
 
@@ -209,6 +215,7 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         None
     };
 
+    let loc = s.settings.ui_locale;
     let nav_items = col()
         .key("sidebar-nav")
         .w_full()
@@ -217,11 +224,11 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .padding(8.0)
         .gap(2.0)
         .scroll(ScrollSpec { stick_bottom: false })
-        .child(sidebar_group_label(p, "WORKSPACE"))
+        .child(sidebar_group_label(p, t(loc, "grp.workspace")))
         .child(sidebar_item(
             p,
             "nav-dashboard",
-            "Dashboard",
+            t(loc, "nav.dashboard"),
             NavPage::Dashboard,
             s.page == NavPage::Dashboard,
             None,
@@ -230,7 +237,7 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-studio",
-            "Studio",
+            t(loc, "nav.studio"),
             NavPage::Studio,
             s.page == NavPage::Studio,
             cue_badge,
@@ -239,17 +246,17 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-queue",
-            "Batch Queue",
+            t(loc, "nav.batch"),
             NavPage::BatchQueue,
             s.page == NavPage::BatchQueue,
             q_badge,
             "⌥3",
         ))
-        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, "DESIGN & RENDER")))
+        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, t(loc, "grp.design"))))
         .child(sidebar_item(
             p,
             "nav-assa",
-            "ASSA Designer",
+            t(loc, "nav.assa"),
             NavPage::AssaDesigner,
             s.page == NavPage::AssaDesigner,
             None,
@@ -258,7 +265,7 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-logo",
-            "Logo & Mosaic",
+            t(loc, "nav.logo"),
             NavPage::LogoStudio,
             s.page == NavPage::LogoStudio,
             logo_badge,
@@ -267,17 +274,17 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-export-burn",
-            "Export & Burn",
+            t(loc, "nav.export"),
             NavPage::ExportBurn,
             s.page == NavPage::ExportBurn,
             None,
             "⌥6",
         ))
-        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, "SUBTITLE TOOLS")))
+        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, t(loc, "grp.tools"))))
         .child(sidebar_item(
             p,
             "nav-sync",
-            "Sync & Timing",
+            t(loc, "nav.sync"),
             NavPage::SyncTiming,
             s.page == NavPage::SyncTiming,
             shot_badge,
@@ -286,7 +293,7 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-edit-qc",
-            "Edit & QC",
+            t(loc, "nav.qc"),
             NavPage::EditQc,
             s.page == NavPage::EditQc,
             qc_badge,
@@ -295,7 +302,7 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-compare-merge",
-            "Compare & Merge",
+            t(loc, "nav.compare"),
             NavPage::CompareMerge,
             s.page == NavPage::CompareMerge,
             if s.compare_segments.is_empty() {
@@ -308,7 +315,7 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-translator",
-            "AI Fix & Translate",
+            t(loc, "nav.translator"),
             NavPage::Translator,
             s.page == NavPage::Translator,
             None,
@@ -317,17 +324,17 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-glossaries",
-            "Glossaries",
+            t(loc, "nav.glossaries"),
             NavPage::Glossaries,
             s.page == NavPage::Glossaries,
             None,
             "⌥G",
         ))
-        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, "SYSTEM")))
+        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, t(loc, "grp.system"))))
         .child(sidebar_item(
             p,
             "nav-downloads",
-            "Downloads & Setup",
+            t(loc, "nav.downloads"),
             NavPage::Downloads,
             s.page == NavPage::Downloads,
             dl_badge,
@@ -336,7 +343,7 @@ fn left_sidebar(s: &State, p: &Palette) -> El {
         .child(sidebar_item(
             p,
             "nav-settings",
-            "Settings",
+            t(loc, "nav.settings"),
             NavPage::Settings,
             s.page == NavPage::Settings,
             settings_badge,
@@ -903,6 +910,10 @@ fn drop_overlay(p: &Palette) -> El {
 
 pub(super) fn short_preset_name(p: SeriesPreset) -> &'static str {
     match p {
+        SeriesPreset::HollywoodCinema => "Hollywood / Film",
+        SeriesPreset::AnimeJapanese => "Anime / JP",
+        SeriesPreset::KDramaKorean => "K-Drama / KO",
+        SeriesPreset::DocumentaryYouTube => "Doc / YouTube",
         SeriesPreset::KurulusOsman => "Kuruluş Osman",
         SeriesPreset::Mehmed => "Mehmed Fatih",
         SeriesPreset::DirilisErtugrul => "Diriliş Ertuğrul",

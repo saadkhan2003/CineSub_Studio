@@ -3,6 +3,7 @@ mod automation_ops;
 mod batch_jobs;
 mod dashboard_ops;
 mod edit_tools;
+mod global_ops;
 mod glossary_ops;
 mod jobs;
 mod media_ops;
@@ -357,6 +358,14 @@ pub struct State {
     pub update_download_pct: f32,
     pub update_rx: Option<Receiver<BgMessage>>,
 
+    // Global Studio: Onboarding, Multi-Language Batch Export & Hardware Encoders
+    pub onboarding_open: bool,
+    pub onboarding_step: usize,
+    pub multilang_targets: Vec<cinesub_core::languages::TargetLanguage>,
+    pub multilang_mux_mkv: bool,
+    pub multilang_running: bool,
+    pub hw_encoders_detected: Vec<cinesub_core::edit::VideoEncoderMode>,
+
     // Async bridge to Rune UI loop
     pub rx: Option<Receiver<BgMessage>>,
     pub waveform_rx: Option<Receiver<BgMessage>>,
@@ -366,7 +375,12 @@ pub struct State {
 impl State {
     pub fn new() -> Self {
         let root = detect_project_root();
+        let is_first_run = !AppSettings::config_path().exists();
         let mut settings = AppSettings::load();
+        if is_first_run {
+            settings.onboarding_completed = false;
+        }
+        let hw_encoders_detected = cinesub_core::edit::detect_available_hw_encoders();
 
         // Fill API key from env if settings.api_key is blank
         if settings.api_key.is_empty() {
@@ -509,6 +523,7 @@ impl State {
         watch_folder_input.replace_text(settings.watch_config.folder_path.clone());
         let mut update_manifest_input = TextEdit::default();
         update_manifest_input.replace_text(settings.update_manifest_url.clone());
+        let onboarding_open = !settings.onboarding_completed;
 
         let state = Self {
             project_root: root,
@@ -728,6 +743,17 @@ impl State {
             update_downloading: false,
             update_download_pct: 0.0,
             update_rx: None,
+            onboarding_open,
+            onboarding_step: 0,
+            multilang_targets: vec![
+                cinesub_core::languages::TargetLanguage::English,
+                cinesub_core::languages::TargetLanguage::Spanish,
+                cinesub_core::languages::TargetLanguage::Urdu,
+                cinesub_core::languages::TargetLanguage::Arabic,
+            ],
+            multilang_mux_mkv: true,
+            multilang_running: false,
+            hw_encoders_detected: hw_encoders_detected.to_vec(),
             rx: None,
             waveform_rx: None,
             waker: Arc::new(Mutex::new(None)),

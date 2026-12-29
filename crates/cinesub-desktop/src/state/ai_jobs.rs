@@ -45,7 +45,9 @@ impl State {
             endpoint: self.api_endpoint.text.trim().to_string(),
             api_key: self.api_key.text.trim().to_string(),
             model: self.api_model.text.trim().to_string(),
+            source_lang: self.settings.source_lang,
             target: self.settings.target_lang,
+            genre: self.settings.genre_tone,
             series,
             batch_size: self.settings.translate_batch_size,
             single_line_chars: self.settings.ass_style.single_line.then_some(self.settings.max_wrap_chars),
@@ -64,6 +66,7 @@ impl State {
         // the background ACP/Codex child killer terminates the process within ~40ms.
         self.ai_cancel = None;
         self.ai_running = false;
+        self.multilang_running = false;
         self.cue_ai_running = false;
         self.cue_ai_target_idx = None;
         self.rx = None;

@@ -1,6 +1,7 @@
 use super::shell::job_status_banner;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
+use cinesub_core::languages::{GenreTone, SourceLanguage};
 use cinesub_core::translate::{ProofreadScope, ProviderPreset, TargetLanguage};
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
 
@@ -9,26 +10,92 @@ use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input
 pub(super) fn page_translator(s: &State, p: &Palette) -> El {
     let can_run = !s.is_running() && !s.segments.is_empty();
 
-    let mut lang_grid = row().w_full().gap(6.0);
-    for &lang in TargetLanguage::ALL {
-        let active = s.settings.target_lang == lang;
-        lang_grid = lang_grid.child(
-            ui::button_sm(
-                p,
-                format!("tr-lang-{}", lang.code()),
-                lang.short_label(),
-                if active {
-                    BtnVariant::AccentSoft
-                } else {
-                    BtnVariant::Outline
-                },
-            )
-            .grow(1.0)
-            .on_press(move |s: &mut State| {
-                s.settings.target_lang = lang;
-                let _ = s.settings.save();
-            }),
-        );
+    let src_choices = [
+        SourceLanguage::Auto,
+        SourceLanguage::English,
+        SourceLanguage::Turkish,
+        SourceLanguage::Spanish,
+        SourceLanguage::Japanese,
+        SourceLanguage::Korean,
+        SourceLanguage::Arabic,
+        SourceLanguage::Hindi,
+        SourceLanguage::French,
+        SourceLanguage::German,
+        SourceLanguage::Chinese,
+        SourceLanguage::Russian,
+    ];
+    let mut src_grid = col().w_full().gap(4.0);
+    for chunk in src_choices.chunks(6) {
+        let mut r = row().w_full().gap(4.0);
+        for &src in chunk {
+            let active = s.settings.source_lang == src;
+            r = r.child(
+                ui::button_sm(
+                    p,
+                    format!("tr-src-{}", src.short_code()),
+                    if src == SourceLanguage::Auto {
+                        "Auto (99)".to_string()
+                    } else {
+                        src.short_code().to_string()
+                    },
+                    if active { BtnVariant::Primary } else { BtnVariant::Outline },
+                )
+                .grow(1.0)
+                .help(src.label())
+                .on_press(move |s: &mut State| s.select_source_language(src)),
+            );
+        }
+        src_grid = src_grid.child(r);
+    }
+
+    let mut lang_grid = col().w_full().gap(4.0);
+    for chunk in TargetLanguage::ALL.chunks(7) {
+        let mut r = row().w_full().gap(4.0);
+        for &lang in chunk {
+            let active = s.settings.target_lang == lang;
+            r = r.child(
+                ui::button_sm(
+                    p,
+                    format!("tr-lang-{}", lang.code()),
+                    lang.short_label(),
+                    if active {
+                        BtnVariant::AccentSoft
+                    } else {
+                        BtnVariant::Outline
+                    },
+                )
+                .grow(1.0)
+                .on_press(move |s: &mut State| {
+                    s.settings.target_lang = lang;
+                    s.settings.ass_style.font_name = lang.default_font().to_string();
+                    let _ = s.settings.save();
+                }),
+            );
+        }
+        lang_grid = lang_grid.child(r);
+    }
+
+    let mut genre_grid = col().w_full().gap(4.0);
+    for chunk in GenreTone::ALL.chunks(4) {
+        let mut r = row().w_full().gap(4.0);
+        for &g in chunk {
+            let active = s.settings.genre_tone == g;
+            r = r.child(
+                ui::button_sm(
+                    p,
+                    format!("tr-gen-{}", g.short_label()),
+                    g.label(),
+                    if active {
+                        BtnVariant::AccentSoft
+                    } else {
+                        BtnVariant::Outline
+                    },
+                )
+                .grow(1.0)
+                .on_press(move |s: &mut State| s.select_genre_tone(g)),
+            );
+        }
+        genre_grid = genre_grid.child(r);
     }
 
     let mut prov_grid = col().w_full().gap(5.0);
@@ -93,9 +160,35 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
         .child(ui::card_header(
             p,
             "AI Proofread & Translate",
-            &format!("{} · {} cues", s.series.display_name(), s.segments.len()),
+            &format!(
+                "{} → {} · {} · {} cues",
+                s.source_lang_code(),
+                s.target_lang_code(),
+                s.series.display_name(),
+                s.segments.len()
+            ),
         ))
-        .child(lang_grid)
+        .child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(ui::section_label(p, "SOURCE LANGUAGE (WHISPER 99-LANG)"))
+                .child(src_grid),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(ui::section_label(p, "TARGET SUBTITLE LANGUAGE (21 GLOBAL)"))
+                .child(lang_grid),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(ui::section_label(p, "GENRE & TONE PRESET"))
+                .child(genre_grid),
+        )
         .child(
             row()
                 .w_full()
@@ -341,7 +434,10 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(3.0)
-                        .child(ui::section_label(p, "CUSTOM NAMES (TR => UR/EN)"))
+                        .child(ui::section_label(
+                            p,
+                            &format!("CUSTOM NAMES ({} => {})", s.source_lang_code(), s.target_lang_code()),
+                        ))
                         .child(
                             text_input(&s.custom_glossary, p.font_small())
                                 .key("tr-custom-glossary")
@@ -367,7 +463,9 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                 endpoint: s.api_endpoint.text.trim().to_string(),
                 api_key: String::new(),
                 model: s.api_model.text.trim().to_string(),
+                source_lang: s.settings.source_lang,
                 target: s.settings.target_lang,
+                genre: s.settings.genre_tone,
                 series: s.series,
                 batch_size: s.settings.translate_batch_size,
                 single_line_chars: s.settings.ass_style.single_line.then_some(s.settings.max_wrap_chars),
@@ -845,7 +943,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                 .child(
                     el().grow(1.0).child(ui::section_label(
                         p,
-                        &format!("ORIGINAL TURKISH ({})", s.segments.len()),
+                        &format!("ORIGINAL {} ({})", s.source_lang_code(), s.segments.len()),
                     )),
                 )
                 .child(
@@ -1043,7 +1141,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                         text_input(&s.tm_search, p.font_small())
                             .key("tr-tm-search")
                             .label("Search TM cache")
-                            .placeholder("Search cached Turkish or Urdu phrases...", p.fg_muted)
+                            .placeholder("Search cached source or target phrases...", p.fg_muted)
                             .color(p.fg)
                             .grow(1.0)
                             .h(p.sz(26.0))
@@ -1068,8 +1166,8 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                     .child(
                         text_input(&s.tm_add_src, p.font_small())
                             .key("tr-tm-add-src")
-                            .label("Lock Turkish phrase")
-                            .placeholder("Lock Turkish phrase (e.g. Eyvallah Hünkarım)...", p.fg_muted)
+                            .label("Lock source phrase")
+                            .placeholder("Lock source phrase...", p.fg_muted)
                             .color(p.fg)
                             .grow(1.0)
                             .h(p.sz(26.0))
@@ -1099,7 +1197,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                     )
                     .child(
                         ui::button_sm(p, "tr-tm-lock", "Lock Phrase", BtnVariant::AccentSoft)
-                            .help("Persist this exact Turkish → Target translation in TM cache across all future episodes")
+                            .help("Persist this exact Source → Target translation in TM cache across all future episodes")
                             .on_press(|s: &mut State| s.add_locked_tm_entry()),
                     ),
             )
@@ -1113,6 +1211,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
             .child(left_cfg)
             .child(right_cfg),
     )
+    .child(super::multilang_card::multilang_export_card(s, p))
     .child(super::speaker_cast::speaker_cast_card(s, p))
     .child(tm_card)
     .child(preview)

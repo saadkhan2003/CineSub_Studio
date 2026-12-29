@@ -47,7 +47,7 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                                 )),
                         )
                         .child(
-                            text("Discovers unknown characters, castles, places & Whisper misspellings in new episodes — learns exact Turkish + Urdu spellings permanently for Whisper & LLM.")
+                            text("Discovers unknown characters, locations, organizations & Whisper misspellings in any language — learns exact canonical spellings permanently for Whisper & LLM.")
                                 .font(p.font_small())
                                 .color(p.fg_muted)
                                 .w_full()
@@ -100,7 +100,7 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                                     BtnVariant::Disabled
                                 },
                             )
-                            .help("1-shot low-token AI pass (~300 tok) with optional live Web Grounding to resolve unknown names, places & ASR typos into exact Turkish + Urdu Nastaleeq + English")
+                            .help("1-shot low-token AI pass (~300 tok) with optional live Web Grounding to resolve unknown names, places & ASR typos into exact canonical spellings")
                             .on_press(|s: &mut State| s.start_ai_entity_scout()),
                         ),
                 ),
@@ -147,7 +147,7 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                             BtnVariant::Disabled
                         },
                     )
-                    .help("Free zero-API-key lookup from TVmaze + English & Turkish Wikipedia — pulls official character names & synopsis")
+                    .help("Free zero-API-key lookup from TVmaze + English & Source-Language Wikipedia — pulls official character names & synopsis")
                     .on_press(|s: &mut State| s.start_online_cast_fetch()),
                 )
                 .child(

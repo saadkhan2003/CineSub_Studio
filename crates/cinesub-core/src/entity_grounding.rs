@@ -327,11 +327,19 @@ pub(crate) fn parse_ddg_instant_json(raw: &str) -> Option<String> {
     None
 }
 
-/// Runs fast, zero-API-key web grounding (TR Wikipedia → EN Wikipedia → DuckDuckGo Instant Answer)
-/// for up to `max_queries` unknown candidates so brand-new characters/places get verified real-world
-/// spellings before the 1-shot AI Entity Scout resolves them. Fails silently when offline.
+/// Runs fast, zero-API-key web grounding using the active source language's Wikipedia first
+/// (e.g. `ja`, `ko`, `tr`, `es`, `en`), then EN Wikipedia fallback, then DuckDuckGo Instant Answer.
 pub fn ground_unknown_candidates_web(
     series_title: &str,
+    candidates: &[ScoutedCandidate],
+    max_queries: usize,
+) -> HashMap<String, String> {
+    ground_unknown_candidates_web_for_lang(series_title, "en", candidates, max_queries)
+}
+
+pub fn ground_unknown_candidates_web_for_lang(
+    series_title: &str,
+    primary_wiki_lang: &str,
     candidates: &[ScoutedCandidate],
     max_queries: usize,
 ) -> HashMap<String, String> {
@@ -342,13 +350,13 @@ pub fn ground_unknown_candidates_web(
 
     let agent = http_agent(4);
     let clean_series = series_title.trim();
+    let primary = primary_wiki_lang.trim();
     let mut queried = 0usize;
 
     for cand in candidates {
         if queried >= max_queries {
             break;
         }
-        // Skip candidates that already fuzzy-matched a known glossary entity locally
         if cand.fuzzy_match_known.is_some() {
             continue;
         }
@@ -358,21 +366,27 @@ pub fn ground_unknown_candidates_web(
         }
         queried += 1;
 
-        let scoped_q = if clean_series.is_empty() || clean_series.eq_ignore_ascii_case("Custom / Generic") {
+        let scoped_q = if clean_series.is_empty()
+            || clean_series.eq_ignore_ascii_case("Custom / No Glossary")
+            || clean_series.eq_ignore_ascii_case("Hollywood / Modern Cinema")
+        {
             term.to_string()
         } else {
             format!("{term} {clean_series}")
         };
 
-        // 1. Turkish Wikipedia search (excellent for Ottoman/Turkish names, forts, cities, new TRT1 characters)
-        if let Some(snip) = wiki_top_snippet(&agent, "tr", &scoped_q)
-            .or_else(|| wiki_top_snippet(&agent, "tr", term))
-        {
-            grounded.insert(term.to_string(), format!("[TR-Wiki] {snip}"));
-            continue;
+        // 1. Primary source-language Wikipedia (e.g. TR for Turkish, JA for Anime, KO for K-Drama, EN for Hollywood)
+        if !primary.is_empty() && primary != "en" {
+            let tag = primary.to_ascii_uppercase();
+            if let Some(snip) = wiki_top_snippet(&agent, primary, &scoped_q)
+                .or_else(|| wiki_top_snippet(&agent, primary, term))
+            {
+                grounded.insert(term.to_string(), format!("[{tag}-Wiki] {snip}"));
+                continue;
+            }
         }
 
-        // 2. English Wikipedia search (excellent for Hollywood movies, global history, Byzantine/European names)
+        // 2. English Wikipedia (global coverage for Hollywood movies, international TV, history)
         if let Some(snip) = wiki_top_snippet(&agent, "en", &scoped_q)
             .or_else(|| wiki_top_snippet(&agent, "en", term))
         {

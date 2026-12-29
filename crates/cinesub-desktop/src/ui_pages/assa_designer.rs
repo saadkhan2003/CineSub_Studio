@@ -129,7 +129,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                     ui::button_sm(
                                         p,
                                         "as-pv-trk-orig",
-                                        "TR",
+                                        s.source_lang_code(),
                                         if s.settings.burn_track_mode
                                             == cinesub_core::subtitle::BurnTrackMode::OriginalOnly
                                         {

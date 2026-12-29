@@ -121,7 +121,7 @@ pub fn estimate_ai_job_tokens(
     let ctx_tok = estimate_bpe_tokens(&ctx_block);
     let mut sys_tokens = ctx_tok + 95;
     if scope != ProofreadScope::Original {
-        sys_tokens += estimate_bpe_tokens(cfg.target.style_guidance())
+        sys_tokens += estimate_bpe_tokens(&cfg.style_guidance())
             + cfg.single_line_chars.map_or(0, |_| estimate_bpe_tokens(&cfg.translation_line_guidance()));
     }
     if scope != ProofreadScope::Translation && cfg.single_line_chars.is_some() {

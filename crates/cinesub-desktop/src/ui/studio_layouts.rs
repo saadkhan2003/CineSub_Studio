@@ -556,7 +556,7 @@ fn studio_editor_strip(s: &State, p: &Palette) -> El {
             .center()
             .fill(p.sidebar)
             .child(
-                text("Click any subtitle row above to edit its timecode, original Turkish, and translation.")
+                text("Click any subtitle row above to edit its timecode, original dialogue, and translation.")
                     .font(p.font_small())
                     .color(p.fg_muted),
             );
@@ -666,7 +666,10 @@ fn studio_editor_strip(s: &State, p: &Palette) -> El {
                     row()
                         .gap(4.0)
                         .center_y()
-                        .child(ui::section_label(p, "ORIGINAL TURKISH"))
+                        .child(ui::section_label(
+                            p,
+                            &format!("ORIGINAL ({})", s.source_lang_code()),
+                        ))
                         .child({
                             let cur_sp = seg.actor.as_deref().unwrap_or("").trim();
                             row()
@@ -725,8 +728,8 @@ fn studio_editor_strip(s: &State, p: &Palette) -> El {
         .child(
             text_input(&s.cue_editor, p.font_cue())
                 .key("es-orig-edit")
-                .label("Turkish subtitle text")
-                .placeholder("Original Turkish cue text...", p.fg_muted)
+                .label("Original subtitle text")
+                .placeholder("Original subtitle cue text...", p.fg_muted)
                 .color(p.fg)
                 .w_full()
                 .grow(1.0)

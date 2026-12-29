@@ -379,6 +379,18 @@ pub enum BgMessage {
         regions_count: usize,
     },
     RescueFailed(String),
+    MultiLangProgress {
+        lang_idx: usize,
+        total_langs: usize,
+        lang_label: String,
+        detail: String,
+    },
+    MultiLangDone {
+        languages_done: usize,
+        exported_files: Vec<PathBuf>,
+        mkv_path: Option<PathBuf>,
+    },
+    MultiLangFailed(String),
 }
 
 /// Per-video isolated workspace state saved under `~/.config/cinesub-studio/projects/<hash>.json`.

@@ -1,0 +1,278 @@
+use super::{BgMessage, JobStatus, State};
+use crate::i18n::UiLocale;
+use cinesub_core::edit::remux_multilang_mkv;
+use cinesub_core::languages::{GenreTone, SourceLanguage, TargetLanguage};
+use cinesub_core::subtitle::{
+    BurnTrackMode, SocialCaptionStyle, write_ass_for_track, write_translated_srt_with_wrap,
+};
+use cinesub_core::translate::translate_segments_with_status;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+
+impl State {
+    pub fn source_lang_code(&self) -> &'static str {
+        self.settings.source_lang.short_code()
+    }
+
+    pub fn source_lang_label(&self) -> &'static str {
+        self.settings.source_lang.label()
+    }
+
+    pub fn target_lang_code(&self) -> &'static str {
+        self.settings.target_lang.short_code()
+    }
+
+    pub fn select_source_language(&mut self, lang: SourceLanguage) {
+        self.settings.source_lang = lang;
+        self.settings_dirty = true;
+        let _ = self.settings.save();
+        self.toast = Some(format!("Source language → {}", lang.label()));
+    }
+
+    pub fn select_genre_tone(&mut self, genre: GenreTone) {
+        self.settings.genre_tone = genre;
+        self.settings_dirty = true;
+        let _ = self.settings.save();
+        self.toast = Some(format!("Genre & tone preset → {}", genre.label()));
+    }
+
+    pub fn select_ui_locale(&mut self, locale: UiLocale) {
+        self.settings.ui_locale = locale;
+        self.settings_dirty = true;
+        let _ = self.settings.save();
+        self.toast = Some(format!("Interface language → {}", locale.label()));
+    }
+
+    pub fn set_social_caption_style(&mut self, style: SocialCaptionStyle) {
+        self.settings.social_caption_style = style;
+        self.settings_dirty = true;
+        let _ = self.settings.save();
+        self.toast = Some(format!("9:16 Social Karaoke style → {}", style.label()));
+    }
+
+    pub fn toggle_social_karaoke_on_9x16(&mut self) {
+        self.settings.use_social_karaoke_on_9x16 = !self.settings.use_social_karaoke_on_9x16;
+        self.settings_dirty = true;
+        let _ = self.settings.save();
+    }
+
+    pub fn toggle_multilang_target(&mut self, lang: TargetLanguage) {
+        if let Some(pos) = self.multilang_targets.iter().position(|&l| l == lang) {
+            self.multilang_targets.remove(pos);
+        } else {
+            self.multilang_targets.push(lang);
+        }
+    }
+
+    pub fn open_onboarding(&mut self) {
+        self.onboarding_step = 0;
+        self.onboarding_open = true;
+    }
+
+    pub fn complete_onboarding(&mut self) {
+        self.onboarding_open = false;
+        self.settings.onboarding_completed = true;
+        self.settings_dirty = false;
+        let _ = self.settings.save();
+        self.toast = Some(format!(
+            "CineSub Studio configured: {} → {} ({})",
+            self.settings.source_lang.label(),
+            self.settings.target_lang.label(),
+            self.settings.genre_tone.label()
+        ));
+    }
+
+    /// Translates the active episode into ALL selected `multilang_targets` sequentially in a
+    /// background worker, writing `<stem>.<lang>.srt` and `<stem>.<lang>.ass` for each language,
+    /// and optionally muxing all tracks into a single multi-track `.mkv` container!
+    pub fn start_multilang_translate_and_export(&mut self) {
+        if self.is_running() || self.multilang_running {
+            return;
+        }
+        if self.segments.is_empty() {
+            self.toast = Some("Load or transcribe subtitles first before multi-language export.".into());
+            return;
+        }
+        if self.multilang_targets.is_empty() {
+            self.toast = Some("Select at least one target language in Multi-Language Studio.".into());
+            return;
+        }
+        self.sync_selected_editor_to_cue();
+        self.sync_text_settings();
+
+        let base_cfg = self.build_translate_config(self.series);
+        if self.settings.provider.requires_api_key() && base_cfg.api_key.is_empty() {
+            self.status = JobStatus::Error(format!(
+                "Enter an API key for {} before running Multi-Language export.",
+                self.settings.provider.label()
+            ));
+            return;
+        }
+
+        let targets = self.multilang_targets.clone();
+        let segs_orig = self.segments.clone();
+        let raw_media = self.input_path.text.trim().to_string();
+        let media_path = (!raw_media.is_empty() && Path::new(&raw_media).exists())
+            .then(|| PathBuf::from(&raw_media));
+        let base_dir = media_path
+            .as_deref()
+            .and_then(|p| p.parent())
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| self.project_root.join("samples"));
+        let stem = media_path
+            .as_deref()
+            .and_then(|p| p.file_stem())
+            .and_then(|s| s.to_str())
+            .unwrap_or("cinesub_episode")
+            .to_string();
+        let mux_mkv = self.multilang_mux_mkv && media_path.is_some();
+        let ass_base_style = self.settings.ass_style.clone();
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.ai_cancel = Some(Arc::clone(&cancel));
+        self.ai_running = true;
+        self.multilang_running = true;
+        let total_langs = targets.len();
+        self.status = JobStatus::Running {
+            stage: format!("Multi-Language Localization (0/{total_langs})..."),
+            progress: 0.04,
+            detail: format!(
+                "{} → {}",
+                self.settings.source_lang.short_code(),
+                targets
+                    .iter()
+                    .map(|l| l.short_code())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
+
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+
+        std::thread::spawn(move || {
+            let notify = || {
+                if let Ok(g) = waker.lock() {
+                    if let Some(ref w) = *g {
+                        w();
+                    }
+                }
+            };
+
+            let out_dir = base_dir.join(format!("{stem}_subtitles"));
+            let _ = std::fs::create_dir_all(&out_dir);
+            let mut exported_files: Vec<PathBuf> = Vec::new();
+            let mut mkv_tracks: Vec<(TargetLanguage, PathBuf)> = Vec::new();
+
+            for (lang_idx, lang) in targets.iter().copied().enumerate() {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = tx.send(BgMessage::MultiLangFailed("Cancelled by user".into()));
+                    notify();
+                    return;
+                }
+                let _ = tx.send(BgMessage::MultiLangProgress {
+                    lang_idx: lang_idx + 1,
+                    total_langs,
+                    lang_label: lang.label().to_string(),
+                    detail: format!("Translating {} cues to {}...", segs_orig.len(), lang.label()),
+                });
+                notify();
+
+                let mut cfg = base_cfg.clone();
+                cfg.target = lang;
+                let mut segs_lang = segs_orig.clone();
+                let res = translate_segments_with_status(
+                    &segs_orig,
+                    &cfg,
+                    Some(cancel.as_ref()),
+                    |done, total, pairs| {
+                        for &(idx, ref tr) in pairs {
+                            if let Some(s) = segs_lang.iter_mut().find(|x| x.index == idx) {
+                                s.translation = Some(tr.clone());
+                            }
+                        }
+                        let _ = tx.send(BgMessage::MultiLangProgress {
+                            lang_idx: lang_idx + 1,
+                            total_langs,
+                            lang_label: lang.label().to_string(),
+                            detail: format!("{}: {done}/{total} cues translated", lang.short_code()),
+                        });
+                        notify();
+                    },
+                    |status_msg| {
+                        let _ = tx.send(BgMessage::AiStreamStatus(format!(
+                            "[{}] {status_msg}",
+                            lang.short_code()
+                        )));
+                        notify();
+                    },
+                );
+
+                match res {
+                    Ok(_) => {
+                        let wrap = lang.netflix_max_chars_per_line();
+                        let out_base = out_dir.join(format!("{stem}.srt"));
+                        if let Ok(srt_path) = write_translated_srt_with_wrap(
+                            &segs_lang,
+                            &out_base,
+                            lang.code(),
+                            false,
+                            wrap,
+                        ) {
+                            exported_files.push(srt_path);
+                        }
+                        let mut lang_style = ass_base_style.clone();
+                        lang_style.font_name = lang.default_font().to_string();
+                        let ass_path = out_dir.join(format!("{stem}.{}.ass", lang.code()));
+                        if write_ass_for_track(
+                            &segs_lang,
+                            &ass_path,
+                            BurnTrackMode::TranslatedOnly,
+                            wrap,
+                            &lang_style,
+                        )
+                        .is_ok()
+                        {
+                            mkv_tracks.push((lang, ass_path.clone()));
+                            exported_files.push(ass_path);
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(BgMessage::MultiLangFailed(format!(
+                            "{} failed: {e:#}",
+                            lang.label()
+                        )));
+                        notify();
+                        return;
+                    }
+                }
+            }
+
+            let mut mkv_out: Option<PathBuf> = None;
+            if mux_mkv && !mkv_tracks.is_empty() {
+                if let Some(ref mp) = media_path {
+                    let _ = tx.send(BgMessage::MultiLangProgress {
+                        lang_idx: total_langs,
+                        total_langs,
+                        lang_label: "MKV Mux".to_string(),
+                        detail: format!("Muxing {} language tracks into MKV...", mkv_tracks.len()),
+                    });
+                    notify();
+                    let out_mkv = base_dir.join(format!("{stem}_multilang.mkv"));
+                    if let Ok(path) = remux_multilang_mkv(mp, &out_mkv, &mkv_tracks) {
+                        mkv_out = Some(path);
+                    }
+                }
+            }
+
+            let _ = tx.send(BgMessage::MultiLangDone {
+                languages_done: total_langs,
+                exported_files,
+                mkv_path: mkv_out,
+            });
+            notify();
+        });
+    }
+}

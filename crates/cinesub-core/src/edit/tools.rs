@@ -98,6 +98,24 @@ pub fn fix_common_errors(segments: &mut Vec<TranscriptSegment>) -> FixSummary {
 /// - Target <= 20 CPS (auto-extends end time into available gap)
 /// - Zero overlaps & clean punctuation
 pub fn fix_netflix_errors(segments: &mut Vec<TranscriptSegment>) -> FixSummary {
+    fix_netflix_errors_with_cps(segments, 19.5, false)
+}
+
+/// Language-accurate Netflix QC fixer obeying official per-language reading speeds
+/// (20 CPS English/Spanish, 17 CPS Urdu/Arabic/Hindi, 12 CPS Korean/Chinese, 4 CPS Japanese).
+pub fn fix_netflix_errors_for_lang(
+    segments: &mut Vec<TranscriptSegment>,
+    target: crate::languages::TargetLanguage,
+    check_translation: bool,
+) -> FixSummary {
+    fix_netflix_errors_with_cps(segments, (target.netflix_max_cps() - 0.5).max(3.5), check_translation)
+}
+
+fn fix_netflix_errors_with_cps(
+    segments: &mut Vec<TranscriptSegment>,
+    target_cps: f64,
+    check_translation: bool,
+) -> FixSummary {
     let mut sum = fix_common_errors(segments);
     let min_gap = 84i64;
     let min_dur = 833i64;
@@ -107,8 +125,16 @@ pub fn fix_netflix_errors(segments: &mut Vec<TranscriptSegment>) -> FixSummary {
     for i in 0..len {
         let next_start = segments.get(i + 1).map(|n| n.start_ms);
         let seg = &mut segments[i];
-        let chars = seg.text.trim().chars().count();
-        let cps_needed_ms = ((chars as f64 / 19.5) * 1000.0).ceil() as i64;
+        let body = if check_translation {
+            seg.translation
+                .as_deref()
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or(&seg.text)
+        } else {
+            &seg.text
+        };
+        let chars = body.trim().chars().count();
+        let cps_needed_ms = ((chars as f64 / target_cps) * 1000.0).ceil() as i64;
         let desired_dur = cps_needed_ms.clamp(min_dur, max_dur);
 
         // Enforce max duration on dialogue

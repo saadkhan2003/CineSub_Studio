@@ -4,6 +4,10 @@ use std::path::Path;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SeriesPreset {
+    HollywoodCinema,
+    AnimeJapanese,
+    KDramaKorean,
+    DocumentaryYouTube,
     Ottoman,
     KurulusOsman,
     DirilisErtugrul,
@@ -16,6 +20,10 @@ pub enum SeriesPreset {
 
 impl SeriesPreset {
     pub const ALL: &'static [SeriesPreset] = &[
+        Self::HollywoodCinema,
+        Self::AnimeJapanese,
+        Self::KDramaKorean,
+        Self::DocumentaryYouTube,
         Self::KurulusOsman,
         Self::Mehmed,
         Self::DirilisErtugrul,
@@ -26,8 +34,65 @@ impl SeriesPreset {
         Self::None,
     ];
 
+    pub const GLOBAL: &'static [SeriesPreset] = &[
+        Self::HollywoodCinema,
+        Self::AnimeJapanese,
+        Self::KDramaKorean,
+        Self::DocumentaryYouTube,
+        Self::None,
+    ];
+
+    pub const TURKISH_HISTORICAL: &'static [SeriesPreset] = &[
+        Self::KurulusOsman,
+        Self::Mehmed,
+        Self::DirilisErtugrul,
+        Self::Selahaddin,
+        Self::Alparslan,
+        Self::MuhtesemYuzyil,
+        Self::Ottoman,
+    ];
+
+    pub fn is_turkish_historical(self) -> bool {
+        matches!(
+            self,
+            Self::Ottoman
+                | Self::KurulusOsman
+                | Self::DirilisErtugrul
+                | Self::Mehmed
+                | Self::Selahaddin
+                | Self::Alparslan
+                | Self::MuhtesemYuzyil
+        )
+    }
+
+    pub fn default_genre(self) -> crate::languages::GenreTone {
+        use crate::languages::GenreTone;
+        match self {
+            Self::HollywoodCinema => GenreTone::HollywoodCinema,
+            Self::AnimeJapanese | Self::KDramaKorean => GenreTone::AnimeKDrama,
+            Self::DocumentaryYouTube => GenreTone::DocumentaryYouTube,
+            Self::None => GenreTone::HollywoodCinema,
+            _ => GenreTone::OttomanHistorical,
+        }
+    }
+
+    pub fn default_source_lang(self) -> crate::languages::SourceLanguage {
+        use crate::languages::SourceLanguage;
+        match self {
+            Self::HollywoodCinema => SourceLanguage::English,
+            Self::AnimeJapanese => SourceLanguage::Japanese,
+            Self::KDramaKorean => SourceLanguage::Korean,
+            Self::DocumentaryYouTube | Self::None => SourceLanguage::Auto,
+            _ => SourceLanguage::Turkish,
+        }
+    }
+
     pub fn display_name(self) -> &'static str {
         match self {
+            Self::HollywoodCinema => "Hollywood / Modern Cinema",
+            Self::AnimeJapanese => "Anime / Japanese Series",
+            Self::KDramaKorean => "K-Drama / Korean Series",
+            Self::DocumentaryYouTube => "Documentary / YouTube",
             Self::Ottoman => "General Ottoman",
             Self::KurulusOsman => "Kuruluş: Osman",
             Self::DirilisErtugrul => "Diriliş: Ertuğrul",
@@ -35,12 +100,16 @@ impl SeriesPreset {
             Self::Selahaddin => "Selahaddin Eyyubi",
             Self::Alparslan => "Alparslan: Büyük Selçuklu",
             Self::MuhtesemYuzyil => "Muhteşem Yüzyıl",
-            Self::None => "No Glossary",
+            Self::None => "Custom / No Glossary",
         }
     }
 
     pub fn cli_slug(self) -> &'static str {
         match self {
+            Self::HollywoodCinema => "hollywood-cinema",
+            Self::AnimeJapanese => "anime-japanese",
+            Self::KDramaKorean => "kdrama-korean",
+            Self::DocumentaryYouTube => "documentary-youtube",
             Self::Ottoman => "ottoman",
             Self::KurulusOsman => "kurulus-osman",
             Self::DirilisErtugrul => "dirilis-ertugrul",
@@ -54,6 +123,7 @@ impl SeriesPreset {
 
     pub fn initial_prompt(self) -> Option<&'static str> {
         match self {
+            Self::HollywoodCinema | Self::AnimeJapanese | Self::KDramaKorean | Self::DocumentaryYouTube => None,
             Self::Ottoman => Some(
                 "Destur, Eyvallah, İnşallah, Maşallah, Allahuekber, Bismillah, Beyim, Hatun, Alplar, Sancak, Oba, Tekfur, Sultan, Şeyh, Gaziler, Fetih, Kılıç, Devlet-i Aliyye.",
             ),
@@ -194,6 +264,18 @@ impl SeriesPreset {
                      Canonical Terms: Hünkarım (My Sultan), Beyim (My Bey), Hatun, Alplar (Alps), Oba (Tribe), Sancak (Banner), Tekfur, Devlet-i Aliyye (Sublime State), Payitaht (Capital), Divan, Ferman, Töre, Gaza, Fetih, Destur, Eyvallah."
                         .to_string()
                 }
+            }
+            Self::HollywoodCinema => {
+                "Genre: Modern Hollywood / International Cinema. Preserve character names, locations, and cinematic pacing cleanly.".to_string()
+            }
+            Self::AnimeJapanese => {
+                "Genre: Japanese Anime / Series. Preserve character names, technique/location names, and natural emotional tone.".to_string()
+            }
+            Self::KDramaKorean => {
+                "Genre: Korean Drama / Cinema. Preserve character names, relationships, and natural polite/casual speech levels.".to_string()
+            }
+            Self::DocumentaryYouTube => {
+                "Genre: Documentary / YouTube / Podcast. Prioritize factual clarity, technical terms, and crisp readable subtitles.".to_string()
             }
             Self::None => String::new(),
         }

@@ -495,7 +495,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     s.save_active_video_project();
                 })
                 .child(
-                    text("TR").font(p.font_micro()).color(
+                    text(s.source_lang_code()).font(p.font_micro()).color(
                         if tm == BurnTrackMode::OriginalOnly {
                             p.accent_fg
                         } else {
@@ -1153,7 +1153,7 @@ fn studio_processing_state(
                 ))
                 .child(proc_step_row(
                     p,
-                    "3. Turkish Transcription (Whisper Vulkan GPU)",
+                    &format!("3. {} Transcription (Whisper GPU)", s.source_lang_label()),
                     step3_state.0,
                     step3_state.1,
                 )),

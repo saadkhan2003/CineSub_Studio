@@ -53,6 +53,31 @@ impl QcReport {
 }
 
 pub fn analyze_qc(segments: &[TranscriptSegment], max_wrap_chars: usize) -> QcReport {
+    analyze_qc_with_limits(segments, max_wrap_chars, 20.5, false)
+}
+
+/// Language-accurate Netflix Timed Text QC audit using official per-language CPS
+/// (20 CPS Latin, 17 CPS Urdu/Arabic/Hindi/Russian, 12 CPS Korean/Chinese, 4 CPS Japanese)
+/// and per-language line width limits (42 / 16 / 13 chars).
+pub fn analyze_qc_for_lang(
+    segments: &[TranscriptSegment],
+    target: crate::languages::TargetLanguage,
+    check_translation: bool,
+) -> QcReport {
+    analyze_qc_with_limits(
+        segments,
+        target.netflix_max_chars_per_line(),
+        target.netflix_max_cps() + 0.5,
+        check_translation,
+    )
+}
+
+pub fn analyze_qc_with_limits(
+    segments: &[TranscriptSegment],
+    max_wrap_chars: usize,
+    max_cps: f64,
+    check_translation: bool,
+) -> QcReport {
     let mut overlaps = 0usize;
     let mut high_cps = 0usize;
     let mut too_short = 0usize;
@@ -66,7 +91,15 @@ pub fn analyze_qc(segments: &[TranscriptSegment], max_wrap_chars: usize) -> QcRe
         let mut issues = Vec::new();
         let dur_ms = seg.end_ms - seg.start_ms;
         let dur_s = dur_ms.max(1) as f64 / 1000.0;
-        let chars = seg.text.trim().chars().count();
+        let body = if check_translation {
+            seg.translation
+                .as_deref()
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or(&seg.text)
+        } else {
+            &seg.text
+        };
+        let chars = body.trim().chars().count();
 
         if chars == 0 {
             issues.push(QcIssueKind::EmptyText);
@@ -85,7 +118,7 @@ pub fn analyze_qc(segments: &[TranscriptSegment], max_wrap_chars: usize) -> QcRe
             issues.push(QcIssueKind::TooLong);
             too_long += 1;
         }
-        if (chars as f64 / dur_s) > 20.5 {
+        if (chars as f64 / dur_s) > max_cps {
             issues.push(QcIssueKind::HighCps);
             high_cps += 1;
         }

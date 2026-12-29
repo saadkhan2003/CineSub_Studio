@@ -440,19 +440,29 @@ pub fn scout_episode_candidates(
     memory: &SeriesMemory,
 ) -> Vec<ScoutedCandidate> {
     const PERSON_HONORIFICS: &[&str] = &[
+        // Turkish / Ottoman / Islamic
         "Paşa", "Bey", "Hatun", "Sultan", "Ağa", "Efendi", "Han", "Gazi", "Şah", "İmparator",
         "Kral", "Kraliçe", "Şeyh", "Molla", "Alp", "Voyvoda", "Tekfur", "Beyi", "Prens", "Dük",
         "Kardinal", "Papa", "Komutan",
+        // Global Cinema / Anime / K-Drama
+        "San", "Sama", "Sensei", "Kun", "Chan", "Nim", "Ssi", "Hyung", "Oppa", "Noona",
+        "Junior", "Senior",
     ];
     const PREFIX_TITLES: &[&str] = &[
         "Sultan", "Şehzade", "Prens", "Prenses", "Kral", "Kraliçe", "İmparator", "Tekfur",
         "Şeyh", "Molla", "Kardinal", "Papa", "Komutan", "Dük", "Voyvoda", "Gazi", "Emir",
+        "Dr.", "Doctor", "Professor", "Captain", "Agent", "Detective", "Inspector", "Lieutenant",
+        "General", "Admiral", "Colonel", "Sergeant", "President", "Senator", "Lord", "Lady",
+        "King", "Queen", "Prince", "Princess", "Sir", "Sheikh", "Imam", "Chief", "Director",
     ];
     const PLACE_SUFFIXES: &[&str] = &[
         "Kalesi", "Hisarı", "Şehri", "Sarayı", "Obası", "Boğazı", "Denizi", "Dağı", "Köprüsü",
         "Kapısı", "Ovası", "Limanı", "Adası", "Krallığı", "Prensliği", "İmparatorluğu",
+        "Castle", "Fort", "Fortress", "City", "Tower", "Island", "Valley", "Mountain", "Station",
+        "Palace", "Kingdom", "Empire", "Harbor", "Bridge", "Street", "Avenue", "District",
     ];
     const STOP: &[&str] = &[
+        // Turkish common sentence-starters
         "Ama", "Ancak", "Artık", "Bana", "Ben", "Beni", "Benim", "Bir", "Biz", "Bize", "Bizi",
         "Bu", "Bunu", "Burada", "Çok", "Daha", "Değil", "Eğer", "Evet", "Fakat", "Gel", "Hayır",
         "Hem", "Hep", "Her", "Hiç", "İçin", "İle", "İşte", "Kadar", "Kim", "Lakin", "Müzik",
@@ -461,6 +471,14 @@ pub fn scout_episode_candidates(
         "Tamam", "Tabii", "Tüm", "Var", "Ve", "Veya", "Ya", "Yani", "Yok", "Zaten", "Eyvallah",
         "Destur", "Allah", "İnşallah", "Maşallah", "Bismillah", "Bölüm", "Fragman", "Yeni",
         "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar", "Pazartesi", "Saat",
+        // English common sentence-starters (Hollywood / YouTube)
+        "The", "This", "That", "These", "Those", "There", "Here", "What", "When", "Where",
+        "Which", "Who", "Why", "How", "Yes", "Yeah", "Nope", "Wait", "Stop", "Come", "Look",
+        "Listen", "Please", "Sorry", "Thank", "Thanks", "Hello", "Hey", "Well", "Just", "Now",
+        "Then", "Maybe", "Never", "Always", "Everyone", "Someone", "Nothing", "Everything",
+        "Because", "Before", "After", "While", "Where", "Would", "Could", "Should", "Don't",
+        "Can't", "Won't", "Didn't", "Isn't", "Aren't", "You", "Your", "They", "Their", "We",
+        "Our", "She", "Her", "His", "Him", "And", "But", "For", "Not", "All", "Any", "Can",
     ];
 
     let known_terms = collect_known_canonical_terms(series, existing_bible, existing_custom, memory);

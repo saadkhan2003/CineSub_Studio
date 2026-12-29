@@ -6,6 +6,8 @@ mod glossaries;
 mod glossary_scout;
 mod inspector;
 mod monitor;
+mod multilang_card;
+mod onboarding;
 mod shell;
 mod speaker_cast;
 mod studio_layouts;

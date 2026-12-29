@@ -9,44 +9,57 @@ use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input
 
 pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
     let mut series_list = col().w_full().gap(4.0);
-    for &preset in SeriesPreset::ALL {
-        let active = s.active_custom_bible.is_none() && s.series == preset;
-        let mut item = row()
-            .key(format!("gl-ser-{}", preset.cli_slug()))
-            .w_full()
-            .px(10.0)
-            .py(8.0)
-            .gap(8.0)
-            .center_y()
-            .radius(p.r_sm)
-            .cursor(Cursor::Pointer)
-            .fill(if active { p.selected } else { Color::TRANSPARENT })
-            .hover_fill(if active { p.selected } else { p.hover })
-            .border(1.0, if active { p.accent_border } else { Color::TRANSPARENT })
-            .motion(motion::SNAPPY)
-            .on_press(move |s: &mut State| {
-                s.select_custom_bible(None);
-                s.series = preset;
-                s.settings.default_series = preset;
-                s.reload_series_memory();
-                let _ = s.settings.save();
-            })
-            .child(
-                el().w(2.5)
-                    .h(p.sz(14.0))
-                    .radius(1.0)
-                    .fill(if active { p.accent } else { Color::TRANSPARENT }),
-            )
-            .child(
-                text(preset.display_name())
-                    .font(p.font_label())
-                    .color(if active { p.fg } else { p.fg_secondary })
-                    .grow(1.0),
-            );
-        if active {
-            item = item.child(ui::badge(p, "Active", BadgeVariant::Accent));
+    for (group_label, group_presets) in [
+        ("GLOBAL CINEMA & MEDIA", SeriesPreset::GLOBAL),
+        ("TURKISH HISTORICAL", SeriesPreset::TURKISH_HISTORICAL),
+    ] {
+        series_list = series_list.child(
+            el().pt(4.0)
+                .pb(2.0)
+                .px(4.0)
+                .child(ui::section_label(p, group_label)),
+        );
+        for &preset in group_presets {
+            let active = s.active_custom_bible.is_none() && s.series == preset;
+            let mut item = row()
+                .key(format!("gl-ser-{}", preset.cli_slug()))
+                .w_full()
+                .px(10.0)
+                .py(7.0)
+                .gap(8.0)
+                .center_y()
+                .radius(p.r_sm)
+                .cursor(Cursor::Pointer)
+                .fill(if active { p.selected } else { Color::TRANSPARENT })
+                .hover_fill(if active { p.selected } else { p.hover })
+                .border(1.0, if active { p.accent_border } else { Color::TRANSPARENT })
+                .motion(motion::SNAPPY)
+                .on_press(move |s: &mut State| {
+                    s.select_custom_bible(None);
+                    s.series = preset;
+                    s.settings.default_series = preset;
+                    s.settings.genre_tone = preset.default_genre();
+                    s.settings.source_lang = preset.default_source_lang();
+                    s.reload_series_memory();
+                    let _ = s.settings.save();
+                })
+                .child(
+                    el().w(2.5)
+                        .h(p.sz(14.0))
+                        .radius(1.0)
+                        .fill(if active { p.accent } else { Color::TRANSPARENT }),
+                )
+                .child(
+                    text(preset.display_name())
+                        .font(p.font_label())
+                        .color(if active { p.fg } else { p.fg_secondary })
+                        .grow(1.0),
+                );
+            if active {
+                item = item.child(ui::badge(p, "Active", BadgeVariant::Accent));
+            }
+            series_list = series_list.child(item);
         }
-        series_list = series_list.child(item);
     }
 
     let mut custom_series_list = col().w_full().gap(4.0);
@@ -85,7 +98,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
     }
 
     let editing_custom = s.active_custom_bible.is_some();
-    let prompt_preview = s.series.initial_prompt().unwrap_or("None (General Turkish ASR)");
+    let prompt_preview = s.series.initial_prompt().unwrap_or("None (General 99-Language Whisper ASR)");
     let bible_preview = s.series.llm_context_bible(s.settings.target_lang.code());
     let custom_count = s
         .custom_glossary
@@ -148,7 +161,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                 text_input(&s.bible_body_input, p.font_body())
                     .key("gl-cb-body")
                     .label("Character bible")
-                    .placeholder("Turkish => Exact Urdu/English canonical spellings...", p.fg_muted)
+                    .placeholder("Source term => Exact target canonical spelling...", p.fg_muted)
                     .color(p.fg)
                     .w_full()
                     .h(p.sz(160.0))
@@ -336,7 +349,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                                                 .gap(2.0)
                                                 .child(text("Custom Terms & Episode Name Extractor").font(p.font_h2()).color(p.fg))
                                                 .child(
-                                                    text("One entry per line — use Turkish => Urdu/English (e.g. Bali Bey => بالی بے).")
+                                                    text("One entry per line — use Source => Target (e.g. Aragorn => آراگورن or Bali Bey => بالی بے).")
                                                         .font(p.font_small())
                                                         .color(p.fg_muted),
                                                 ),

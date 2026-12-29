@@ -1,6 +1,7 @@
 mod audit;
 mod compare;
 mod ffmpeg_burn;
+mod hw_encode;
 mod overlays;
 mod qc;
 mod tools;
@@ -8,6 +9,7 @@ mod tools;
 pub use audit::*;
 pub use compare::*;
 pub use ffmpeg_burn::*;
+pub use hw_encode::*;
 pub use overlays::*;
 pub use qc::*;
 pub use tools::*;

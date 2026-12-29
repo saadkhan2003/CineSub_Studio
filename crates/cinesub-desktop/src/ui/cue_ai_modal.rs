@@ -158,7 +158,7 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
         (
             "cai-q-retrans",
             "Re-translate Fresh",
-            Some("Ignore the existing translation and translate completely fresh from the original Turkish"),
+            Some("Ignore the existing translation and translate completely fresh from the original dialogue"),
             BtnVariant::Outline,
         ),
     ];
@@ -227,7 +227,10 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
                                 .fill(p.muted)
                                 .border(1.0, p.border)
                                 .clip_x()
-                                .child(ui::section_label(p, "ORIGINAL TURKISH"))
+                                .child(ui::section_label(
+                                    p,
+                                    &format!("ORIGINAL ({})", s.source_lang_code()),
+                                ))
                                 .child(
                                     text(if orig_text.is_empty() {
                                         "(empty)"

@@ -11,9 +11,9 @@ pub use cache::{
     normalize_urdu_subtitle, split_into_scene_batches,
 };
 pub use config::{
-    ProofreadScope, ProviderPreset, TargetLanguage, TranslateConfig, detect_agent_protocol,
-    discover_provider_models, is_codex_cli_endpoint, resolve_antigravity_binary,
-    resolve_codex_binary, resolve_opencode_binary,
+    GenreTone, ProofreadScope, ProviderPreset, SourceLanguage, TargetLanguage, TranslateConfig,
+    detect_agent_protocol, discover_provider_models, is_codex_cli_endpoint,
+    resolve_antigravity_binary, resolve_codex_binary, resolve_opencode_binary,
 };
 pub use entity_scout::{resolve_entities_with_ai, resolve_entities_with_grounding};
 pub use pipeline::{

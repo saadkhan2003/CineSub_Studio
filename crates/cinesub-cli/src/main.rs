@@ -309,6 +309,7 @@ fn main() -> Result<()> {
                 input,
                 output_base: output,
                 format: format.into(),
+                source_lang: cinesub_core::languages::SourceLanguage::Auto,
                 series: series.into(),
                 glossary_file,
                 extra_prompt: prompt,
@@ -427,12 +428,15 @@ fn main() -> Result<()> {
             } else {
                 api_key
             };
+            let s_preset: SeriesPreset = series.into();
             let cfg = TranslateConfig {
                 endpoint,
                 api_key: key,
                 model,
+                source_lang: s_preset.default_source_lang(),
                 target,
-                series: series.into(),
+                genre: s_preset.default_genre(),
+                series: s_preset,
                 batch_size: 25,
                 single_line_chars: None,
                 custom_glossary: String::new(),
@@ -479,12 +483,15 @@ fn main() -> Result<()> {
             } else {
                 api_key
             };
+            let s_preset: SeriesPreset = series.into();
             let cfg = TranslateConfig {
                 endpoint,
                 api_key: key,
                 model,
+                source_lang: s_preset.default_source_lang(),
                 target,
-                series: series.into(),
+                genre: s_preset.default_genre(),
+                series: s_preset,
                 batch_size: 25,
                 single_line_chars: None,
                 custom_glossary: String::new(),

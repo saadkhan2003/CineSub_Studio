@@ -156,7 +156,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cinesub-cli"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "cinesub-core",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "cinesub-core"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "hound",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "cinesub-desktop"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "cinesub-core",
  "rune",

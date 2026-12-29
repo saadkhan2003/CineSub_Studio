@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 pub enum DownloadableId {
     WhisperTurbo,
     WhisperLargeV3,
+    WhisperDistilEn,
+    WhisperSmall,
     SileroVad,
     KimVocal2,
     FontJameelNastaleeq,
@@ -21,24 +23,28 @@ pub enum DownloadableId {
 impl DownloadableId {
     pub fn title(self) -> &'static str {
         match self {
-            Self::WhisperTurbo => "Whisper Large-v3-Turbo (Q5_0)",
-            Self::WhisperLargeV3 => "Whisper Large-v3 Ultra (Q5_0)",
+            Self::WhisperTurbo => "Whisper Large-v3-Turbo (Q5_0 · 99 Langs)",
+            Self::WhisperLargeV3 => "Whisper Large-v3 Ultra (Q5_0 · 99 Langs)",
+            Self::WhisperDistilEn => "Whisper Distil-Large-v3 (English 2× Fast)",
+            Self::WhisperSmall => "Whisper Small (Q5_1 · Lightweight 99 Langs)",
             Self::SileroVad => "Silero VAD v5.1.2",
             Self::KimVocal2 => "Kim_Vocal_2 Vocal Separator",
             Self::FontJameelNastaleeq => "Jameel Noori Nastaleeq Font",
             Self::FontNotoNastaliq => "Noto Nastaliq Urdu Font",
-            Self::FfmpegSuite => "Portable FFmpeg + FFprobe (Static Linux)",
+            Self::FfmpegSuite => "Portable FFmpeg + FFprobe (Cross-Platform)",
             Self::OllamaModel => "Ollama Local Translator Model",
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::WhisperTurbo => "Fast 5× real-time Vulkan GPU Turkish speech & lyrics model (~548 MB)",
-            Self::WhisperLargeV3 => "Maximum-accuracy full Large-v3 model for difficult audio (~1.03 GB)",
+            Self::WhisperTurbo => "Fast 5× real-time GPU global 99-language speech & lyrics model (~548 MB)",
+            Self::WhisperLargeV3 => "Maximum-accuracy 99-language model for noisy, accented, or CJK/Arabic audio (~1.03 GB)",
+            Self::WhisperDistilEn => "2× faster English-only model ideal for Hollywood movies, podcasts & YouTube (~750 MB)",
+            Self::WhisperSmall => "Ultra-lightweight 99-language model for 4–8 GB RAM or CPU-only laptops (~190 MB)",
             Self::SileroVad => "Neural voice-activity detector for clean speech chunking (~865 KB)",
             Self::KimVocal2 => "MDX-Net vocal/music stem separator for clean ♪ lyrics & dialogue (~64 MB)",
-            Self::FontJameelNastaleeq => "Authentic Pakistani Urdu Nastaleeq calligraphy for VidTower .ASS styling",
+            Self::FontJameelNastaleeq => "Authentic Pakistani Urdu Nastaleeq calligraphy for broadcast .ASS styling",
             Self::FontNotoNastaliq => "Google Noto Nastaliq Urdu open-source fallback font (~440 KB)",
             Self::FfmpegSuite => "Self-contained FFmpeg + FFprobe with libass for audio, waveforms & MP4 burn-in (~95 MB)",
             Self::OllamaModel => "100% offline free AI translator model via local Ollama server",
@@ -52,6 +58,12 @@ impl DownloadableId {
             }
             Self::WhisperLargeV3 => {
                 "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin"
+            }
+            Self::WhisperDistilEn => {
+                "https://huggingface.co/distil-whisper/distil-large-v3-ggml/resolve/main/ggml-distil-large-v3.bin"
+            }
+            Self::WhisperSmall => {
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
             }
             Self::SileroVad => {
                 "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin"
@@ -87,6 +99,8 @@ impl DownloadableId {
         match self {
             Self::WhisperTurbo => 350 * 1024 * 1024,
             Self::WhisperLargeV3 => 700 * 1024 * 1024,
+            Self::WhisperDistilEn => 500 * 1024 * 1024,
+            Self::WhisperSmall => 120 * 1024 * 1024,
             Self::SileroVad => 400 * 1024,
             Self::KimVocal2 => 40 * 1024 * 1024,
             Self::FontJameelNastaleeq => 500 * 1024,
@@ -109,6 +123,8 @@ impl DownloadableId {
         match self {
             Self::WhisperTurbo => "~548 MB",
             Self::WhisperLargeV3 => "~1.03 GB",
+            Self::WhisperDistilEn => "~750 MB",
+            Self::WhisperSmall => "~190 MB",
             Self::SileroVad => "~865 KB",
             Self::KimVocal2 => "~64 MB",
             Self::FontJameelNastaleeq => "~10.3 MB",
@@ -145,6 +161,8 @@ impl ItemHealth {
 pub struct DependencyHealth {
     pub whisper_turbo: ItemHealth,
     pub whisper_large_v3: ItemHealth,
+    pub whisper_distil_en: ItemHealth,
+    pub whisper_small: ItemHealth,
     pub silero_vad: ItemHealth,
     pub kim_vocal: ItemHealth,
     pub font_jameel: ItemHealth,
@@ -340,6 +358,8 @@ pub fn target_path_for(
     match id {
         DownloadableId::WhisperTurbo => whisper_path.to_path_buf(),
         DownloadableId::WhisperLargeV3 => project_root.join("models/ggml-large-v3-q5_0.bin"),
+        DownloadableId::WhisperDistilEn => project_root.join("models/ggml-distil-large-v3.bin"),
+        DownloadableId::WhisperSmall => project_root.join("models/ggml-small-q5_1.bin"),
         DownloadableId::SileroVad => vad_path.to_path_buf(),
         DownloadableId::KimVocal2 => vocal_path.to_path_buf(),
         DownloadableId::FontJameelNastaleeq => {
@@ -483,6 +503,12 @@ pub fn detect_dependency_health(
     let large_v3_path = project_root.join("models/ggml-large-v3-q5_0.bin");
     let whisper_large_v3 =
         check_model_file(&large_v3_path, DownloadableId::WhisperLargeV3.min_valid_bytes());
+    let distil_en_path = project_root.join("models/ggml-distil-large-v3.bin");
+    let whisper_distil_en =
+        check_model_file(&distil_en_path, DownloadableId::WhisperDistilEn.min_valid_bytes());
+    let small_path = project_root.join("models/ggml-small-q5_1.bin");
+    let whisper_small =
+        check_model_file(&small_path, DownloadableId::WhisperSmall.min_valid_bytes());
     let silero_vad = check_model_file(vad_path, DownloadableId::SileroVad.min_valid_bytes());
     let kim_vocal = check_model_file(vocal_path, DownloadableId::KimVocal2.min_valid_bytes());
 
@@ -560,6 +586,8 @@ pub fn detect_dependency_health(
     DependencyHealth {
         whisper_turbo,
         whisper_large_v3,
+        whisper_distil_en,
+        whisper_small,
         silero_vad,
         kim_vocal,
         font_jameel,

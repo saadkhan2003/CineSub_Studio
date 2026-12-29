@@ -305,6 +305,10 @@ where
 
 fn short_series(p: SeriesPreset) -> &'static str {
     match p {
+        SeriesPreset::HollywoodCinema => "Hollywood / Film",
+        SeriesPreset::AnimeJapanese => "Anime / JP",
+        SeriesPreset::KDramaKorean => "K-Drama / KO",
+        SeriesPreset::DocumentaryYouTube => "Doc / YouTube",
         SeriesPreset::KurulusOsman => "Kuruluş Osman",
         SeriesPreset::Mehmed => "Mehmed Fatih",
         SeriesPreset::DirilisErtugrul => "Diriliş Ertuğrul",

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
+mod i18n;
 mod settings;
 mod shadcn;
 mod shortcuts;
@@ -606,6 +607,18 @@ fn scene_cue_ai_modal(s: &mut State) {
     s.cue_ai_open = true;
 }
 
+fn scene_onboarding(s: &mut State) {
+    scene_studio(s);
+    s.onboarding_step = 0;
+    s.onboarding_open = true;
+}
+
+fn scene_export_9x16(s: &mut State) {
+    scene_page_export_burn(s);
+    s.settings.export_platform = cinesub_core::edit::ExportPlatformPreset::Vertical9x16;
+    s.settings.use_social_karaoke_on_9x16 = true;
+}
+
 fn main() {
     rune::set_app_id("cinesub-studio");
     rune::App::new(AppSpec::<State> {
@@ -649,6 +662,8 @@ fn main() {
             ("layout_top_mon", scene_layout_top_mon),
             ("layout_wave_pro", scene_layout_wave_pro),
             ("layout_wave_pro_zoomed", scene_layout_wave_pro_zoomed),
+            ("onboarding", scene_onboarding),
+            ("export_9x16", scene_export_9x16),
         ],
         setup: Some(|s: &mut State, waker| {
             if let Ok(mut g) = s.waker.lock() {

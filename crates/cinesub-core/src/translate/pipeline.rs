@@ -228,7 +228,7 @@ where
         cfg.series.display_name(),
         cfg.target.display_name(),
         glossary_block,
-        cfg.target.style_guidance()
+        cfg.style_guidance()
     );
     system_prompt.push_str(&cfg.translation_line_guidance());
 
@@ -429,7 +429,7 @@ where
          3. Keep the subtitle concise & broadcast-ready (natural, faithful to original Turkish & scene context).\n\
          4. If the target cue is marked [MUSIC], wrap the output in ♪ ... ♪.",
         lang = cfg.target.display_name(),
-        style = cfg.target.style_guidance(),
+        style = cfg.style_guidance(),
         ctx = context_block,
     );
     system_prompt.push_str(&cfg.translation_line_guidance());
@@ -594,7 +594,7 @@ where
         cfg.series.display_name(),
         cfg.target.display_name(),
         glossary_block,
-        cfg.target.style_guidance()
+        cfg.style_guidance()
     );
     system_prompt.push_str(&cfg.translation_line_guidance());
 
@@ -821,7 +821,7 @@ where
         cfg.series.display_name(),
         cfg.target.display_name(),
         glossary_block,
-        cfg.target.style_guidance(),
+        cfg.style_guidance(),
         cfg.target.display_name(),
     );
     system_prompt.push_str(cfg.source_line_guidance());

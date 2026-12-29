@@ -253,6 +253,28 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             using_ultra && d.whisper_large_v3.installed,
             Some(("Use Ultra", "models/ggml-large-v3-q5_0.bin")),
             busy,
+        ))
+        .child(ui::separator(p))
+        .child(download_item_row(
+            s,
+            p,
+            DownloadableId::WhisperDistilEn,
+            &d.whisper_distil_en,
+            s.settings.whisper_model_path.contains("distil-large-v3")
+                && d.whisper_distil_en.installed,
+            Some(("Use Distil EN", "models/ggml-distil-large-v3.bin")),
+            busy,
+        ))
+        .child(ui::separator(p))
+        .child(download_item_row(
+            s,
+            p,
+            DownloadableId::WhisperSmall,
+            &d.whisper_small,
+            s.settings.whisper_model_path.contains("ggml-small")
+                && d.whisper_small.installed,
+            Some(("Use Small", "models/ggml-small-q5_1.bin")),
+            busy,
         ));
 
     let fonts_card = ui::card_padded(p, "dl-fonts-card", 16.0)
@@ -341,7 +363,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                                 .child(ui::badge(p, ollama_status.0, ollama_status.1)),
                         )
                         .child(
-                            text("100% free offline AI Turkish → Urdu / English translator")
+                            text("100% free offline AI 21-language subtitle translator & proofreader")
                                 .font(p.font_small())
                                 .color(p.fg_muted),
                         ),

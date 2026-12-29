@@ -4,6 +4,7 @@ pub mod downloads;
 pub mod edit;
 pub mod entity_grounding;
 pub mod glossary;
+pub mod languages;
 pub mod music;
 pub mod platform;
 pub mod separate;
@@ -141,6 +142,7 @@ pub struct PipelineRequest {
     pub input: PathBuf,
     pub output_base: Option<PathBuf>,
     pub format: OutputFormat,
+    pub source_lang: languages::SourceLanguage,
     pub series: SeriesPreset,
     pub glossary_file: Option<PathBuf>,
     pub extra_prompt: Option<String>,
@@ -280,7 +282,7 @@ where
         } else {
             None
         },
-        language: "tr",
+        language: req.source_lang.whisper_code(),
         initial_prompt: initial_prompt.as_deref(),
         use_gpu: req.use_gpu,
         gpu_device: req.gpu_device,

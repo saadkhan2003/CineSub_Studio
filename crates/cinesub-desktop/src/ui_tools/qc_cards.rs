@@ -284,10 +284,18 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
                         .on_press(|s: &mut State| s.jump_to_qc_category("overlap")),
                 )
                 .child(
-                    qc_stat_row(p, "Fast Reading (>20.5 CPS)", qc.high_cps)
-                        .cursor(Cursor::Pointer)
-                        .hover_fill(p.hover)
-                        .on_press(|s: &mut State| s.jump_to_qc_category("cps")),
+                    qc_stat_row(
+                        p,
+                        &format!(
+                            "Fast Reading (>{:.0} CPS · {})",
+                            s.settings.target_lang.netflix_max_cps(),
+                            s.settings.target_lang.short_code()
+                        ),
+                        qc.high_cps,
+                    )
+                    .cursor(Cursor::Pointer)
+                    .hover_fill(p.hover)
+                    .on_press(|s: &mut State| s.jump_to_qc_category("cps")),
                 )
                 .child(
                     qc_stat_row(p, "Too Short (<0.83s)", qc.too_short)
@@ -348,7 +356,7 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
         )
         .child(
             text(format!(
-                "Fixes ASR errors, Ottoman names ({}), leaked ♪ lyrics & grammar across all {} cues with sliding context.",
+                "Fixes ASR errors, character & place names ({}), leaked ♪ lyrics & grammar across all {} cues with sliding context.",
                 s.series.display_name(),
                 s.segments.len()
             ))
@@ -365,7 +373,7 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
                     ui::button_sm(
                         p,
                         "tl-ai-fix-orig",
-                        "AI Fix Original (TR)",
+                        format!("AI Fix Original ({})", s.source_lang_code()),
                         if has_cues && !s.is_running() {
                             BtnVariant::Primary
                         } else {

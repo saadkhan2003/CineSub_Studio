@@ -145,7 +145,84 @@ pub fn wrap_subtitle_words(text: &str, max_chars: usize, max_words: usize) -> St
         .join("\n")
 }
 
+/// Returns `true` when the text is predominantly CJK (Japanese/Chinese/Korean)
+/// where spaces between words are absent or rare and character-based wrapping is required.
+pub fn is_cjk_dominant(text: &str) -> bool {
+    let mut cjk = 0usize;
+    let mut total = 0usize;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            continue;
+        }
+        total += 1;
+        let cp = ch as u32;
+        if (0x3040..=0x30FF).contains(&cp) // Hiragana / Katakana
+            || (0x4E00..=0x9FFF).contains(&cp) // CJK Unified Ideographs
+            || (0x3400..=0x4DBF).contains(&cp)
+            || (0xAC00..=0xD7AF).contains(&cp) // Hangul
+        {
+            cjk += 1;
+        }
+    }
+    total >= 4 && cjk * 3 >= total
+}
+
+fn wrap_cjk_paragraph(text: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    // Respect Netflix CJK line widths (<=16 chars; <=13 if Japanese kana present)
+    let has_kana = chars
+        .iter()
+        .any(|&c| (0x3040..=0x30FF).contains(&(c as u32)));
+    let limit = if has_kana {
+        max_chars.min(13).max(8)
+    } else {
+        max_chars.min(16).max(10)
+    };
+    if chars.len() <= limit {
+        return text.to_string();
+    }
+    // Balanced 2-line split preferring CJK punctuation breaks (。、！？，；)
+    if chars.len() <= limit * 2 {
+        let mid = chars.len() / 2;
+        let lo = chars.len().saturating_sub(limit).max(1);
+        let hi = limit.min(chars.len() - 1);
+        let mut best = mid.clamp(lo, hi);
+        let mut best_score = i64::MAX;
+        for pos in lo..=hi {
+            let diff = (pos as i64 - mid as i64).abs() * 2;
+            let punct_bonus = if matches!(
+                chars[pos - 1],
+                '。' | '、' | '！' | '？' | '，' | '；' | ',' | '.' | '!' | '?' | ' '
+            ) {
+                -10
+            } else {
+                0
+            };
+            let score = diff + punct_bonus;
+            if score < best_score {
+                best_score = score;
+                best = pos;
+            }
+        }
+        let left: String = chars[..best].iter().collect();
+        let right: String = chars[best..].iter().collect();
+        return format!("{}\n{}", left.trim(), right.trim());
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let end = (i + limit).min(chars.len());
+        let chunk: String = chars[i..end].iter().collect();
+        out.push(chunk.trim().to_string());
+        i = end;
+    }
+    out.join("\n")
+}
+
 fn wrap_single_paragraph(text: &str, max_chars: usize, max_words: usize) -> String {
+    if is_cjk_dominant(text) {
+        return wrap_cjk_paragraph(text, max_chars);
+    }
     let words: Vec<&str> = text.split_whitespace().collect();
     if words.len() <= 1 {
         return text.to_string();
@@ -290,5 +367,23 @@ mod wrap_tests {
         assert_eq!(reels_wrap.lines().count(), 2);
         assert!(reels_wrap.lines().all(|l| l.split_whitespace().count() <= 5));
         set_active_max_words_per_line(DEFAULT_MAX_WORDS_PER_LINE);
+    }
+
+    #[test]
+    fn test_cjk_wrapping_japanese_and_chinese() {
+        assert!(is_cjk_dominant("これは日本語の字幕テストです。長すぎる行を自動で折り返します。"));
+        assert!(!is_cjk_dominant("Hello world this is an English subtitle."));
+
+        let jp = "これは日本語の字幕テストです。長すぎる行を折り返します";
+        let wrapped_jp = wrap_subtitle_words(jp, 42, 7);
+        let lines: Vec<&str> = wrapped_jp.lines().collect();
+        assert!(lines.len() >= 2, "Japanese line should wrap by CJK char limit: {wrapped_jp}");
+        assert!(lines.iter().all(|l| l.chars().count() <= 13));
+
+        let zh = "这是一个用于测试中文字幕自动换行功能的长句子例子";
+        let wrapped_zh = wrap_subtitle_words(zh, 42, 7);
+        let zh_lines: Vec<&str> = wrapped_zh.lines().collect();
+        assert_eq!(zh_lines.len(), 2, "Chinese line should balance into 2 lines: {wrapped_zh}");
+        assert!(zh_lines.iter().all(|l| l.chars().count() <= 16));
     }
 }

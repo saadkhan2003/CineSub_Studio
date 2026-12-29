@@ -25,7 +25,7 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
                 .child(ui::card_header(
                     p,
                     "Find & Replace (Regex)",
-                    "Search and bulk-replace across Turkish cues or translations.",
+                    "Search and bulk-replace across original cues or translations.",
                 ))
                 .child(if find_has_q {
                     ui::badge(
@@ -166,7 +166,7 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
         .child(ui::card_header(
             p,
             "Casing, Cleanup & Urdu Script",
-            "Turkish-aware casing, line wrapping, HI/tag stripping, and Nastaleeq script normalization.",
+            "Language-aware casing, line wrapping, HI/tag stripping, and RTL/Nastaleeq script normalization.",
         ))
         .child(
             row()

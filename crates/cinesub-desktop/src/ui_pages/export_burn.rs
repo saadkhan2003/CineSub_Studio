@@ -3,10 +3,10 @@ use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{ExportPreviewMode, JobStatus, NavPage, OverlayStudioTab, State};
 use crate::ui::video_scrubber_bar;
 use crate::ui_tools::kv_line;
-use cinesub_core::edit::{
-    ExportPlatformPreset, RenderQualityPreset, VideoEncoderMode, detect_vaapi_device,
+use cinesub_core::edit::{ExportPlatformPreset, RenderQualityPreset, VideoEncoderMode};
+use cinesub_core::subtitle::{
+    BurnTrackMode, OutputFormat, SocialCaptionStyle, format_short_ts,
 };
-use cinesub_core::subtitle::{BurnTrackMode, OutputFormat, format_short_ts};
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
 
 // ─── Page C: Dedicated Render, Burn-In & 9-Format Export Studio ──────────────
@@ -60,13 +60,13 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
 
     let track_hint = match track {
         BurnTrackMode::OriginalOnly => {
-            "Burns ONLY the original Turkish subtitle track using your custom .ASS design."
+            "Burns ONLY the original source-language subtitle track using your custom .ASS design."
         }
         BurnTrackMode::TranslatedOnly => {
-            "Burns ONLY the translated subtitle track (e.g. Urdu / English / Arabic) using your .ASS design."
+            "Burns ONLY the translated subtitle track using your custom .ASS font & box."
         }
         BurnTrackMode::Bilingual => {
-            "Burns BOTH Original Turkish + Translated subtitles stacked together on video."
+            "Burns BOTH Original + Translated subtitles stacked together on video."
         }
         BurnTrackMode::ExternalFile => {
             "Burns ANY external .srt / .ass / .vtt file directly onto your video without changing Studio cues."
@@ -229,28 +229,37 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
         ))
         .child(ui::separator(p))
         .child({
-            let vaapi_ok = detect_vaapi_device().is_some();
-            let mut enc_row = row().w_full().gap(4.0);
-            for &enc in VideoEncoderMode::ALL {
-                let active = s.settings.video_encoder == enc;
-                enc_row = enc_row.child(
-                    ui::button_sm(
-                        p,
-                        format!("eb-enc-{}", enc.label()),
-                        enc.label(),
-                        if active {
-                            BtnVariant::Primary
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .grow(1.0)
-                    .on_press(move |s: &mut State| {
-                        s.settings.video_encoder = enc;
-                        s.settings_dirty = true;
-                        let _ = s.settings.save();
-                    }),
-                );
+            let hw_list = &s.hw_encoders_detected;
+            let hw_badge_lbl = if hw_list.is_empty() {
+                "CPU x264 Only".to_string()
+            } else {
+                format!("GPU Ready: {}", hw_list[0].label())
+            };
+            let mut enc_grid = col().w_full().gap(4.0);
+            for chunk in VideoEncoderMode::ALL.chunks(4) {
+                let mut r = row().w_full().gap(4.0);
+                for &enc in chunk {
+                    let active = s.settings.video_encoder == enc;
+                    r = r.child(
+                        ui::button_sm(
+                            p,
+                            format!("eb-enc-{}", enc.label()),
+                            enc.label(),
+                            if active {
+                                BtnVariant::Primary
+                            } else {
+                                BtnVariant::Outline
+                            },
+                        )
+                        .grow(1.0)
+                        .on_press(move |s: &mut State| {
+                            s.settings.video_encoder = enc;
+                            s.settings_dirty = true;
+                            let _ = s.settings.save();
+                        }),
+                    );
+                }
+                enc_grid = enc_grid.child(r);
             }
             let mut q_row = row().w_full().gap(4.0);
             for &q in RenderQualityPreset::ALL {
@@ -274,6 +283,54 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     }),
                 );
             }
+            let mut social_box = el();
+            if s.settings.export_platform == ExportPlatformPreset::Vertical9x16 {
+                let mut k_row = row().w_full().wrap().gap(4.0);
+                for &ks in SocialCaptionStyle::ALL {
+                    let active = s.settings.social_caption_style == ks;
+                    k_row = k_row.child(
+                        ui::button_sm(
+                            p,
+                            format!("eb-soc-{}", ks.label()),
+                            ks.label(),
+                            if active {
+                                BtnVariant::Primary
+                            } else {
+                                BtnVariant::Outline
+                            },
+                        )
+                        .px(8.0)
+                        .on_press(move |s: &mut State| s.set_social_caption_style(ks)),
+                    );
+                }
+                social_box = col()
+                    .w_full()
+                    .padding(8.0)
+                    .gap(5.0)
+                    .radius(p.r_sm)
+                    .fill(p.input_bg)
+                    .border(1.0, p.accent_border)
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(8.0)
+                            .center_y()
+                            .child(ui::section_label(p, "9:16 SHORTS / TIKTOK / REELS KARAOKE"))
+                            .child(spacer())
+                            .child(
+                                ui::switch_pill(p, "eb-sw-kar", s.settings.use_social_karaoke_on_9x16)
+                                    .on_press(|s: &mut State| s.toggle_social_karaoke_on_9x16()),
+                            ),
+                    )
+                    .child(
+                        text("Word-by-word active-word highlight karaoke captions positioned in the 9:16 vertical safe zone.")
+                            .font(p.font_micro())
+                            .color(p.fg_muted)
+                            .w_full()
+                            .wrap(),
+                    )
+                    .child(k_row);
+            }
             col()
                 .w_full()
                 .padding(10.0)
@@ -285,23 +342,19 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     row()
                         .w_full()
                         .center_y()
-                        .child(ui::section_label(p, "VIDEO ENCODER & QUALITY"))
+                        .child(ui::section_label(p, "HARDWARE GPU ENCODER & QUALITY"))
                         .child(spacer())
                         .child(ui::badge(
                             p,
-                            if vaapi_ok {
-                                "VAAPI GPU Ready"
-                            } else {
-                                "CPU Only"
-                            },
-                            if vaapi_ok {
+                            hw_badge_lbl,
+                            if !hw_list.is_empty() {
                                 BadgeVariant::Success
                             } else {
                                 BadgeVariant::Secondary
                             },
                         )),
                 )
-                .child(enc_row)
+                .child(enc_grid)
                 .child(q_row)
                 .child({
                     let mut plat_row = row().w_full().gap(4.0);
@@ -324,6 +377,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     }
                     plat_row
                 })
+                .child(social_box)
                 .child(
                     row()
                         .w_full()

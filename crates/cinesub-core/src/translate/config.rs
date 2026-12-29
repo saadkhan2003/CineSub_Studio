@@ -10,79 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Duration;
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TargetLanguage {
-    English,
-    Urdu,
-    Arabic,
-    Indonesian,
-    Spanish,
-}
-
-impl TargetLanguage {
-    pub const ALL: &'static [TargetLanguage] = &[
-        Self::English,
-        Self::Urdu,
-        Self::Arabic,
-        Self::Indonesian,
-        Self::Spanish,
-    ];
-
-    pub fn display_name(self) -> &'static str {
-        match self {
-            Self::English => "English",
-            Self::Urdu => "Urdu (اردو)",
-            Self::Arabic => "Arabic (العربية)",
-            Self::Indonesian => "Indonesian",
-            Self::Spanish => "Spanish",
-        }
-    }
-
-    pub fn short_label(self) -> &'static str {
-        match self {
-            Self::English => "English",
-            Self::Urdu => "Urdu",
-            Self::Arabic => "Arabic",
-            Self::Indonesian => "Indonesian",
-            Self::Spanish => "Spanish",
-        }
-    }
-
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::English => "en",
-            Self::Urdu => "ur",
-            Self::Arabic => "ar",
-            Self::Indonesian => "id",
-            Self::Spanish => "es",
-        }
-    }
-
-    pub(super) fn style_guidance(self) -> &'static str {
-        match self {
-            Self::English => {
-                "Natural, dignified historical English (e.g. 'My Sultan', 'My Bey', 'Alps', 'Tekfur', 'Destur', 'Eyvallah' where fitting). Avoid modern slang."
-            }
-            Self::Urdu => {
-                "Authentic, eloquent Pakistani broadcast Urdu (اردو) matching top Ottoman drama subtitling studios (VidTower / MakkiTV).\n\
-                 - Write NATURAL, IDIOMATIC Urdu sentences — NEVER translate Turkish word-for-word literally (e.g. 'Ömrüm yolunuza feda olsun hünkarım' => 'حضور، میری جان آپ کی راہ میں قربان ہو۔'; 'Ben töre bilirim' => 'میں رسم و رواج کا پابند ہوں۔'; 'Senin padişahının dindaşına ettiğini ben kâfire dahi etmem' => 'تمہارے سلطان نے اپنے ہم مذہب کے ساتھ جو سلوک کیا، میں کسی کافر کے ساتھ بھی نہ کروں۔').\n\
-                 - Use proper classical Urdu court & Islamic vocabulary: Hünkarım/Padişahım => حضور / عالی جاہ / سلطانِ معظم (NEVER ہنکارم), Bey/Beyim => سردار / بے, Alp/Alpler => جانباز / سپاہی, Devlet-i Aliyye => سلطنتِ عثمانیہ, Kostantiniyye => قسطنطنیہ, Roma => روم, Bizans => بازنطینی, Tekfur => تکفور, Yeniçeri => ینی چری, Vezir-i Azam => وزیرِ اعظم, Şehzade => شہزادہ, Hatun => خاتون, Töre => روایت / رسم و رواج, Gaza => غزوہ / جہاد, Fetih => فتح, Eyvallah => جی حضور / بے شک, Destur => اجازت, İnşallah => ان شاء اللہ, Maşallah => ما شاء اللہ.\n\
-                 - CRITICAL ORTHOGRAPHY: Use 100% pure Pakistani Urdu script ONLY (NO Hindi/Devanagari words, NO Roman Urdu, NO English words). Always use standard Urdu Unicode letters: ک (U+06A9, not ك), ی (U+06CC, not ي), ہ (U+06C1), ے (U+06D2), ں (U+06BA), ھ (U+06BE), full stop '۔' (U+06D4), question mark '؟', comma '،'. Keep every subtitle concise (ideal 6–10 words per cue) so it reads cleanly in Jameel Noori Nastaleeq without overflowing the screen.\n\
-                 - SPEAKER GENDER & HONORIFICS: Turkish is gender-neutral; OBEY speaker tags strictly! `[Name (M)]` = MALE speaker (use masculine Urdu verbs: آیا، گیا، کرتا ہوں، رہا ہوں); `[Name (F)]` = FEMALE speaker (use feminine Urdu verbs: آئی، گئی، کرتی ہوں، رہی ہوں). Royal speakers (`Sultan`, `Şehzade`, `Hatun`, `Valide`) use dignified court Urdu. NEVER include `[Name (M)]` tags in the output subtitle."
-            }
-            Self::Arabic => {
-                "Eloquent Modern Standard Arabic (العربية الفصحى) fitting historical Islamic/Ottoman epics (e.g. مولاي السلطان، سيدي، الألب، القبيلة، بإذن الله). Obey speaker gender tags `[Name (M)]` (masculine) and `[Name (F)]` (feminine) strictly; never echo tags in output. Natural subtitle cadence."
-            }
-            Self::Indonesian => {
-                "Natural, dignified historical Indonesian (Bahasa Indonesia) suitable for Ottoman historical dramas. Keep concise for subtitles."
-            }
-            Self::Spanish => {
-                "Natural, dignified historical Spanish suitable for Ottoman historical dramas. Keep concise for subtitles."
-            }
-        }
-    }
-
-}
+pub use crate::languages::{GenreTone, SourceLanguage, TargetLanguage};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProviderPreset {
@@ -413,7 +341,7 @@ pub enum ProofreadScope {
 impl ProofreadScope {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Original => "AI Fix Original (Turkish)",
+            Self::Original => "AI Fix Original",
             Self::Translation => "AI Polish Translation",
             Self::OriginalAndTranslate => "AI Fix Original + Translate",
         }
@@ -426,7 +354,9 @@ pub struct TranslateConfig {
     pub endpoint: String,
     pub api_key: String,
     pub model: String,
+    pub source_lang: SourceLanguage,
     pub target: TargetLanguage,
+    pub genre: GenreTone,
     pub series: SeriesPreset,
     pub batch_size: usize,
     /// Optional soft character target for translated cues in One Line mode.
@@ -447,9 +377,13 @@ impl TranslateConfig {
         ))
     }
 
+    pub(super) fn style_guidance(&self) -> String {
+        self.target.style_guidance_for_genre(self.genre)
+    }
+
     pub(super) fn source_line_guidance(&self) -> &'static str {
         if self.single_line_chars.is_some() {
-            "\nKeep corrected Turkish on one line. Preserve what was spoken, including purposeful repetitions. Fix recognition errors and remove only accidental ASR repeats or filler that is clearly a transcription error."
+            "\nKeep corrected source dialogue on one line. Preserve what was spoken, including purposeful repetitions. Fix recognition errors and remove only accidental ASR repeats or filler that is clearly a transcription error."
         } else {
             ""
         }
@@ -488,7 +422,12 @@ impl TranslateConfig {
         } else {
             text.trim().to_owned()
         };
-        normalize_turkish_text(text.trim_matches(|c: char| c == '♪' || c == '♫' || c.is_whitespace()))
+        let raw = text.trim_matches(|c: char| c == '♪' || c == '♫' || c.is_whitespace());
+        if self.source_lang == SourceLanguage::Turkish || self.series.is_turkish_historical() {
+            normalize_turkish_text(raw)
+        } else {
+            raw.to_string()
+        }
     }
 
     /// Builds a rich, structured context block containing the Series Character Bible, Episode Title,
@@ -504,7 +443,7 @@ impl TranslateConfig {
         if !learned.is_empty() {
             sections.push(learned);
         }
-        if self.series != SeriesPreset::None {
+        if self.series.is_turkish_historical() || self.genre == GenreTone::FormalReligious {
             sections.push(
                 crate::glossary::quran_and_hadith_protocol(self.target.code()).to_string(),
             );

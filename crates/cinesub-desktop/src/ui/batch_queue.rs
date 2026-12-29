@@ -254,7 +254,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                         .color(p.fg_secondary),
                 )
                 .child(
-                    text("Drag & drop multiple Turkish episodes anywhere on the window, or click + Episodes to batch-process overnight.")
+                    text("Drag & drop multiple episodes, movies, or clips anywhere on the window, or click + Episodes to batch-process overnight.")
                         .font(p.font_small())
                         .color(p.fg_muted),
                 )

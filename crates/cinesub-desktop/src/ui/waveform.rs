@@ -680,32 +680,18 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             el()
         };
 
-        let handle_w = if block_w > 0.03 { 10.0_f32 } else { 6.0_f32 };
-        let grip_col = if selected {
-            p.accent
-        } else if p.is_light {
-            ui::rgba(11, 87, 208, 0.30)
-        } else {
-            ui::rgba(168, 199, 250, 0.28)
-        };
-        let edge_hover = if p.is_light {
-            ui::rgba(11, 87, 208, 0.18)
-        } else {
-            ui::rgba(168, 199, 250, 0.22)
-        };
-
-        let blk = el()
+        let mut blk = el()
             .key(format!("tl-blk-{idx}"))
             .pin_frac(Some(pinned_left), Some(0.08), Some(pinned_right), Some(0.08))
-            .radius(5.0)
+            .radius(4.0)
             .fill(clip_fill)
             .hover_fill(clip_hover)
             .border(if selected { 1.5 } else { 1.0 }, border_c)
             .cursor(Cursor::Grab)
-            .clip_rounded(5.0)
+            .clip_rounded(4.0)
             .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
                 Phase::Down => {
-                    let edge_px = handle_w.min(d.w * 0.34);
+                    let edge_px = 10.0_f32.min(d.w * 0.28);
                     let mode_code = if d.x <= edge_px {
                         1.0
                     } else if d.x >= d.w - edge_px {
@@ -723,7 +709,7 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                     s.begin_cue_drag(idx, mode);
                 }
                 Phase::Move => {
-                    if !d.cancelled && d.dx.abs() >= 1.0 {
+                    if !d.cancelled && d.dx.abs() > 1.5 {
                         let mode = match d.data_xy[1] as u8 {
                             1 => CueDragMode::ResizeStart,
                             2 => CueDragMode::ResizeEnd,
@@ -743,39 +729,23 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                     .h(2.5)
                     .fill(top_bar_c),
             )
-            .child(clip_body)
-            // Left trim handle — shows real native ↔ (ResizeEw) cursor on hover
-            .child(
-                el().key(format!("tl-blk-{idx}-l"))
-                    .pin_frac(Some(0.0), Some(0.0), None, Some(0.0))
-                    .w(handle_w)
-                    .cursor(Cursor::ResizeEw)
-                    .hover_fill(edge_hover)
-                    .help("Drag left edge to trim subtitle start")
-                    .child(
-                        el().pin_frac(Some(0.0), Some(0.22), None, Some(0.22))
-                            .ml(1.5)
-                            .w(if selected { 3.0 } else { 2.0 })
-                            .radius(1.5)
-                            .fill(grip_col),
-                    ),
-            )
-            // Right trim handle — shows real native ↔ (ResizeEw) cursor on hover
-            .child(
-                el().key(format!("tl-blk-{idx}-r"))
-                    .pin_frac(None, Some(0.0), Some(0.0), Some(0.0))
-                    .w(handle_w)
-                    .cursor(Cursor::ResizeEw)
-                    .hover_fill(edge_hover)
-                    .help("Drag right edge to extend or trim subtitle end")
-                    .child(
-                        el().pin_frac(None, Some(0.22), Some(0.0), Some(0.22))
-                            .mr(1.5)
-                            .w(if selected { 3.0 } else { 2.0 })
-                            .radius(1.5)
-                            .fill(grip_col),
-                    ),
-            );
+            .child(clip_body);
+
+        if selected {
+            blk = blk
+                .child(
+                    el().pin_frac(Some(0.0), Some(0.20), None, Some(0.20))
+                        .w(3.5)
+                        .radius(1.5)
+                        .fill(p.fg),
+                )
+                .child(
+                    el().pin_frac(None, Some(0.20), Some(0.0), Some(0.20))
+                        .w(3.5)
+                        .radius(1.5)
+                        .fill(p.fg),
+                );
+        }
 
         sub_track = sub_track.child(blk);
     }
@@ -887,54 +857,18 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             }
             let frac = (d.x / d.w.max(1.0)).clamp(0.0, 1.0) as f64;
             let (vs, ve) = s.waveform_window();
-            let span_s = (ve - vs).max(0.5);
-            let t_now = vs + span_s * frac;
+            let t_now = vs + (ve - vs) * frac;
             match d.phase {
                 Phase::Down => {
-                    // Check if grabbing the selected cue's Start or End boundary directly on the waveform
-                    let mut trim_hit: Option<(usize, f32)> = None;
-                    if let Some(seg) = s.selected_segment() {
-                        let start_x = (((seg.start_ms as f64 / 1000.0) - vs) / span_s) as f32 * d.w;
-                        let end_x = (((seg.end_ms as f64 / 1000.0) - vs) / span_s) as f32 * d.w;
-                        let dist_l = (d.x - start_x).abs();
-                        let dist_r = (d.x - end_x).abs();
-                        if dist_l <= 7.0 && dist_l <= dist_r {
-                            trim_hit = Some((seg.index, 1.0));
-                        } else if dist_r <= 7.0 {
-                            trim_hit = Some((seg.index, 2.0));
-                        }
-                    }
-                    if let Some((cue_idx, mode_code)) = trim_hit {
-                        let ms_per_px = ((span_s * 1000.0) / (d.w.max(8.0) as f64)) as f32;
-                        d.data = cue_idx as f32;
-                        d.data_xy = [ms_per_px, mode_code];
-                        let mode = if mode_code == 1.0 {
-                            CueDragMode::ResizeStart
-                        } else {
-                            CueDragMode::ResizeEnd
-                        };
-                        s.begin_cue_drag(cue_idx, mode);
-                    } else {
-                        d.data = t_now as f32;
-                        d.data_xy = [0.0, 0.0];
-                        s.waveform_selection = None;
-                        s.seek_player_seconds(t_now);
-                        if d.clicks == 2 {
-                            s.toggle_play();
-                        }
+                    d.data = t_now as f32;
+                    s.waveform_selection = None;
+                    s.seek_player_seconds(t_now);
+                    if d.clicks == 2 {
+                        s.toggle_play();
                     }
                 }
                 Phase::Move => {
-                    if d.data_xy[1] > 0.5 {
-                        let cue_idx = d.data.round() as usize;
-                        let mode = if d.data_xy[1] == 1.0 {
-                            CueDragMode::ResizeStart
-                        } else {
-                            CueDragMode::ResizeEnd
-                        };
-                        let delta_ms = (d.dx * d.data_xy[0]).round() as i64;
-                        s.update_cue_drag(cue_idx, mode, delta_ms);
-                    } else if d.dx.abs() > 6.0 {
+                    if d.dx.abs() > 6.0 {
                         let t0 = d.data as f64;
                         s.waveform_selection = Some((t0, t_now));
                     } else {
@@ -942,9 +876,7 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                     }
                 }
                 Phase::Up => {
-                    if d.data_xy[1] > 0.5 {
-                        s.end_cue_drag();
-                    } else if let Some((a, b)) = s.waveform_selection {
+                    if let Some((a, b)) = s.waveform_selection {
                         if (b - a).abs() < 0.18 {
                             s.waveform_selection = None;
                         }
@@ -958,7 +890,7 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 .pixels_fit(&wf_pixels, SurfaceFit::Fill),
         );
 
-    // Luminous alignment curtain + draggable ↔ trim edges directly on the audio waveform
+    // Luminous alignment curtain for active cue
     if let Some(seg) = s.selected_segment() {
         if seg.end_ms >= view_start_ms && seg.start_ms <= view_end_ms {
             let sl = (((seg.start_ms.max(view_start_ms) - view_start_ms) as f64 / view_span_ms)
@@ -968,38 +900,23 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 as f32)
                 .clamp((sl + 0.004).min(1.0), 1.0);
             let sr = (1.0 - sr_end).clamp(0.0, 0.996);
-            let wf_edge_hover = if p.is_light {
-                ui::rgba(11, 87, 208, 0.18)
-            } else {
-                ui::rgba(168, 199, 250, 0.22)
-            };
             stage = stage
                 .child(
                     el().key("timeline-sel-guide")
                         .pin_frac(Some(sl), Some(0.0), Some(sr), Some(0.0))
-                        .fill(ui::rgba(138, 180, 248, 0.10)),
+                        .fill(ui::rgba(99, 102, 241, 0.10)),
                 )
                 .child(
                     el().key("timeline-sel-in-line")
                         .pin_frac(Some(sl), Some(0.0), None, Some(0.0))
-                        .ml(-5.0)
-                        .w(10.0)
-                        .center()
-                        .cursor(Cursor::ResizeEw)
-                        .hover_fill(wf_edge_hover)
-                        .help("Drag to trim subtitle start on waveform")
-                        .child(el().w(1.5).h_full().fill(ui::rgba(168, 199, 250, 0.85))),
+                        .w(1.5)
+                        .fill(ui::rgba(129, 140, 248, 0.78)),
                 )
                 .child(
                     el().key("timeline-sel-out-line")
                         .pin_frac(Some(sr_end), Some(0.0), None, Some(0.0))
-                        .ml(-5.0)
-                        .w(10.0)
-                        .center()
-                        .cursor(Cursor::ResizeEw)
-                        .hover_fill(wf_edge_hover)
-                        .help("Drag to extend or trim subtitle end on waveform")
-                        .child(el().w(1.5).h_full().fill(ui::rgba(168, 199, 250, 0.85))),
+                        .w(1.5)
+                        .fill(ui::rgba(129, 140, 248, 0.78)),
                 );
         }
     }

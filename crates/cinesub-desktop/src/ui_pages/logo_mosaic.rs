@@ -1043,9 +1043,43 @@ pub fn page_logo_studio(s: &State, p: &Palette) -> El {
                     row()
                         .w_full()
                         .center_y()
-                        .gap(8.0)
+                        .gap(6.0)
                         .child(text("Interactive 1:1 Video Canvas").font(p.font_h2()).color(p.fg))
                         .child(spacer())
+                        .child(
+                            ui::button_sm(
+                                p,
+                                "lg-design-undo",
+                                "↶ Undo",
+                                if s.design_undo_stack.is_empty() {
+                                    BtnVariant::Disabled
+                                } else {
+                                    BtnVariant::Outline
+                                },
+                            )
+                            .px(7.0)
+                            .help("Undo last logo/mask change (Ctrl+Z)")
+                            .on_press(|s: &mut State| {
+                                s.undo_design();
+                            }),
+                        )
+                        .child(
+                            ui::button_sm(
+                                p,
+                                "lg-design-redo",
+                                "↷ Redo",
+                                if s.design_redo_stack.is_empty() {
+                                    BtnVariant::Disabled
+                                } else {
+                                    BtnVariant::Outline
+                                },
+                            )
+                            .px(7.0)
+                            .help("Redo logo/mask change (Ctrl+Y)")
+                            .on_press(|s: &mut State| {
+                                s.redo_design();
+                            }),
+                        )
                         .child(ui::badge(
                             p,
                             format!("X:{rx}  Y:{ry}  {rw}×{rh}px"),

@@ -16,10 +16,10 @@ mod video_export;
 
 pub use poll::poll;
 pub use types::{
-    ActiveSplitter, AssaBgMode, BgMessage, CompareFilter, CueDragMode, ExportPreviewMode,
-    HistoryEntry, JobStatus, NavPage, OverlayStudioTab, QueueItem, QueueItemStatus,
-    RecentProjectSummary, RecoverySession, SegmentFilter, SettingsTab, StudioDockTab,
-    StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
+    ActiveSplitter, AssaBgMode, BgMessage, CompareFilter, CueDragMode, DesignSnapshot,
+    ExportPreviewMode, HistoryEntry, JobStatus, NavPage, OverlayStudioTab, QueueItem,
+    QueueItemStatus, RecentProjectSummary, RecoverySession, SegmentFilter, SettingsTab,
+    StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
 };
 
 use crate::settings::AppSettings;
@@ -182,6 +182,10 @@ pub struct State {
     // Subtitle Edit A-to-Z Workbench State (History, Regex/Multi-Replace, 2-Pt Sync, Logo px/%, ASSA)
     pub undo_stack: Vec<HistoryEntry>,
     pub redo_stack: Vec<HistoryEntry>,
+    pub design_undo_stack: Vec<DesignSnapshot>,
+    pub design_redo_stack: Vec<DesignSnapshot>,
+    pub number_prev_values: std::collections::HashMap<&'static str, Option<f64>>,
+    pub(crate) slider_drag_snapshot: Option<(&'static str, DesignSnapshot, Option<f64>)>,
     pub find_input: TextEdit,
     pub replace_input: TextEdit,
     pub find_regex: bool,
@@ -549,6 +553,10 @@ impl State {
             logo_aspect,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            design_undo_stack: Vec::new(),
+            design_redo_stack: Vec::new(),
+            number_prev_values: std::collections::HashMap::new(),
+            slider_drag_snapshot: None,
             find_input: TextEdit::default(),
             replace_input: TextEdit::default(),
             find_regex: false,

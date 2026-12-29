@@ -13,14 +13,103 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
 
 impl State {
+    // ─── Universal Design Undo / Redo (ASSA Styles, Logo, Extra Layers & Masks) ──
+
+    pub fn capture_design_snapshot(&self, label: &str) -> super::DesignSnapshot {
+        super::DesignSnapshot {
+            label: label.to_string(),
+            ass_style: self.settings.ass_style.clone(),
+            logo: self.settings.logo.clone(),
+            extra_logos: self.settings.extra_logos.clone(),
+            blur_masks: self.settings.blur_masks.clone(),
+        }
+    }
+
+    pub fn push_design_undo(&mut self, label: &str) {
+        let snap = self.capture_design_snapshot(label);
+        self.push_design_undo_snapshot(snap);
+    }
+
+    pub fn push_design_undo_snapshot(&mut self, snap: super::DesignSnapshot) {
+        self.design_undo_stack.push(snap);
+        if self.design_undo_stack.len() > 80 {
+            self.design_undo_stack.remove(0);
+        }
+        self.design_redo_stack.clear();
+    }
+
+    pub fn undo_design(&mut self) -> bool {
+        let Some(prev) = self.design_undo_stack.pop() else {
+            return false;
+        };
+        let lbl = prev.label.clone();
+        let cur = self.capture_design_snapshot(&lbl);
+        self.design_redo_stack.push(cur);
+        self.settings.ass_style = prev.ass_style;
+        self.settings.logo = prev.logo;
+        self.settings.extra_logos = prev.extra_logos;
+        self.settings.blur_masks = prev.blur_masks;
+        self.sync_ass_inputs_from_settings();
+        self.sync_logo_inputs_from_settings();
+        self.sync_blur_inputs_from_selected();
+        self.cache_all_extra_logo_pixels();
+        self.ass_number_drafts.clear();
+        self.settings_dirty = true;
+        self.save_active_video_project();
+        self.toast = Some(format!(
+            "Reverted \"{lbl}\" ({} design step{} left)",
+            self.design_undo_stack.len(),
+            if self.design_undo_stack.len() == 1 { "" } else { "s" }
+        ));
+        true
+    }
+
+    pub fn redo_design(&mut self) -> bool {
+        let Some(next) = self.design_redo_stack.pop() else {
+            return false;
+        };
+        let lbl = next.label.clone();
+        let cur = self.capture_design_snapshot(&lbl);
+        self.design_undo_stack.push(cur);
+        self.settings.ass_style = next.ass_style;
+        self.settings.logo = next.logo;
+        self.settings.extra_logos = next.extra_logos;
+        self.settings.blur_masks = next.blur_masks;
+        self.sync_ass_inputs_from_settings();
+        self.sync_logo_inputs_from_settings();
+        self.sync_blur_inputs_from_selected();
+        self.cache_all_extra_logo_pixels();
+        self.ass_number_drafts.clear();
+        self.settings_dirty = true;
+        self.save_active_video_project();
+        self.toast = Some(format!(
+            "Redid \"{lbl}\" ({} left)",
+            self.design_redo_stack.len()
+        ));
+        true
+    }
+
+    pub fn reset_ass_style_defaults(&mut self) {
+        self.push_design_undo("Reset .ASS Style");
+        self.settings.ass_style = AssStyleConfig::default();
+        self.sync_ass_inputs_from_settings();
+        self.ass_number_drafts.clear();
+        self.number_prev_values.clear();
+        self.settings_dirty = true;
+        self.save_active_video_project();
+        self.toast = Some("Reset .ASS style to defaults (Ctrl+Z to undo).".into());
+    }
+
     // ─── Tab 4: ASSA Commercial Presets & .ASS Template Import / Export ──────
 
     pub fn apply_builtin_ass_preset(&mut self, name: &str, style: AssStyleConfig) {
+        self.push_design_undo(&format!("Preset: {name}"));
         self.settings.ass_style = style;
         self.sync_ass_inputs_from_settings();
+        self.ass_number_drafts.clear();
         self.settings_dirty = true;
         self.save_active_video_project();
-        self.toast = Some(format!("Applied commercial .ASS preset: {name}"));
+        self.toast = Some(format!("Applied commercial .ASS preset: {name} (Ctrl+Z to undo)"));
     }
 
     pub fn pick_export_ass_template(&mut self) {

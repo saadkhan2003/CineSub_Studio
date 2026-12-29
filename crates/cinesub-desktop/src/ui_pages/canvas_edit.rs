@@ -272,6 +272,9 @@ pub(super) fn subtitle_arrange_target(
                 if d.cancelled() {
                     s.settings.ass_style = g.style;
                 } else if d.dx != 0.0 || d.dy != 0.0 {
+                    let mut snap = s.capture_design_snapshot("Canvas Subtitle Edit");
+                    snap.ass_style = g.style;
+                    s.push_design_undo_snapshot(snap);
                     s.settings_dirty = true;
                     s.save_active_video_project();
                 }
@@ -393,6 +396,9 @@ pub(super) fn logo_target(target: El, rect: (i32, i32, u32, u32), accent: Color)
                         s.settings.logo = original;
                         s.sync_logo_inputs_from_settings();
                     } else if d.dx != 0.0 || d.dy != 0.0 {
+                        let mut snap = s.capture_design_snapshot("Canvas Logo Edit");
+                        snap.logo = original;
+                        s.push_design_undo_snapshot(snap);
                         s.settings_dirty = true;
                         s.save_active_video_project();
                     }
@@ -478,6 +484,11 @@ pub(super) fn mask_target(
                         }
                         s.sync_blur_inputs_from_selected();
                     } else if d.dx != 0.0 || d.dy != 0.0 {
+                        let mut snap = s.capture_design_snapshot("Canvas Mask Edit");
+                        if let Some(mask) = snap.blur_masks.iter_mut().find(|mask| mask.id == id) {
+                            *mask = original;
+                        }
+                        s.push_design_undo_snapshot(snap);
                         s.settings_dirty = true;
                         s.save_active_video_project();
                     }

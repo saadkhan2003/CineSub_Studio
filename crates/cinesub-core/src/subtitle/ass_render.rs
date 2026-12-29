@@ -173,13 +173,46 @@ pub(super) struct Bounds {
 }
 
 impl Bounds {
-    fn from_image(img: &AssImage) -> Self {
-        Self {
-            left: img.x,
-            top: img.y,
-            right: img.x + img.width,
-            bottom: img.y + img.height,
+    /// Computes the exact pixel-tight bounding box of non-zero coverage pixels in `img`.
+    /// libass pads `AssImage` bitmaps up to SIMD tile multiples (often 8–20 empty rows at the
+    /// bottom/right for tall scripts like Jameel Noori Nastaleeq); scanning non-zero coverage
+    /// eliminates dead whitespace inside both the drawn Opaque Box and the canvas selection rect.
+    fn from_image_tight(img: &AssImage) -> Option<Self> {
+        let w = img.width as usize;
+        let h = img.height as usize;
+        let stride = img.stride as usize;
+        if w == 0 || h == 0 || stride < w || img.bitmap.is_null() {
+            return None;
         }
+        let mut min_x = w;
+        let mut max_x = 0usize;
+        let mut min_y = h;
+        let mut max_y = 0usize;
+        for y in 0..h {
+            let row = unsafe { std::slice::from_raw_parts(img.bitmap.add(y * stride), w) };
+            if let Some(first) = row.iter().position(|&c| c > 0) {
+                let last = row.iter().rposition(|&c| c > 0).unwrap_or(first);
+                if first < min_x {
+                    min_x = first;
+                }
+                if last + 1 > max_x {
+                    max_x = last + 1;
+                }
+                if y < min_y {
+                    min_y = y;
+                }
+                max_y = y + 1;
+            }
+        }
+        if min_x >= max_x || min_y >= max_y {
+            return None;
+        }
+        Some(Self {
+            left: img.x + min_x as i32,
+            top: img.y + min_y as i32,
+            right: img.x + max_x as i32,
+            bottom: img.y + max_y as i32,
+        })
     }
 
     pub(super) fn include(&mut self, other: Self) {
@@ -203,7 +236,9 @@ pub(super) fn measure(
                 .map(|time| {
                     let mut bounds = None::<Bounds>;
                     track.visit_images(time, |img| {
-                        let rect = Bounds::from_image(img);
+                        let Some(rect) = Bounds::from_image_tight(img) else {
+                            return;
+                        };
                         if let Some(total) = &mut bounds {
                             total.include(rect);
                         } else {
@@ -229,7 +264,9 @@ pub(super) fn overlay(
         renderer.with_track(script, size.0, size.1, |track| {
             let mut bounds = None::<Bounds>;
             track.visit_images(time, |img| {
-                let rect = Bounds::from_image(img);
+                let Some(rect) = Bounds::from_image_tight(img) else {
+                    return;
+                };
                 if let Some(total) = &mut bounds {
                     total.include(rect);
                 } else {
@@ -239,18 +276,29 @@ pub(super) fn overlay(
             let bounds = bounds?;
             let w = bounds.right - bounds.left;
             let h = bounds.bottom - bounds.top;
+            if w <= 0 || h <= 0 {
+                return None;
+            }
             let mut rgba = vec![0; (w * h * 4) as usize];
             track.visit_images(time, |img| {
                 let [red, green, blue, alpha] = img.color.to_be_bytes();
                 let opacity = 255 - u32::from(alpha);
-                for y in 0..img.height {
+                let y_start = (bounds.top - img.y).max(0);
+                let y_end = (bounds.bottom - img.y).min(img.height);
+                let x_start = (bounds.left - img.x).max(0);
+                let x_end = (bounds.right - img.x).min(img.width);
+                if x_start >= x_end || y_start >= y_end {
+                    return;
+                }
+                for y in y_start..y_end {
                     let row = unsafe {
                         std::slice::from_raw_parts(
-                            img.bitmap.add(y as usize * img.stride as usize),
-                            img.width as usize,
+                            img.bitmap.add(y as usize * img.stride as usize + x_start as usize),
+                            (x_end - x_start) as usize,
                         )
                     };
-                    let start = (((img.y + y - bounds.top) * w + img.x - bounds.left) * 4) as usize;
+                    let start = (((img.y + y - bounds.top) * w + (img.x + x_start - bounds.left))
+                        * 4) as usize;
                     for (pixel, &coverage) in rgba[start..].chunks_exact_mut(4).zip(row) {
                         let src = u32::from(coverage) * opacity / 255;
                         let dst = u32::from(pixel[3]) * (255 - src) / 255;
@@ -268,4 +316,56 @@ pub(super) fn overlay(
             Some((rgba, [bounds.left, bounds.top, w, h]))
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::subtitle::{
+        AssBorderStyle, AssStyleConfig, BurnTrackMode, TranscriptSegment, render_ass_overlay,
+    };
+
+    #[test]
+    fn test_overlay_bounds_are_pixel_tight_no_empty_simd_padding() {
+        let mut style = AssStyleConfig::default();
+        style.font_name = "Jameel Noori Nastaleeq".into();
+        style.font_size = 168;
+        style.single_line = true;
+        style.border_style = AssBorderStyle::OpaqueBox;
+        style.back_opacity_pct = 60;
+        style.shadow_opacity_pct = 0;
+        style.box_pad_x = 10;
+        style.box_pad_y = 10;
+        style.scale_y = 103;
+        style.blur = 0.5;
+
+        let seg = TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 5000,
+            text: "ساریئر کولا پیش کرتا ہے، سلطان محمد فاتح۔".into(),
+            translation: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            actor: None,
+        };
+        let Ok(Some((rgba, [_x, _y, w, h]))) =
+            render_ass_overlay(&[seg], BurnTrackMode::OriginalOnly, 48, &style, (960, 540), 2500)
+        else {
+            // Skip gracefully on hosts without libass.so.9
+            return;
+        };
+        let w = w as usize;
+        let h = h as usize;
+        assert!(w > 10 && h > 10);
+        let row_has_alpha = |y: usize| {
+            (0..w).any(|x| rgba[(y * w + x) * 4 + 3] > 0)
+        };
+        let col_has_alpha = |x: usize| {
+            (0..h).any(|y| rgba[(y * w + x) * 4 + 3] > 0)
+        };
+        assert!(row_has_alpha(0), "top row must not be empty padding");
+        assert!(row_has_alpha(h - 1), "bottom row must not be empty padding");
+        assert!(col_has_alpha(0), "left column must not be empty padding");
+        assert!(col_has_alpha(w - 1), "right column must not be empty padding");
+    }
 }

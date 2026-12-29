@@ -1,19 +1,30 @@
 use crate::settings::StudioLayout;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
-use crate::state::{CompareFilter, NavPage, OverlayStudioTab, SegmentFilter, State, StudioViewMode};
-use cinesub_core::edit::{LogoPlacementMode, LogoPosition};
-use cinesub_core::subtitle::{AssBorderStyle, BurnTrackMode, OutputFormat};
+use crate::state::{
+    AssCanvasTool, AssaBgMode, CompareFilter, NavPage, OverlayStudioTab, SegmentFilter,
+    SettingsTab, State, StudioViewMode,
+};
+use cinesub_core::edit::{ExportPlatformPreset, LogoPlacementMode, LogoPosition};
+use cinesub_core::subtitle::{AssBorderStyle, BurnTrackMode, OutputFormat, ass_limits};
+use cinesub_core::translate::ProofreadScope;
 use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 
-/// Actions that users can interactively rebind in Settings → Storage & Shortcuts.
+/// Actions that users can interactively rebind in Settings → Paths & Shortcuts.
 pub const REBINDABLE_ACTIONS: &[(&str, &str, &str)] = &[
-    ("save", "Save Active Subtitles", "Ctrl+S"),
+    ("save", "Save Active Subtitles / Settings", "Ctrl+S"),
     ("transcribe", "Start Transcription", "F5"),
+    ("full_auto", "1-Click Full Auto Episode (5 Stages)", "Ctrl+Shift+A"),
+    ("ai_fix_translate", "AI Fix + Translate All Cues", "Ctrl+Shift+X"),
+    ("scout_entities", "AI Scout New Names & Places", "Ctrl+Shift+E"),
     ("single_cue_ai", "AI Fix Single Cue", "Ctrl+Shift+F"),
+    ("inline_replace", "Toggle Inline Find & Replace", "Ctrl+H"),
+    ("auto_sync", "Auto-Sync Subtitles to Video Audio", "Ctrl+Alt+S"),
+    ("rescue_gaps", "Rescue All Missing Speech Gaps", "Ctrl+Alt+G"),
     ("layout_picker", "Open 3×3 Layout Picker", "Ctrl+L"),
     ("quick_split", "Split Cue at Playhead", "S"),
     ("quick_merge", "Merge Cue with Next", "G"),
     ("toggle_theme", "Toggle Dark / Light Theme", "Ctrl+T"),
+    ("test_10s_clip", "Render 10s Test Clip Preview", "Ctrl+Shift+T"),
     ("burn_mp4", "Render Burn-In MP4", "Ctrl+Shift+B"),
 ];
 
@@ -69,6 +80,10 @@ pub(crate) fn studio_button_shortcut(id: &str) -> Option<(&'static str, &'static
         "flt-qc" => ("Show cues with QC issues", "F6", ""),
         "cue-track-switch" | "mon-track-pills" => ("Cycle original, translated and bilingual tracks", "B", ""),
         "studio-search" => ("Focus cue search", "Ctrl+F", ""),
+        "studio-find-toggle" => ("Toggle inline Find & Replace bar", "Ctrl+H", "inline_replace"),
+        "st-inline-prev" => ("Previous Find match", "Q", ""),
+        "st-inline-next" => ("Next Find match", "W", ""),
+        "blk-ai-fix" => ("AI Fix selected cues", "Ctrl+Shift+F", ""),
         "studio-vm-list" | "studio-vm-src" => ("Toggle List and Source views", "V", ""),
         "es-prev" | "insp-prev" => ("Select previous cue", "↑", ""),
         "es-next" | "insp-next" => ("Select next cue", "↓", ""),
@@ -148,8 +163,36 @@ fn dispatch_rebindable_action(s: &mut State, action_id: &str) -> bool {
             s.start_transcription();
             true
         }
+        "full_auto" => {
+            s.start_full_auto_episode();
+            true
+        }
+        "ai_fix_translate" => {
+            s.start_ai_proofread(ProofreadScope::OriginalAndTranslate);
+            true
+        }
+        "scout_entities" => {
+            s.start_ai_entity_scout();
+            s.open_page(NavPage::Glossaries);
+            true
+        }
         "single_cue_ai" => {
             s.open_single_cue_ai_modal();
+            true
+        }
+        "inline_replace" => {
+            if s.page != NavPage::Studio {
+                s.open_page(NavPage::Studio);
+            }
+            s.studio_find_open = !s.studio_find_open;
+            true
+        }
+        "auto_sync" => {
+            s.run_auto_sync_to_audio();
+            true
+        }
+        "rescue_gaps" => {
+            s.start_rescue_all_missing_gaps();
             true
         }
         "layout_picker" => {
@@ -169,6 +212,10 @@ fn dispatch_rebindable_action(s: &mut State, action_id: &str) -> bool {
         }
         "toggle_theme" => {
             s.toggle_theme();
+            true
+        }
+        "test_10s_clip" => {
+            s.render_10s_test_clip();
             true
         }
         "burn_mp4" => {
@@ -331,13 +378,59 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.export_translated_srt();
                 return true;
             }
-            // Undo / Redo
+            // Smart Page-Aware Undo / Redo (Design Undo on ASSA/Logo, Subtitle Undo elsewhere!)
             ('z', false, false) => {
-                s.undo();
+                if matches!(s.page, NavPage::AssaDesigner | NavPage::LogoStudio) {
+                    if !s.undo_design() {
+                        s.undo();
+                    }
+                } else {
+                    s.undo();
+                }
                 return true;
             }
             ('z', true, false) | ('y', false, false) => {
-                s.redo();
+                if matches!(s.page, NavPage::AssaDesigner | NavPage::LogoStudio) {
+                    if !s.redo_design() {
+                        s.redo();
+                    }
+                } else {
+                    s.redo();
+                }
+                return true;
+            }
+            // Commercial Power Chords (Global!)
+            ('a', false, false) if s.page == NavPage::Studio => {
+                s.toggle_select_all_cues();
+                return true;
+            }
+            ('a', true, false) => {
+                s.start_full_auto_episode();
+                return true;
+            }
+            ('b', true, false) => {
+                s.start_burn_mp4();
+                return true;
+            }
+            ('e', true, false) => {
+                s.start_ai_entity_scout();
+                s.open_page(NavPage::Glossaries);
+                return true;
+            }
+            ('t', true, false) => {
+                s.render_10s_test_clip();
+                return true;
+            }
+            ('x', true, false) => {
+                s.start_ai_proofread(ProofreadScope::OriginalAndTranslate);
+                return true;
+            }
+            ('s', false, true) => {
+                s.run_auto_sync_to_audio();
+                return true;
+            }
+            ('g', false, true) => {
+                s.start_rescue_all_missing_gaps();
                 return true;
             }
             // Workspace Panes & Appearance
@@ -540,15 +633,21 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.filter = SegmentFilter::Issues;
                 return true;
             }
+            7 => {
+                s.apply_consistency_autofix();
+                return true;
+            }
             8 => {
                 s.apply_fix_netflix_errors();
                 return true;
             }
             9 => {
-                if s.page == NavPage::ExportBurn {
-                    s.render_exact_preview_now();
-                    return true;
-                }
+                s.render_exact_preview_now();
+                return true;
+            }
+            10 => {
+                s.start_detect_shot_changes();
+                return true;
             }
             11 => {
                 s.set_selected_in_from_playhead();
@@ -575,46 +674,255 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
 
-    // ── 5. Page-Specific Single-Key Fast Shortcuts ───────────────────────────
+    // ── 5. Page-Specific Single-Key Fast Shortcuts (ALL 13 Tabs!) ────────────
     match s.page {
+        NavPage::Dashboard => handle_dashboard_single_keys(s, ev),
         NavPage::Studio => handle_studio_single_keys(s, ev, tx),
+        NavPage::BatchQueue => handle_queue_single_keys(s, ev),
         NavPage::LogoStudio => handle_logo_blur_single_keys(s, ev),
         NavPage::AssaDesigner => handle_assa_single_keys(s, ev),
         NavPage::ExportBurn => handle_export_single_keys(s, ev),
         NavPage::SyncTiming => handle_sync_single_keys(s, ev),
-        NavPage::EditQc => match ev.key {
-            Key::Up => {
-                s.select_adjacent(-1);
+        NavPage::EditQc => handle_edit_qc_single_keys(s, ev),
+        NavPage::CompareMerge => handle_compare_single_keys(s, ev),
+        NavPage::Translator => handle_translator_single_keys(s, ev),
+        NavPage::Glossaries => handle_glossaries_single_keys(s, ev),
+        NavPage::Downloads => handle_downloads_single_keys(s, ev),
+        NavPage::Settings => handle_settings_single_keys(s, ev),
+    }
+}
+
+fn handle_dashboard_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    match &ev.key {
+        Key::Enter => {
+            s.open_page(NavPage::Studio);
+            true
+        }
+        Key::Text(t) => match t.to_ascii_lowercase().as_str() {
+            "a" => {
+                s.start_full_auto_episode();
                 true
             }
-            Key::Down => {
-                s.select_adjacent(1);
+            "t" => {
+                s.start_transcription();
+                true
+            }
+            "b" => {
+                s.open_page(NavPage::BatchQueue);
                 true
             }
             _ => false,
         },
-        NavPage::CompareMerge => {
-            if let Key::Text(ref t) = ev.key {
-                match t.as_str() {
-                    "1" => {
-                        s.compare_filter = CompareFilter::All;
-                        return true;
-                    }
-                    "2" => {
-                        s.compare_filter = CompareFilter::DiffsOnly;
-                        return true;
-                    }
-                    "3" => {
-                        s.compare_filter = CompareFilter::TimingOnly;
-                        return true;
-                    }
-                    _ => {}
-                }
-            }
-            false
-        }
         _ => false,
     }
+}
+
+fn handle_queue_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    if let Key::Text(ref t) = ev.key {
+        match t.to_ascii_lowercase().as_str() {
+            " " => {
+                if s.queue_running {
+                    s.toggle_queue_pause();
+                } else {
+                    s.start_batch_queue();
+                }
+                return true;
+            }
+            "a" => {
+                s.start_file_picker(false, true);
+                return true;
+            }
+            "c" => {
+                s.enqueue_current_file();
+                return true;
+            }
+            "s" if s.queue_running => {
+                s.skip_current_queue_item();
+                return true;
+            }
+            "r" if !s.queue_running => {
+                s.retry_failed_queue_items();
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn handle_edit_qc_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    match &ev.key {
+        Key::Up => {
+            s.select_adjacent(-1);
+            true
+        }
+        Key::Down => {
+            s.select_adjacent(1);
+            true
+        }
+        Key::Text(t) => match t.to_ascii_lowercase().as_str() {
+            "n" => {
+                s.apply_fix_netflix_errors();
+                true
+            }
+            "c" => {
+                s.apply_fix_common_errors();
+                true
+            }
+            "a" => {
+                s.apply_consistency_autofix();
+                true
+            }
+            "g" => {
+                s.start_rescue_all_missing_gaps();
+                true
+            }
+            "u" => {
+                s.apply_fix_urdu_script();
+                true
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn handle_compare_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    if let Key::Text(ref t) = ev.key {
+        match t.to_ascii_lowercase().as_str() {
+            "1" => {
+                s.compare_filter = CompareFilter::All;
+                return true;
+            }
+            "2" => {
+                s.compare_filter = CompareFilter::DiffsOnly;
+                return true;
+            }
+            "3" => {
+                s.compare_filter = CompareFilter::TimingOnly;
+                return true;
+            }
+            "o" => {
+                s.start_compare_sub_picker();
+                return true;
+            }
+            "u" => {
+                s.load_compare_from_undo();
+                return true;
+            }
+            "a" => {
+                s.adopt_all_compare_diffs();
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn handle_translator_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    if let Key::Text(ref t) = ev.key {
+        match t.to_ascii_lowercase().as_str() {
+            "f" => {
+                s.start_ai_proofread(ProofreadScope::OriginalAndTranslate);
+                return true;
+            }
+            "o" => {
+                s.start_ai_proofread(ProofreadScope::Original);
+                return true;
+            }
+            "m" => {
+                s.start_translate_missing_only();
+                return true;
+            }
+            "p" => {
+                s.start_ai_proofread(ProofreadScope::Translation);
+                return true;
+            }
+            "s" => {
+                s.start_ai_entity_scout();
+                s.open_page(NavPage::Glossaries);
+                return true;
+            }
+            "v" => {
+                s.start_voice_gender_detection(false);
+                return true;
+            }
+            "t" => {
+                s.tm_drawer_open = !s.tm_drawer_open;
+                if s.tm_drawer_open {
+                    s.refresh_tm_inspector();
+                }
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn handle_glossaries_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    if let Key::Text(ref t) = ev.key {
+        match t.to_ascii_lowercase().as_str() {
+            "s" => {
+                s.run_local_entity_scout();
+                return true;
+            }
+            "a" => {
+                s.start_ai_entity_scout();
+                return true;
+            }
+            "f" => {
+                s.apply_learned_asr_fixes_now();
+                return true;
+            }
+            "n" => {
+                s.create_custom_bible(false);
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn handle_downloads_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    if let Key::Text(ref t) = ev.key {
+        match t.to_ascii_lowercase().as_str() {
+            "r" => {
+                s.refresh_dependency_health();
+                s.toast = Some("Re-verified all models, fonts & tools ✓".into());
+                return true;
+            }
+            "d" => {
+                s.start_download_all_missing();
+                return true;
+            }
+            "i" => {
+                s.install_desktop_launcher();
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn handle_settings_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    if let Key::Text(ref t) = ev.key {
+        match t.to_ascii_lowercase().as_str() {
+            "1" => { s.settings_tab = SettingsTab::Appearance; return true; }
+            "2" => { s.settings_tab = SettingsTab::Engine; return true; }
+            "3" => { s.settings_tab = SettingsTab::AudioVad; return true; }
+            "4" => { s.settings_tab = SettingsTab::WhisperMusic; return true; }
+            "5" => { s.settings_tab = SettingsTab::Translation; return true; }
+            "6" => { s.settings_tab = SettingsTab::Paths; return true; }
+            "e" => { s.pick_export_profile(); return true; }
+            "i" => { s.pick_import_profile(); return true; }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn handle_studio_single_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -808,6 +1116,35 @@ fn handle_studio_single_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool 
                 s.cycle_waveform_vzoom();
                 true
             }
+            "a" => {
+                if shift {
+                    s.clear_multi_selection();
+                } else if let Some(idx) = s.selected_index {
+                    s.toggle_cue_in_bulk_set(idx);
+                }
+                true
+            }
+            "e" => {
+                s.studio_find_open = !s.studio_find_open;
+                if s.studio_find_open {
+                    tx.focus_when_shown("st-inline-find", true);
+                }
+                true
+            }
+            "q" => {
+                s.jump_next_qc_or_find(-1);
+                true
+            }
+            "w" => {
+                s.jump_next_qc_or_find(1);
+                true
+            }
+            "z" => {
+                let t_cur = s.player_time_s;
+                s.set_waveform_span_s(15.0);
+                s.center_waveform_on(t_cur);
+                true
+            }
             _ => false,
         },
         _ => false,
@@ -871,6 +1208,22 @@ fn handle_logo_blur_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                 s.duplicate_selected_blur_mask();
                 true
             }
+            "k" if is_blur => {
+                s.add_mask_keyframe_at_playhead();
+                true
+            }
+            "w" if is_blur => {
+                s.draw_mask = !s.draw_mask;
+                true
+            }
+            "l" if !is_blur => {
+                s.add_extra_logo_slot();
+                true
+            }
+            "r" => {
+                s.reset_overlay_layout();
+                true
+            }
             "1" => {
                 if is_blur {
                     s.add_blur_mask_preset("mosaic_tr");
@@ -922,8 +1275,64 @@ fn handle_logo_blur_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
 }
 
 fn handle_assa_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
-    if let Key::Text(ref t) = ev.key {
-        match t.to_ascii_lowercase().as_str() {
+    match &ev.key {
+        Key::Left => {
+            s.step_export_preview_cue(-1);
+            return true;
+        }
+        Key::Right => {
+            s.step_export_preview_cue(1);
+            return true;
+        }
+        Key::Text(t) => match t.to_ascii_lowercase().as_str() {
+            " " => {
+                s.toggle_play();
+                return true;
+            }
+            "a" => {
+                s.ass_canvas_tool = Some(AssCanvasTool::Arrange);
+                return true;
+            }
+            "x" => {
+                s.ass_canvas_tool = Some(AssCanvasTool::BoxPadding);
+                return true;
+            }
+            "s" => {
+                s.ass_canvas_tool = Some(AssCanvasTool::Shadow);
+                return true;
+            }
+            "d" => {
+                let all = AssaBgMode::ALL;
+                let cur = all.iter().position(|&b| b == s.assa_bg_mode).unwrap_or(0);
+                s.assa_bg_mode = all[(cur + 1) % all.len()];
+                return true;
+            }
+            "r" => {
+                if s.settings.ass_style.position_offset() != (0, 0) {
+                    s.push_design_undo("Reset Position");
+                    s.settings.ass_style.set_position_offset(0, 0);
+                    s.settings_dirty = true;
+                    s.save_active_video_project();
+                    s.toast = Some("Reset subtitle position to 0,0 (Ctrl+Z to undo).".into());
+                }
+                return true;
+            }
+            "+" | "=" => {
+                s.push_design_undo("Font Size +2");
+                let hi = *ass_limits::FONT_SIZE.end();
+                s.settings.ass_style.font_size = (s.settings.ass_style.font_size + 2).min(hi);
+                s.settings_dirty = true;
+                s.save_active_video_project();
+                return true;
+            }
+            "-" => {
+                s.push_design_undo("Font Size −2");
+                let lo = *ass_limits::FONT_SIZE.start();
+                s.settings.ass_style.font_size = s.settings.ass_style.font_size.saturating_sub(2).max(lo);
+                s.settings_dirty = true;
+                s.save_active_video_project();
+                return true;
+            }
             "m" => {
                 s.ass_preview_music = !s.ass_preview_music;
                 return true;
@@ -933,22 +1342,26 @@ fn handle_assa_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                 return true;
             }
             "1" => {
+                s.push_design_undo("Border: Outline");
                 s.settings.ass_style.border_style = AssBorderStyle::OutlineAndShadow;
                 s.settings_dirty = true;
                 return true;
             }
             "2" => {
+                s.push_design_undo("Border: Opaque Box");
                 s.settings.ass_style.border_style = AssBorderStyle::OpaqueBox;
                 s.settings_dirty = true;
                 return true;
             }
             "3" => {
+                s.push_design_undo("Border: Unified Box");
                 s.settings.ass_style.border_style = AssBorderStyle::UnifiedBox;
                 s.settings_dirty = true;
                 return true;
             }
             _ => {}
-        }
+        },
+        _ => {}
     }
     false
 }
@@ -990,6 +1403,23 @@ fn handle_export_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
             }
             "e" | "E" => {
                 s.export_current(OutputFormat::All);
+                true
+            }
+            "t" | "T" => {
+                s.render_10s_test_clip();
+                true
+            }
+            "k" | "K" => {
+                s.start_remux_mkv();
+                true
+            }
+            "p" | "P" => {
+                let all = ExportPlatformPreset::ALL;
+                let cur = all.iter().position(|&p| p == s.settings.export_platform).unwrap_or(0);
+                s.settings.export_platform = all[(cur + 1) % all.len()];
+                s.settings_dirty = true;
+                let _ = s.settings.save();
+                s.toast = Some(format!("Platform preset: {}", s.settings.export_platform.label()));
                 true
             }
             _ => false,
@@ -1042,6 +1472,26 @@ fn handle_sync_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                 s.set_sync_point(2);
                 true
             }
+            "s" => {
+                s.run_auto_sync_to_audio();
+                true
+            }
+            "[" => {
+                s.jump_shot_cut(-1);
+                true
+            }
+            "]" => {
+                s.jump_shot_cut(1);
+                true
+            }
+            "d" => {
+                s.start_detect_shot_changes();
+                true
+            }
+            "n" => {
+                s.apply_snap_to_shots();
+                true
+            }
             _ => false,
         },
         _ => false,
@@ -1058,22 +1508,28 @@ struct ShortcutGroup {
 
 const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
     ShortcutGroup {
-        title: "Navigation & Workspace",
+        title: "Navigation, Undo & Global Power Chords",
         badge: "GLOBAL",
         items: &[
-            ("?  /  F1", "Open / Close Keyboard Shortcuts"),
-            ("Hold Ctrl", "Reveal shortcut keys beside Studio controls"),
+            ("?  /  F1", "Open / Close Keyboard Shortcuts Cheat Sheet"),
+            ("Hold Ctrl", "Reveal shortcut keys beside Studio buttons"),
             ("Alt + 1 .. 9", "Switch Tabs (Dashboard → Compare & Merge)"),
             ("Alt + T / G / D", "AI Translate · Glossaries · Downloads"),
-            ("Ctrl + ,", "Open Settings"),
+            ("Ctrl + ,", "Open Studio Settings"),
             ("Ctrl + O / ⇧O", "Open Video/Audio · Import Subtitles"),
             ("Ctrl + S / ⇧S", "Save Active · Save Translated .SRT"),
+            ("Ctrl + Z / Y (⇧Z)", "Smart Undo / Redo (Subtitles OR ASSA/Logo/Masks)"),
+            ("Ctrl + Shift + A", "1-Click Full Auto Episode (5-Stage Pipeline)"),
+            ("Ctrl + Shift + X", "AI Fix + Translate All Cues"),
+            ("Ctrl + Shift + E", "✨ AI Scout New Names & Places (Living Memory)"),
             ("Ctrl + Shift + F", "AI Fix Single Translated Cue (with/without prompt)"),
+            ("Ctrl + Shift + T / B", "Render 10s Test Clip · Render Full MP4"),
+            ("Ctrl + Alt + S / G", "Auto-Sync to Audio · Rescue Missing Speech Gaps"),
             ("Ctrl + L / ⇧L", "3×3 Layout Picker · Cycle Layout (L1–L9)"),
             ("Ctrl + Alt + 1..9", "Jump Directly to Studio Layout 1–9"),
             ("Ctrl + B / ⇧I / ⇧M / ⇧W", "Toggle Sidebar · Inspector · Monitor · Wave"),
-            ("Ctrl + T", "Toggle Dark / Light Theme"),
-            ("Ctrl + + / − / 0", "UI Zoom In / Out / Reset 100%"),
+            ("Ctrl + T  ·  Ctrl + +/−/0", "Toggle Dark/Light Theme · UI Zoom"),
+            ("F7 / F8 / F9 / F10", "Consistency Fix · Netflix QC · 1:1 Frame · Detect Shots"),
             ("Esc", "Close Modal · Clear Selection · Unfocus Input"),
         ],
     },
@@ -1084,30 +1540,29 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
             ("Space  /  K", "Play / Pause Video & Audio"),
             ("J  /  L", "Jump −5s / +5s  (Hold Shift for ±1s)"),
             ("←  /  →", "Step −1 Frame / +1 Frame  (Shift = ±1s)"),
-            ("P", "Audition Selected Cue or Drag Selection"),
-            ("R", "Toggle Loop Selected Cue"),
+            ("P  /  R", "Audition Cue/Selection · Loop Selected Cue"),
             ("[  /  ]", "Cycle Playback Speed (0.5× → 2.0×)"),
-            ("U", "Mute / Unmute Audio"),
-            ("M", "Open External mpv Player at Playhead"),
+            ("U  /  M", "Mute/Unmute Audio · Open External mpv"),
         ],
     },
     ShortcutGroup {
-        title: "Subtitle Editing & Cue Inspector",
+        title: "Subtitle Editing, Bulk Select & Search",
         badge: "STUDIO",
         items: &[
             ("↑  /  ↓   (or Alt+↑/↓)", "Select Previous / Next Cue"),
             ("Home  /  End", "Jump to First / Last Cue"),
+            ("A  /  Ctrl+A  /  ⇧A", "Toggle Bulk Check · Select All · Clear Selection"),
+            ("Ctrl + F  /  /", "Focus Cue Search Box"),
+            ("Ctrl + H  /  E", "Toggle Inline Find & Replace Bar"),
+            ("Q  /  W", "Previous / Next Find Match or QC Issue"),
             ("I  /  O   (or F11/F12)", "Set Cue In / Out Timecode to Playhead"),
             ("Alt+←/→  (⇧ = End)", "Nudge Cue Start / End by ±100ms"),
-            ("N  /  Insert", "Insert Cue at Playhead or Waveform Selection"),
-            ("Shift+N / Alt+N", "Insert Before / After Selected Cue"),
-            ("Ctrl+Alt+F", "Quick Fix Selected Cue"),
-            ("S  /  G", "Split Cue at Playhead · Merge with Next"),
-            ("D  /  Ctrl+D  /  Del", "Duplicate Selected Cue · Delete Cue"),
+            ("N  /  Insert  /  ⇧N / Alt+N", "Insert Cue · Before · After"),
+            ("S  /  G  /  D  /  Del", "Split · Merge · Duplicate · Delete Cue"),
             ("T  /  V  /  B", "Toggle ♪ Music · List/Source · TR/UR/Both"),
+            ("Ctrl+Alt+F", "Quick Fix Selected Cue"),
             ("Ctrl + I  /  Ctrl + U", "Toggle Inline <i> Italic / <u> Underline"),
-            ("Ctrl + Z  /  Ctrl + Y", "Undo · Redo"),
-            ("Ctrl + F  /  /", "Focus Cue Search Box"),
+            ("Z", "Zoom & Center Waveform on Playhead (15s)"),
             ("F2 / F3 / F4 / F6", "Filter: All · Voice · ♪ Music · QC Issues"),
             ("F5", "Start Transcription (Vulkan Whisper)"),
         ],
@@ -1121,24 +1576,37 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
         ],
     },
     ShortcutGroup {
-        title: "Logo, Blur & Frosted Glass",
-        badge: "OVERLAYS",
+        title: "ASSA Designer, Logo & Mosaic Studio",
+        badge: "DESIGN",
         items: &[
-            ("Tab", "Switch Logo Watermark ↔ Blur & Glass Tab"),
-            ("1 / 2 / 3 / 4", "Quick Add Glass TR/TL/Hardsub/Mosaic (or Snap Logo)"),
-            ("← ↑ ↓ →  (⇧ = 2px)", "Nudge Selected Mask or Logo 10px (2px Fine)"),
-            ("D  /  Del", "Duplicate / Delete Selected Blur Mask"),
+            ("ASSA: A / X / S", "Canvas Tool: Arrange · Box Padding · Shadow"),
+            ("ASSA: 1 / 2 / 3", "Border: Outline · Opaque Box · Unified Box"),
+            ("ASSA: + / −  ·  R", "Font Size ±2px · Reset Position Offset"),
+            ("ASSA: D / M / B / ← →", "Cycle Night/Snow/Split · ♪ · Bilingual · Cue"),
+            ("Logo/Mask: Tab", "Switch Logo Watermark ↔ Mosaic Masks"),
+            ("Logo/Mask: ← ↑ ↓ → (⇧=2px)", "Nudge Logo or Selected Mask (Undoable!)"),
+            ("Logo/Mask: 1 / 2 / 3 / 4", "Snap Logo Corner or Add Mosaic Preset"),
+            ("Logo/Mask: L / W / K", "+ Extra Watermark · Draw Mask · + Keyframe"),
+            ("Logo/Mask: D / Del / R", "Duplicate · Delete Mask · Reset Logo/Mask"),
+            ("Every Number Control: ↺", "Revert single figure one step back"),
         ],
     },
     ShortcutGroup {
-        title: "ASSA, Sync, QC & Export",
-        badge: "PAGES",
+        title: "Export, Sync, QC, Compare, AI & Glossaries",
+        badge: "WORKFLOWS",
         items: &[
-            ("Ctrl + Enter", "Run Primary Action (Burn MP4 / AI Translate / Queue)"),
-            ("F8  /  F9", "Auto-Fix Netflix QC · Render 1:1 FFmpeg Frame"),
+            ("Ctrl + Enter", "Execute Primary Action on Active Page"),
+            ("Dashboard: Enter / A / T / B", "Open Studio · Full Auto · Transcribe · Queue"),
+            ("Batch Queue: Space / A / C / S / R", "Start/Pause · +Episodes · +Current · Skip · Retry"),
+            ("Export: 1..4 / T / K / E / P", "Track · Test 10s · Soft MKV · Export All · Platform"),
+            ("Sync: S / [ / ] / D / N", "Auto-Sync Audio · Prev/Next Cut · Detect · Snap"),
             ("Sync: I / O / A / 1 / 2", "In=Vid · Out=Vid · Align All · Pt1 / Pt2"),
-            ("ASSA: 1 / 2 / 3 / M / B", "Outline / Opaque / Unified Box · ♪ · Bilingual"),
-            ("Export: 1..4 / ← →", "Burn Track Mode · Step Preview Cue"),
+            ("Edit & QC: N / C / A / G / U", "Netflix QC · Common · Consistency · Gaps · Urdu"),
+            ("Compare: 1..3 / O / U / A", "Filter · Open File · vs Undo · Adopt All Diffs"),
+            ("AI Tab: F / O / M / P / S / V / T", "Fix+Tr · Orig · Missing · Polish · Scout · ♂/♀ · TM"),
+            ("Glossaries: S / A / F / N", "Scan Episode · AI Scout · Fix ASR · +New Bible"),
+            ("Downloads: R / D / I", "Verify All · Download Missing · Install Menu"),
+            ("Settings: 1..6 / E / I", "Switch Tabs · Export / Import .cinesubprofile"),
         ],
     },
 ];

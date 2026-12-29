@@ -165,6 +165,15 @@ pub struct HistoryEntry {
     pub segments: Vec<TranscriptSegment>,
 }
 
+#[derive(Clone, Debug)]
+pub struct DesignSnapshot {
+    pub label: String,
+    pub ass_style: AssStyleConfig,
+    pub logo: LogoOverlayConfig,
+    pub extra_logos: Vec<LogoOverlayConfig>,
+    pub blur_masks: Vec<VideoBlurMask>,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SettingsTab {
     Appearance,

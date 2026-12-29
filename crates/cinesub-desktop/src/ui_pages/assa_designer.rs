@@ -324,21 +324,62 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                         .child(
                             ui::button_sm(
                                 p,
+                                "as-design-undo",
+                                "↶",
+                                if s.design_undo_stack.is_empty() {
+                                    BtnVariant::Disabled
+                                } else {
+                                    BtnVariant::Outline
+                                },
+                            )
+                            .px(6.0)
+                            .help("Undo last style/position change (Ctrl+Z)")
+                            .on_press(|s: &mut State| {
+                                s.undo_design();
+                            }),
+                        )
+                        .child(
+                            ui::button_sm(
+                                p,
+                                "as-design-redo",
+                                "↷",
+                                if s.design_redo_stack.is_empty() {
+                                    BtnVariant::Disabled
+                                } else {
+                                    BtnVariant::Outline
+                                },
+                            )
+                            .px(6.0)
+                            .help("Redo style/position change (Ctrl+Y)")
+                            .on_press(|s: &mut State| {
+                                s.redo_design();
+                            }),
+                        )
+                        .child(
+                            ui::button_sm(
+                                p,
                                 "as-reset-position",
-                                "Reset Position",
+                                "Reset Pos",
                                 if style.position_offset() == (0, 0) {
                                     BtnVariant::Disabled
                                 } else {
                                     BtnVariant::Outline
                                 },
                             )
+                            .help("Reset subtitle canvas position offset to 0,0 (R)")
                             .on_press(|s: &mut State| {
                                 if s.settings.ass_style.position_offset() != (0, 0) {
+                                    s.push_design_undo("Reset Position");
                                     s.settings.ass_style.set_position_offset(0, 0);
                                     s.settings_dirty = true;
                                     s.save_active_video_project();
                                 }
                             }),
+                        )
+                        .child(
+                            ui::button_sm(p, "as-reset-style", "Reset Style", BtnVariant::Outline)
+                                .help("Reset all .ASS typography, colors & box settings to default (Ctrl+Z to undo)")
+                                .on_press(|s: &mut State| s.reset_ass_style_defaults()),
                         ),
                 )
                 .child(

@@ -22,6 +22,40 @@ impl State {
         self.selected_indices.clear();
     }
 
+    pub fn toggle_select_all_cues(&mut self) {
+        if self.segments.is_empty() {
+            return;
+        }
+        if self.selected_indices.len() == self.segments.len() {
+            self.selected_indices.clear();
+            self.toast = Some("Cleared cue selection.".into());
+        } else {
+            self.selected_indices = self.segments.iter().map(|s| s.index).collect();
+            self.toast = Some(format!("Selected all {} cues for bulk action.", self.selected_indices.len()));
+        }
+    }
+
+    pub fn jump_next_qc_or_find(&mut self, delta: isize) {
+        if self.studio_find_open && !self.find_input.text.trim().is_empty() {
+            self.jump_find_match(delta);
+            return;
+        }
+        let qc = self.qc_report();
+        let mut issue_ids: Vec<usize> = qc.cue_issues.iter().map(|(idx, _)| *idx).collect();
+        issue_ids.sort_unstable();
+        if issue_ids.is_empty() {
+            self.toast = Some("No QC issues to jump to ✓".into());
+            return;
+        }
+        let cur = self.selected_index.unwrap_or(0);
+        let next = if delta >= 0 {
+            issue_ids.iter().copied().find(|&i| i > cur).unwrap_or(issue_ids[0])
+        } else {
+            issue_ids.iter().rev().copied().find(|&i| i < cur).unwrap_or(*issue_ids.last().unwrap())
+        };
+        self.select_cue(next);
+    }
+
     pub fn bulk_shift_selected(&mut self, delta_ms: i64) {
         if self.selected_indices.is_empty() {
             return;

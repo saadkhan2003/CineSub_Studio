@@ -107,12 +107,24 @@ fn number_control_with_draft(
     apply: impl Fn(&mut State, Option<f64>) + 'static,
 ) -> El {
     let hint = format!(
-        "{label} · {}–{} · Type a value or drag the unit · Page Up/Down for larger steps",
+        "{label} · {}–{} · Type a value, drag slider/unit, or click ↺ to revert one step",
         range.start(), range.end(),
     );
     use rune_headless::{NumberField, NumberFieldState, Slider, SliderChangePhase};
     let apply = std::rc::Rc::new(apply);
     let apply_field = apply.clone();
+    let apply_revert = apply.clone();
+    let label_owned = label.to_string();
+    let label_slider = label_owned.clone();
+    let label_rev = label_owned.clone();
+    let current_before = value;
+    let prev_opt = s.number_prev_values.get(key).copied();
+    let can_revert = prev_opt.is_some_and(|prev| match (prev, value) {
+        (Some(a), Some(b)) => (a - b).abs() > 1e-4,
+        (None, None) => false,
+        _ => true,
+    });
+
     let empty = NumberFieldState::empty();
     let wire = NumberField::new(s.ass_number_drafts.get(key).unwrap_or(&empty))
         .controlled_value(value)
@@ -126,8 +138,17 @@ fn number_control_with_draft(
         .label(label)
         .description(&hint)
         .on_edit(move |s: &mut State| s.ass_number_drafts.entry(key).or_insert_with(NumberFieldState::empty))
-        .on_change(move |s, value| {
-            apply_field(s, value);
+        .on_change(move |s: &mut State, new_val| {
+            let changed = match (current_before, new_val) {
+                (Some(a), Some(b)) => (a - b).abs() > 1e-4,
+                (None, None) => false,
+                _ => true,
+            };
+            if changed {
+                s.push_design_undo(&label_owned);
+                s.number_prev_values.insert(key, current_before);
+            }
+            apply_field(s, new_val);
             s.save_active_video_project();
         })
         .wiring();
@@ -158,13 +179,40 @@ fn number_control_with_draft(
 
     let dec = if wire.decrement_disabled() { BtnVariant::Disabled } else { BtnVariant::Outline };
     let inc = if wire.increment_disabled() { BtnVariant::Disabled } else { BtnVariant::Outline };
-    let field = wire.bind_scrub_observer(
-        row().key("value").gap(2.0).center_y()
-            .child(wire.bind_decrement(ui::button_sm(p, "minus", "−", dec).size(p.sz(17.0), height).px(0.0)))
-            .child(wire.bind_input(input))
-            .child(wire.bind_scrub(scrub))
-            .child(wire.bind_increment(ui::button_sm(p, "plus", "+", inc).size(p.sz(17.0), height).px(0.0))),
-    );
+    let mut val_row = row().key("value").gap(2.0).center_y()
+        .child(wire.bind_decrement(ui::button_sm(p, "minus", "−", dec).size(p.sz(17.0), height).px(0.0)))
+        .child(wire.bind_input(input))
+        .child(wire.bind_scrub(scrub))
+        .child(wire.bind_increment(ui::button_sm(p, "plus", "+", inc).size(p.sz(17.0), height).px(0.0)));
+
+    if can_revert {
+        let prev_val = prev_opt.unwrap();
+        let prev_txt = prev_val
+            .map(|v| {
+                if step.fract() != 0.0 {
+                    format!("{v:.1}")
+                } else {
+                    format!("{v:.0}")
+                }
+            })
+            .unwrap_or_else(|| "Off".to_string());
+        val_row = val_row.child(
+            ui::button_sm(p, "revert", "↺", BtnVariant::Ghost)
+                .size(p.sz(17.0), height)
+                .px(0.0)
+                .help(format!("Revert {label_rev} to previous value ({prev_txt})"))
+                .on_press(move |s: &mut State| {
+                    s.push_design_undo(&format!("Revert {label_rev}"));
+                    s.number_prev_values.insert(key, current_before);
+                    s.ass_number_drafts.remove(key);
+                    apply_revert(s, prev_val);
+                    s.save_active_video_project();
+                    s.toast = Some(format!("Reverted {label_rev} → {prev_txt}"));
+                }),
+        );
+    }
+
+    let field = wire.bind_scrub_observer(val_row);
     if !show_slider {
         return field.key(key);
     }
@@ -196,9 +244,43 @@ fn number_control_with_draft(
         .knob_size(knob)
         .content(track)
         .on_change_phase_f64(move |s: &mut State, v, phase| {
-            apply(s, (v >= min).then_some(v));
-            if phase == SliderChangePhase::Commit {
-                s.save_active_video_project();
+            let new_opt = (v >= min).then_some(v);
+            match phase {
+                SliderChangePhase::Live => {
+                    if s.slider_drag_snapshot
+                        .as_ref()
+                        .is_none_or(|(k, _, _)| *k != key)
+                    {
+                        let snap = s.capture_design_snapshot(&label_slider);
+                        s.slider_drag_snapshot = Some((key, snap, current_before));
+                    }
+                    apply(s, new_opt);
+                }
+                SliderChangePhase::Commit => {
+                    let pre = s
+                        .slider_drag_snapshot
+                        .take()
+                        .filter(|(k, _, _)| *k == key)
+                        .map(|(_, snap, prev)| (snap, prev))
+                        .unwrap_or_else(|| {
+                            (s.capture_design_snapshot(&label_slider), current_before)
+                        });
+                    apply(s, new_opt);
+                    let changed = match (pre.1, new_opt) {
+                        (Some(a), Some(b)) => (a - b).abs() > 1e-4,
+                        (None, None) => false,
+                        _ => true,
+                    };
+                    if changed {
+                        s.push_design_undo_snapshot(pre.0);
+                        s.number_prev_values.insert(key, pre.1);
+                    }
+                    s.save_active_video_project();
+                }
+                SliderChangePhase::Cancel => {
+                    s.slider_drag_snapshot = None;
+                    apply(s, new_opt);
+                }
             }
         })
         .build();

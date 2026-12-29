@@ -363,6 +363,9 @@ impl State {
     /// Resets only the active Logo / Mosaic overlay layout (never wipes global settings/API keys).
     pub fn reset_overlay_layout(&mut self) {
         if self.overlay_tab == OverlayStudioTab::BlurMasks {
+            if self.selected_blur_mask().is_some() {
+                self.push_design_undo("Reset Mask Filter");
+            }
             if let Some(m) = self.selected_blur_mask_mut() {
                 let (id, label, x, y, w, h) = (m.id, m.label.clone(), m.x_px, m.y_px, m.width_px, m.height_px);
                 *m = VideoBlurMask {
@@ -375,13 +378,15 @@ impl State {
                     ..VideoBlurMask::default()
                 };
                 self.sync_blur_inputs_from_selected();
+                self.ass_number_drafts.clear();
                 self.settings_dirty = true;
                 self.save_active_video_project();
-                self.toast = Some(format!("Reset filter & timing for “{label}” to defaults."));
+                self.toast = Some(format!("Reset filter & timing for “{label}” to defaults (Ctrl+Z to undo)."));
             } else {
                 self.toast = Some("Select a mosaic/mask layer first to reset it.".to_string());
             }
         } else {
+            self.push_design_undo("Reset Logo Layout");
             let keep_path = self.settings.logo.logo_path.clone();
             let keep_enabled = self.settings.logo.enabled;
             self.settings.logo = cinesub_core::edit::LogoOverlayConfig {
@@ -390,9 +395,10 @@ impl State {
                 ..cinesub_core::edit::LogoOverlayConfig::default()
             };
             self.sync_logo_inputs_from_settings();
+            self.ass_number_drafts.clear();
             self.settings_dirty = true;
             self.save_active_video_project();
-            self.toast = Some("Reset logo position, size, opacity & timing to defaults.".to_string());
+            self.toast = Some("Reset logo position, size, opacity & timing to defaults (Ctrl+Z to undo).".to_string());
         }
     }
 

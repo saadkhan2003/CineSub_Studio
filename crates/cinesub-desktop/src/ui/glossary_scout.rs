@@ -59,6 +59,26 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                         .gap(5.0)
                         .center_y()
                         .child(
+                            ui::button_sm(
+                                p,
+                                "gl-scout-web-toggle",
+                                if s.scout_web_grounding {
+                                    "Web Grounding ON"
+                                } else {
+                                    "Web Grounding OFF"
+                                },
+                                if s.scout_web_grounding {
+                                    BtnVariant::AccentSoft
+                                } else {
+                                    BtnVariant::Outline
+                                },
+                            )
+                            .help("Verify unknown names & places against live TR/EN Wikipedia & Web snippets before AI resolution (zero API key)")
+                            .on_press(|s: &mut State| {
+                                s.scout_web_grounding = !s.scout_web_grounding;
+                            }),
+                        )
+                        .child(
                             ui::button_sm(p, "gl-scout-local", "Scan Episode", BtnVariant::Outline)
                                 .help("Zero-token local scan + Levenshtein fuzzy Whisper ASR typo check")
                                 .on_press(|s: &mut State| {
@@ -80,9 +100,60 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                                     BtnVariant::Disabled
                                 },
                             )
-                            .help("1-shot low-token AI pass (~300 tok) that resolves unknown names, places & ASR typos into exact Turkish + Urdu Nastaleeq + English")
+                            .help("1-shot low-token AI pass (~300 tok) with optional live Web Grounding to resolve unknown names, places & ASR typos into exact Turkish + Urdu Nastaleeq + English")
                             .on_press(|s: &mut State| s.start_ai_entity_scout()),
                         ),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .center_y()
+                .child(
+                    text_input(&s.cast_query_input, p.font_small())
+                        .key("gl-cast-query-in")
+                        .label("Movie or series title for official cast lookup")
+                        .placeholder(
+                            format!(
+                                "Type any series or Hollywood movie title (default: {})...",
+                                s.series.display_name()
+                            ),
+                            p.fg_muted,
+                        )
+                        .color(p.fg)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .h(p.sz(30.0))
+                        .px(8.0)
+                        .radius(p.r_sm)
+                        .fill(p.input_bg)
+                        .border(1.0, p.border)
+                        .focus_border(p.ring)
+                        .on_edit(|s: &mut State| &mut s.cast_query_input),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "gl-fetch-cast",
+                        if s.cast_fetch_running {
+                            "Fetching..."
+                        } else {
+                            "🌐 Fetch Official Cast"
+                        },
+                        if !s.cast_fetch_running && s.rx.is_none() {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
+                    )
+                    .help("Free zero-API-key lookup from TVmaze + English & Turkish Wikipedia — pulls official character names & synopsis")
+                    .on_press(|s: &mut State| s.start_online_cast_fetch()),
+                )
+                .child(
+                    ui::button_sm(p, "gl-read-desc", "📄 Video Desc", BtnVariant::Outline)
+                        .help("Load YouTube/TRT1 .description sidecar or embedded MP4/MKV synopsis tags from the active video")
+                        .on_press(|s: &mut State| s.load_video_description_hint()),
                 ),
         )
         .child(
@@ -189,6 +260,13 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                                 .color(p.info),
                         ),
                     )
+                    .child(if ent.needs_review {
+                        ui::badge(p, "Verify?", BadgeVariant::Warning)
+                    } else if !ent.source_note.is_empty() {
+                        ui::badge(p, &ent.source_note, BadgeVariant::Success)
+                    } else {
+                        el()
+                    })
                     .child(if !ent.gender.is_empty() {
                         ui::badge(p, &ent.gender, BadgeVariant::Secondary)
                     } else {
@@ -282,6 +360,7 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
         let mut list = col().w_full().gap(4.0);
         for (mi, ent) in mem.entities.iter().take(40).enumerate() {
             let rm_key = ent.canonical_tr.clone();
+            let verify_key = ent.canonical_tr.clone();
             let alias_txt = if ent.aliases_tr.is_empty() {
                 String::new()
             } else {
@@ -316,6 +395,15 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                             .grow(0.9)
                             .min_w(0.0),
                     )
+                    .child(if ent.needs_review {
+                        ui::button_sm(p, format!("gl-mem-ver-{mi}"), "Verify? ✓", BtnVariant::Outline)
+                            .help("Unverified low-occurrence name — click once you confirm its spelling to lock it")
+                            .on_press(move |s: &mut State| s.verify_learned_entity(&verify_key))
+                    } else if !ent.source_note.is_empty() {
+                        ui::badge(p, &ent.source_note, BadgeVariant::Success)
+                    } else {
+                        el()
+                    })
                     .child(
                         ui::button_sm(p, format!("gl-mem-rm-{mi}"), "×", BtnVariant::Ghost)
                             .px(5.0)

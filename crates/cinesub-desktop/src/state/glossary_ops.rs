@@ -8,7 +8,7 @@ use cinesub_core::series_memory::{
     LearnedEntity, SeriesMemory, scout_episode_candidates,
 };
 use cinesub_core::translate::{
-    TranslationMemory, resolve_entities_with_ai, translate_segments_with_status,
+    TranslationMemory, resolve_entities_with_grounding, translate_segments_with_status,
 };
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -214,6 +214,7 @@ impl State {
         let candidates = self.scouted_candidates.clone();
         let cfg = self.build_translate_config(self.series);
         let synopsis = self.synopsis_input.text.clone();
+        let web_grounding = self.scout_web_grounding;
         let cancel_flag = Arc::new(AtomicBool::new(false));
         self.ai_cancel = Some(Arc::clone(&cancel_flag));
         self.scout_running = true;
@@ -221,7 +222,11 @@ impl State {
         self.status = JobStatus::Running {
             stage: format!("AI Entity Scout · Resolving {count} new name(s)..."),
             progress: 0.25,
-            detail: format!("1-shot low-token discovery via {}", cfg.model),
+            detail: if web_grounding {
+                format!("Web Grounding + 1-shot AI via {}", cfg.model)
+            } else {
+                format!("1-shot low-token discovery via {}", cfg.model)
+            },
         };
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
@@ -235,10 +240,11 @@ impl State {
                     }
                 }
             };
-            let res = resolve_entities_with_ai(
+            let res = resolve_entities_with_grounding(
                 &candidates,
                 &cfg,
                 &synopsis,
+                web_grounding,
                 Some(cancel_flag.as_ref()),
                 |msg| {
                     let _ = tx.send(BgMessage::AiStreamStatus(msg.to_string()));
@@ -257,11 +263,74 @@ impl State {
         });
     }
 
+    /// Fetches official cast names & synopsis from TVmaze + EN/TR Wikipedia (zero API key!).
+    pub fn start_online_cast_fetch(&mut self) {
+        if self.cast_fetch_running || self.rx.is_some() {
+            return;
+        }
+        let query = if self.cast_query_input.text.trim().is_empty() {
+            self.series.display_name().to_string()
+        } else {
+            self.cast_query_input.text.trim().to_string()
+        };
+        self.cast_fetch_running = true;
+        self.toast = Some(format!("Fetching official cast & synopsis for \"{query}\"..."));
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        std::thread::spawn(move || {
+            let res = cinesub_core::entity_grounding::fetch_official_cast_and_synopsis(&query);
+            match res {
+                Ok(ctx) => {
+                    let _ = tx.send(BgMessage::CastFetchDone(ctx));
+                }
+                Err(e) => {
+                    let _ = tx.send(BgMessage::CastFetchFailed(format!("{e:#}")));
+                }
+            }
+            if let Ok(g) = waker.lock() {
+                if let Some(ref w) = *g {
+                    w();
+                }
+            }
+        });
+    }
+
+    /// Reads sibling `.description` (from yt-dlp) or embedded MP4/MKV metadata tags into Synopsis Hint.
+    pub fn load_video_description_hint(&mut self) {
+        let raw = self.input_path.text.trim().to_string();
+        if raw.is_empty() {
+            self.toast = Some("Open a video or episode file first.".into());
+            return;
+        }
+        let p = std::path::PathBuf::from(raw);
+        if let Some(desc) = cinesub_core::entity_grounding::extract_media_metadata_hint(&p) {
+            self.synopsis_input.replace_text(desc);
+            let _ = self.run_local_entity_scout();
+            self.toast = Some("Loaded episode description from video metadata ✓".into());
+        } else {
+            self.toast = Some(
+                "No .description sidecar or embedded synopsis tag found for this video.".into(),
+            );
+        }
+    }
+
+    pub fn verify_learned_entity(&mut self, canonical_tr: &str) {
+        if self.series_memory.verify_entity(canonical_tr) {
+            let _ = self.series_memory.save();
+            self.toast = Some(format!("Verified & locked '{canonical_tr}' ✓"));
+        }
+    }
+
     pub fn approve_scouted_entity(&mut self, idx: usize, fix_transcript: bool) {
         if idx >= self.scouted_entities.len() {
             return;
         }
-        let ent = self.scouted_entities.remove(idx);
+        let mut ent = self.scouted_entities.remove(idx);
+        ent.needs_review = false;
+        if ent.source_note.is_empty() || ent.source_note == "AI Inferred" {
+            ent.source_note = "User Verified".to_string();
+        }
         let name = ent.canonical_tr.clone();
         self.series_memory.upsert_entity(ent);
         let _ = self.series_memory.save();

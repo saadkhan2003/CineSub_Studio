@@ -15,7 +15,7 @@ pub use config::{
     discover_provider_models, is_codex_cli_endpoint, resolve_antigravity_binary,
     resolve_codex_binary, resolve_opencode_binary,
 };
-pub use entity_scout::resolve_entities_with_ai;
+pub use entity_scout::{resolve_entities_with_ai, resolve_entities_with_grounding};
 pub use pipeline::{
     clean_single_cue_ai_output, fix_single_cue_with_ai, polish_translated_segments,
     polish_translated_segments_with_status, proofread_and_translate_segments,

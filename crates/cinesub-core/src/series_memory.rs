@@ -57,6 +57,13 @@ pub struct LearnedEntity {
     /// Short 1-line role/context note sent to the LLM.
     pub note: String,
     pub occurrences: usize,
+    /// `true` when an unseen low-occurrence name was inferred purely phonetically without
+    /// web/cast verification so the UI highlights it with a `Verify?` review badge.
+    #[serde(default)]
+    pub needs_review: bool,
+    /// Origin label (e.g. `"Web Verified"`, `"Cast Hint"`, `"ASR Fuzzy"`, `"User Verified"`, `"AI Inferred"`).
+    #[serde(default)]
+    pub source_note: String,
 }
 
 impl LearnedEntity {
@@ -156,6 +163,14 @@ impl SeriesMemory {
             }
             existing.kind = incoming.kind;
             existing.occurrences = existing.occurrences.max(incoming.occurrences);
+            if !incoming.needs_review {
+                existing.needs_review = false;
+            }
+            if !incoming.source_note.trim().is_empty()
+                && existing.source_note != "User Verified"
+            {
+                existing.source_note = incoming.source_note.trim().to_string();
+            }
         } else {
             let mut clean = incoming;
             clean.canonical_tr = canon;
@@ -163,8 +178,22 @@ impl SeriesMemory {
             clean.english = clean.english.trim().to_string();
             clean.gender = clean.gender.trim().to_string();
             clean.note = clean.note.trim().to_string();
+            clean.source_note = clean.source_note.trim().to_string();
             self.entities.push(clean);
         }
+    }
+
+    pub fn verify_entity(&mut self, canonical_tr: &str) -> bool {
+        if let Some(e) = self
+            .entities
+            .iter_mut()
+            .find(|e| e.canonical_tr.eq_ignore_ascii_case(canonical_tr))
+        {
+            e.needs_review = false;
+            e.source_note = "User Verified".to_string();
+            return true;
+        }
+        false
     }
 
     pub fn remove_entity(&mut self, canonical_tr: &str) -> bool {
@@ -685,6 +714,8 @@ mod tests {
             gender: String::new(),
             note: "Danube fortress".into(),
             occurrences: 3,
+            needs_review: false,
+            source_note: "Cast Hint".into(),
         });
         // Re-upserting merges aliases without duplicating canonical entry
         mem.upsert_entity(LearnedEntity {
@@ -696,6 +727,8 @@ mod tests {
             gender: String::new(),
             note: "Danube fortress".into(),
             occurrences: 2,
+            needs_review: false,
+            source_note: String::new(),
         });
         assert_eq!(mem.entities.len(), 1);
         assert_eq!(mem.entities[0].aliases_tr.len(), 2);

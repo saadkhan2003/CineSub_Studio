@@ -2,6 +2,7 @@ pub mod acp;
 pub mod audio;
 pub mod downloads;
 pub mod edit;
+pub mod entity_grounding;
 pub mod glossary;
 pub mod music;
 pub mod platform;

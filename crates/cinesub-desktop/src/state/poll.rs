@@ -480,10 +480,17 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 s.ai_running = false;
                 s.ai_cancel = None;
                 let n = entities.len();
+                let review_n = entities.iter().filter(|e| e.needs_review).count();
                 s.scouted_entities = entities;
-                let msg = format!(
-                    "AI Entity Scout resolved {n} new character/place/ASR item(s) — review & approve in Glossaries!"
-                );
+                let msg = if review_n > 0 {
+                    format!(
+                        "AI Entity Scout resolved {n} item(s) ({review_n} flagged 'Verify?') — review & approve in Glossaries!"
+                    )
+                } else {
+                    format!(
+                        "AI Entity Scout resolved {n} verified character/place/ASR item(s) — review & approve in Glossaries!"
+                    )
+                };
                 s.status = JobStatus::Done { summary: msg.clone() };
                 s.toast = Some(msg);
                 finished_channel = true;
@@ -494,6 +501,23 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 s.ai_cancel = None;
                 s.status = JobStatus::Error(format!("AI Entity Scout failed: {err}"));
                 s.toast = Some(format!("AI Entity Scout failed: {err}"));
+                finished_channel = true;
+            }
+            BgMessage::CastFetchDone(ctx) => {
+                s.cast_fetch_running = false;
+                let n_chars = ctx.character_names.len();
+                let src = ctx.sources.join(" + ");
+                s.synopsis_input.replace_text(ctx.formatted_hint);
+                let _ = s.run_local_entity_scout();
+                s.toast = Some(format!(
+                    "Loaded '{}' ({n_chars} official character names from {src}) ✓",
+                    ctx.title
+                ));
+                finished_channel = true;
+            }
+            BgMessage::CastFetchFailed(err) => {
+                s.cast_fetch_running = false;
+                s.toast = Some(format!("Cast lookup failed: {err}"));
                 finished_channel = true;
             }
             BgMessage::WaveformReady {
@@ -666,6 +690,11 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 s.url_cancel = None;
                 s.url_input.replace_text(String::new());
                 s.open_media_workspace(&path);
+                if s.synopsis_input.text.trim().is_empty() {
+                    if let Some(desc) = cinesub_core::entity_grounding::extract_media_metadata_hint(&path) {
+                        s.synopsis_input.replace_text(desc);
+                    }
+                }
                 s.page = NavPage::Studio;
                 let fname = path
                     .file_name()

@@ -1,47 +1,67 @@
 use super::cache::normalize_urdu_subtitle;
 use super::config::TranslateConfig;
 use super::transport::{call_llm_batch, prepare_provider};
+use crate::entity_grounding::ground_unknown_candidates_web;
 use crate::series_memory::{EntityKind, LearnedEntity, ScoutedCandidate};
 use anyhow::Result;
+use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 
-/// Stage 2 (1-Shot Low-Token AI Entity Scout):
+/// Stage 2 (1-Shot Low-Token AI Entity Scout with optional zero-key live Web Grounding):
 /// Resolves newly discovered character names, places, forts, historical titles, and Whisper ASR
-/// misspellings into canonical Turkish + exact Urdu Nastaleeq + English + gender + 1-line role note.
-/// Uses ~250–400 tokens total via the user's active ACP / Codex / OpenCode / API / Ollama provider!
+/// misspellings into canonical source spelling + exact Urdu Nastaleeq + English + gender + note.
 pub fn resolve_entities_with_ai(
     candidates: &[ScoutedCandidate],
     cfg: &TranslateConfig,
     episode_synopsis: &str,
+    cancel: Option<&AtomicBool>,
+    on_status: impl FnMut(&str),
+) -> Result<Vec<LearnedEntity>> {
+    resolve_entities_with_grounding(candidates, cfg, episode_synopsis, true, cancel, on_status)
+}
+
+pub fn resolve_entities_with_grounding(
+    candidates: &[ScoutedCandidate],
+    cfg: &TranslateConfig,
+    episode_synopsis: &str,
+    web_grounding: bool,
     cancel: Option<&AtomicBool>,
     mut on_status: impl FnMut(&str),
 ) -> Result<Vec<LearnedEntity>> {
     if candidates.is_empty() {
         return Ok(Vec::new());
     }
-    let mut provider = prepare_provider(cfg)?;
     let series_name = cfg.series.display_name();
 
+    let web_snippets = if web_grounding {
+        on_status("Web Grounding: verifying unknown names & places (Wikipedia / Web)...");
+        ground_unknown_candidates_web(series_name, candidates, 8)
+    } else {
+        HashMap::new()
+    };
+
+    let mut provider = prepare_provider(cfg)?;
+
     let system_prompt = format!(
-        "You are a Turkish historical drama localization specialist for \"{series_name}\".\n\
-         Analyze candidate unknown names, places, titles, or Whisper ASR misspellings from a new episode.\n\
+        "You are a film & TV localization specialist for \"{series_name}\".\n\
+         Analyze candidate unknown names, places, forts, titles, or Whisper ASR misspellings from a new episode.\n\
          For EACH candidate, output EXACTLY ONE pipe-delimited line (no headers, no markdown, no extra commentary):\n\
          RAW|KIND|CANONICAL_TR|URDU|ENGLISH|GENDER|NOTE\n\
          Rules:\n\
          - KIND must be one of: Person, Place, Title, Term, AsrTypo\n\
-         - CANONICAL_TR: exact authentic Turkish spelling (fix any Whisper ASR typo!)\n\
+         - CANONICAL_TR: exact authentic original spelling (use any [Web Grounding] or Synopsis spelling; fix Whisper ASR typos!)\n\
          - URDU: authentic Pakistani Urdu Nastaleeq spelling (proper ک/ی/ے, ZERO Devanagari, ZERO Latin)\n\
          - ENGLISH: clean standard English transliteration\n\
          - GENDER: M (male person), F (female person), or - (place/title/term)\n\
          - NOTE: 3–8 word context role (e.g. 'Ottoman grand vizier' or 'Fortress in Anatolia')\n\
-         - Skip ordinary non-entity Turkish words by omitting them."
+         - Skip ordinary non-entity words by omitting them."
     );
 
     let mut payload = String::new();
     let syn = episode_synopsis.trim();
     if !syn.is_empty() {
-        payload.push_str("Episode Synopsis / Cast Hint:\n");
-        payload.push_str(&syn.chars().take(600).collect::<String>());
+        payload.push_str("Episode Synopsis / Official Cast Hint:\n");
+        payload.push_str(&syn.chars().take(900).collect::<String>());
         payload.push_str("\n\n");
     }
     payload.push_str("Candidates to resolve:\n");
@@ -51,13 +71,18 @@ pub fn resolve_entities_with_ai(
             .as_deref()
             .map(|k| format!(" [possible ASR typo of: {k}]"))
             .unwrap_or_default();
+        let web_ctx = web_snippets
+            .get(c.raw_term.trim())
+            .map(|s| format!(" | Web Grounding: {s}"))
+            .unwrap_or_default();
         payload.push_str(&format!(
-            "{}. {}{} (×{}) — context: \"{}\"\n",
+            "{}. {}{} (×{}) — context: \"{}\"{}\n",
             idx + 1,
             c.raw_term,
             hint,
             c.occurrences,
-            c.sample_context.replace('\n', " ")
+            c.sample_context.replace('\n', " "),
+            web_ctx,
         ));
     }
 
@@ -67,15 +92,18 @@ pub fn resolve_entities_with_ai(
         cfg,
         &system_prompt,
         &payload,
-        700,
+        850,
         cancel,
         Some(&mut on_status),
     )?;
 
     let mut results = parse_entity_scout_reply(&raw_reply, candidates);
+    apply_grounding_confidence(&mut results, candidates, syn, &web_snippets);
+
     // Fallback: if LLM returned nothing parseable, still surface local heuristic candidates cleanly
     if results.is_empty() {
         for c in candidates {
+            let grounded = web_snippets.contains_key(c.raw_term.trim());
             results.push(LearnedEntity {
                 canonical_tr: c
                     .fuzzy_match_known
@@ -92,10 +120,57 @@ pub fn resolve_entities_with_ai(
                 gender: String::new(),
                 note: c.sample_context.chars().take(64).collect(),
                 occurrences: c.occurrences,
+                needs_review: !grounded && c.fuzzy_match_known.is_none(),
+                source_note: if grounded {
+                    "Web Verified".into()
+                } else if c.fuzzy_match_known.is_some() {
+                    "ASR Fuzzy".into()
+                } else {
+                    "Local Scan".into()
+                },
             });
         }
     }
     Ok(results)
+}
+
+pub(crate) fn apply_grounding_confidence(
+    entities: &mut [LearnedEntity],
+    candidates: &[ScoutedCandidate],
+    synopsis: &str,
+    web_snippets: &HashMap<String, String>,
+) {
+    let syn_low = synopsis.to_lowercase();
+    for ent in entities.iter_mut() {
+        let matched_cand = candidates.iter().find(|c| {
+            c.raw_term.eq_ignore_ascii_case(&ent.canonical_tr)
+                || ent
+                    .aliases_tr
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case(&c.raw_term))
+        });
+        let web_hit = web_snippets.contains_key(ent.canonical_tr.trim())
+            || matched_cand.is_some_and(|c| web_snippets.contains_key(c.raw_term.trim()));
+        let syn_hit = !syn_low.is_empty()
+            && (syn_low.contains(&ent.canonical_tr.to_lowercase())
+                || (!ent.english.is_empty() && syn_low.contains(&ent.english.to_lowercase())));
+        let fuzzy_hit = matched_cand.is_some_and(|c| c.fuzzy_match_known.is_some());
+
+        if web_hit {
+            ent.source_note = "Web Verified".to_string();
+            ent.needs_review = false;
+        } else if syn_hit {
+            ent.source_note = "Cast Hint".to_string();
+            ent.needs_review = false;
+        } else if fuzzy_hit {
+            ent.source_note = "ASR Fuzzy".to_string();
+            ent.needs_review = false;
+        } else {
+            ent.source_note = "AI Inferred".to_string();
+            // Flag low-occurrence unseen names so the user can double-check in 5 seconds!
+            ent.needs_review = ent.occurrences <= 2;
+        }
+    }
 }
 
 pub(crate) fn parse_entity_scout_reply(
@@ -155,6 +230,8 @@ pub(crate) fn parse_entity_scout_reply(
             gender,
             note,
             occurrences: occ,
+            needs_review: false,
+            source_note: String::new(),
         });
     }
     out

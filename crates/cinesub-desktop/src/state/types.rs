@@ -325,6 +325,8 @@ pub enum BgMessage {
     PickedProfileExport(Option<PathBuf>),
     EntityScoutDone(Vec<cinesub_core::series_memory::LearnedEntity>),
     EntityScoutFailed(String),
+    CastFetchDone(cinesub_core::entity_grounding::GroundedShowContext),
+    CastFetchFailed(String),
     WaveformReady {
         path: PathBuf,
         peaks: Vec<f32>,

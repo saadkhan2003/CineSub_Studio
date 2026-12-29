@@ -146,6 +146,7 @@ where
         "--progress",
         "--no-playlist",
         "--no-warnings",
+        "--write-description",
         "--print",
         "after_move:filepath",
     ]);

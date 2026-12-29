@@ -1136,9 +1136,9 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 s.ai_cancel = None;
                 s.cue_ai_running = false;
                 s.cue_ai_target_idx = None;
-                if index < s.segments.len() {
-                    s.push_undo(&format!("AI Fix Cue #{:02}", index + 1));
-                    s.segments[index].translation = Some(translation.clone());
+                if let Some(pos) = s.segments.iter().position(|seg| seg.index == index) {
+                    s.push_undo(&format!("AI Fix Cue #{index:02}"));
+                    s.segments[pos].translation = Some(translation.clone());
                     if s.selected_index == Some(index) {
                         s.translation_editor.replace_text(translation);
                     }
@@ -1148,11 +1148,10 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 let tot_tok = prompt_tokens + completion_tokens;
                 let summary = if tot_tok > 0 {
                     format!(
-                        "Fixed Cue #{:02} with {model} (~{tot_tok} tok · Ctrl+Z to undo)",
-                        index + 1
+                        "Fixed Cue #{index:02} with {model} (~{tot_tok} tok · Ctrl+Z to undo)"
                     )
                 } else {
-                    format!("Fixed Cue #{:02} with {model} (Ctrl+Z to undo)", index + 1)
+                    format!("Fixed Cue #{index:02} with {model} (Ctrl+Z to undo)")
                 };
                 s.status = JobStatus::Done {
                     summary: summary.clone(),

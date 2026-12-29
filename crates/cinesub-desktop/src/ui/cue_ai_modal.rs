@@ -8,11 +8,8 @@ use rune::{Cursor, El, col, el, row, spacer, text, text_input};
 /// with or without an optional extra prompt, using either the Studio's pre-default selected
 /// LLM model or a quick per-cue provider/model override.
 pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
-    let idx = s
-        .selected_index
-        .unwrap_or(0)
-        .min(s.segments.len().saturating_sub(1));
-    let seg_opt = s.segments.get(idx);
+    let seg_opt = s.selected_segment().or_else(|| s.segments.first());
+    let cue_num = seg_opt.map(|seg| seg.index).unwrap_or(1);
 
     let (orig_text, cur_tr, ts_range, is_music) = if let Some(seg) = seg_opt {
         (
@@ -39,11 +36,11 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
 
     let has_extra = !s.cue_ai_prompt.text.trim().is_empty();
     let run_label = if s.cue_ai_running {
-        format!("Fixing Cue #{:02}...", idx + 1)
+        format!("Fixing Cue #{cue_num:02}...")
     } else if has_extra {
-        format!("Fix Cue #{:02} with Prompt", idx + 1)
+        format!("Fix Cue #{cue_num:02} with Prompt")
     } else {
-        format!("Fix Cue #{:02} (No Prompt)", idx + 1)
+        format!("Fix Cue #{cue_num:02} (No Prompt)")
     };
 
     // Quick provider strip (Default + top providers)
@@ -189,7 +186,7 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
                 .center_y()
                 .gap(8.0)
                 .child(
-                    text(format!("AI Fix Single Subtitle  #{:02}", idx + 1))
+                    text(format!("AI Fix Single Subtitle  #{cue_num:02}"))
                         .font(p.font_h1())
                         .color(p.fg),
                 )

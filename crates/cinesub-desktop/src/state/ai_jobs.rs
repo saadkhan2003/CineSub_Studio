@@ -81,7 +81,9 @@ impl State {
             return;
         }
         if self.selected_index.is_none() {
-            self.select_cue(0);
+            if let Some(first_id) = self.segments.first().map(|seg| seg.index) {
+                self.select_cue(first_id);
+            }
         }
         self.sync_selected_editor_to_cue();
         self.cue_ai_open = true;
@@ -150,9 +152,14 @@ impl State {
             self.toast = Some("No subtitles loaded to fix.".to_string());
             return;
         }
-        let target_idx = self.selected_index.unwrap_or(0).min(self.segments.len() - 1);
         self.sync_selected_editor_to_cue();
         self.sync_text_settings();
+        let target_pos = self
+            .selected_index
+            .and_then(|sel| self.segments.iter().position(|seg| seg.index == sel))
+            .unwrap_or(0)
+            .min(self.segments.len() - 1);
+        let target_cue_id = self.segments[target_pos].index;
 
         let (prov, model, _) = self.effective_single_cue_ai_target();
         let mut cfg = self.build_translate_config(self.series);
@@ -185,15 +192,14 @@ impl State {
         self.ai_cancel = Some(Arc::clone(&cancel));
         self.ai_running = true;
         self.cue_ai_running = true;
-        self.cue_ai_target_idx = Some(target_idx);
+        self.cue_ai_target_idx = Some(target_cue_id);
         self.toast = Some(format!(
-            "Fixing Cue #{:02} with {} ({})...",
-            target_idx + 1,
+            "Fixing Cue #{target_cue_id:02} with {} ({})...",
             cfg.model,
             prov.label()
         ));
         self.status = JobStatus::Running {
-            stage: format!("AI Fix Cue #{:02}...", target_idx + 1),
+            stage: format!("AI Fix Cue #{target_cue_id:02}..."),
             progress: 0.25,
             detail: format!("{} · {}", prov.label(), cfg.model),
         };
@@ -214,7 +220,7 @@ impl State {
             let tx_st = tx.clone();
             let res = fix_single_cue_with_ai(
                 &segs,
-                target_idx,
+                target_pos,
                 combined_prompt.as_deref(),
                 &cfg,
                 Some(cancel.as_ref()),
@@ -226,7 +232,7 @@ impl State {
             match res {
                 Ok((translation, prompt_tokens, completion_tokens)) => {
                     let _ = tx.send(BgMessage::SingleCueAiDone {
-                        index: target_idx,
+                        index: target_cue_id,
                         translation,
                         model: model_used,
                         prompt_tokens,

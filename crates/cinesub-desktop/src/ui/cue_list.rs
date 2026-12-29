@@ -495,7 +495,13 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     s.save_active_video_project();
                 })
                 .child(
-                    text(s.source_lang_code()).font(p.font_micro()).color(
+                    text(if s.source_lang_code() == lang_code_up {
+                        "SRC"
+                    } else {
+                        s.source_lang_code()
+                    })
+                    .font(p.font_micro())
+                    .color(
                         if tm == BurnTrackMode::OriginalOnly {
                             p.accent_fg
                         } else {

@@ -408,7 +408,7 @@ impl Default for AppSettings {
             studio_layout: StudioLayout::ClassicSe,
             monitor_width: 760.0,
             player_height: 230.0,
-            timeline_height: 156.0,
+            timeline_height: 204.0,
             editor_bar_height: 152.0,
             sync_cue_on_click: true,
 
@@ -552,7 +552,7 @@ impl AppSettings {
         self.right_panel_width = self.right_panel_width.clamp(280.0, 560.0);
         self.monitor_width = self.monitor_width.clamp(280.0, 960.0);
         self.player_height = self.player_height.clamp(150.0, 440.0);
-        self.timeline_height = self.timeline_height.clamp(78.0, 240.0);
+        self.timeline_height = self.timeline_height.clamp(140.0, 360.0);
         self.threads = self.threads.clamp(1, 32);
         self.gpu_yield_ms = self.gpu_yield_ms.min(1000);
         self.beam_size = self.beam_size.clamp(1, 8);

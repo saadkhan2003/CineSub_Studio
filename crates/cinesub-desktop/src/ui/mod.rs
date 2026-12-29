@@ -15,6 +15,7 @@ mod studio_layouts;
 mod translator;
 mod walkthrough;
 mod waveform;
+mod waveform_render;
 
 pub use monitor::video_scrubber_bar;
 pub use shell::view;

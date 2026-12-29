@@ -85,15 +85,14 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                                     let _ = s.run_local_entity_scout();
                                 }),
                         )
-                        .child(
+                        .child(if s.scout_running {
+                            ui::button_sm(p, "gl-scout-cancel", "Cancel Scout", BtnVariant::Destructive)
+                                .on_press(|s: &mut State| s.cancel_ai_job())
+                        } else {
                             ui::button_sm(
                                 p,
                                 "gl-scout-ai",
-                                if s.scout_running {
-                                    "Scouting..."
-                                } else {
-                                    "✨ AI Scout New Names"
-                                },
+                                "✨ AI Scout New Names",
                                 if can_scout {
                                     BtnVariant::Primary
                                 } else {
@@ -101,8 +100,8 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                                 },
                             )
                             .help("1-shot low-token AI pass (~300 tok) with optional live Web Grounding to resolve unknown names, places & ASR typos into exact canonical spellings")
-                            .on_press(|s: &mut State| s.start_ai_entity_scout()),
-                        ),
+                            .on_press(|s: &mut State| s.start_ai_entity_scout())
+                        }),
                 ),
         )
         .child(
@@ -132,24 +131,20 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                         .focus_border(p.ring)
                         .on_edit(|s: &mut State| &mut s.cast_query_input),
                 )
-                .child(
+                .child(if s.cast_fetch_running {
+                    ui::button_sm(p, "gl-fetch-cancel", "Cancel Fetch", BtnVariant::Destructive)
+                        .help("Cancel official cast lookup immediately")
+                        .on_press(|s: &mut State| s.cancel_online_cast_fetch())
+                } else {
                     ui::button_sm(
                         p,
                         "gl-fetch-cast",
-                        if s.cast_fetch_running {
-                            "Fetching..."
-                        } else {
-                            "🌐 Fetch Official Cast"
-                        },
-                        if !s.cast_fetch_running && s.rx.is_none() {
-                            BtnVariant::Outline
-                        } else {
-                            BtnVariant::Disabled
-                        },
+                        "🌐 Fetch Official Cast",
+                        BtnVariant::Outline,
                     )
-                    .help("Free zero-API-key lookup from TVmaze + English & Source-Language Wikipedia — pulls official character names & synopsis")
-                    .on_press(|s: &mut State| s.start_online_cast_fetch()),
-                )
+                    .help("Free zero-API-key lookup from TVmaze + English & Source-Language Wikipedia — runs in parallel (~1s, 5s max)")
+                    .on_press(|s: &mut State| s.start_online_cast_fetch())
+                })
                 .child(
                     ui::button_sm(p, "gl-read-desc", "📄 Video Desc", BtnVariant::Outline)
                         .help("Load YouTube/TRT1 .description sidecar or embedded MP4/MKV synopsis tags from the active video")

@@ -66,6 +66,7 @@ impl State {
         // the background ACP/Codex child killer terminates the process within ~40ms.
         self.ai_cancel = None;
         self.ai_running = false;
+        self.scout_running = false;
         self.multilang_running = false;
         self.cue_ai_running = false;
         self.cue_ai_target_idx = None;

@@ -263,9 +263,9 @@ impl State {
         });
     }
 
-    /// Fetches official cast names & synopsis from TVmaze + EN/TR Wikipedia (zero API key!).
+    /// Fetches official cast names & synopsis from TVmaze + EN & Source Wikipedia in parallel (zero API key!).
     pub fn start_online_cast_fetch(&mut self) {
-        if self.cast_fetch_running || self.rx.is_some() {
+        if self.cast_fetch_running {
             return;
         }
         let query = if self.cast_query_input.text.trim().is_empty() {
@@ -273,13 +273,24 @@ impl State {
         } else {
             self.cast_query_input.text.trim().to_string()
         };
+        let sec_wiki = if self.series.is_turkish_historical() {
+            "tr".to_string()
+        } else {
+            self.settings.source_lang.wiki_subdomain().to_string()
+        };
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        self.cast_fetch_cancel = Some(Arc::clone(&cancel_flag));
         self.cast_fetch_running = true;
         self.toast = Some(format!("Fetching official cast & synopsis for \"{query}\"..."));
         let (tx, rx) = mpsc::channel();
-        self.rx = Some(rx);
+        self.cast_fetch_rx = Some(rx);
         let waker = Arc::clone(&self.waker);
         std::thread::spawn(move || {
-            let res = cinesub_core::entity_grounding::fetch_official_cast_and_synopsis(&query);
+            let res = cinesub_core::entity_grounding::fetch_official_cast_and_synopsis_for_lang(
+                &query,
+                &sec_wiki,
+                Some(cancel_flag.as_ref()),
+            );
             match res {
                 Ok(ctx) => {
                     let _ = tx.send(BgMessage::CastFetchDone(ctx));
@@ -294,6 +305,17 @@ impl State {
                 }
             }
         });
+    }
+
+    /// Immediately cancels an active official cast fetch (<1ms UI unlock).
+    pub fn cancel_online_cast_fetch(&mut self) {
+        if let Some(ref flag) = self.cast_fetch_cancel {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.cast_fetch_cancel = None;
+        self.cast_fetch_running = false;
+        self.cast_fetch_rx = None;
+        self.toast = Some("Cast fetch cancelled.".into());
     }
 
     /// Reads sibling `.description` (from yt-dlp) or embedded MP4/MKV metadata tags into Synopsis Hint.

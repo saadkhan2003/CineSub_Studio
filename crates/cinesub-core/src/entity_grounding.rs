@@ -10,6 +10,7 @@ use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 const UA: &str = "CineSubStudio/1.0 (https://github.com/saadkhan2003/CineSub_Studio)";
@@ -27,7 +28,7 @@ pub struct GroundedShowContext {
 
 fn http_agent(timeout_secs: u64) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(timeout_secs.min(6))))
+        .timeout_connect(Some(Duration::from_secs(timeout_secs.min(3))))
         .timeout_global(Some(Duration::from_secs(timeout_secs)))
         .build()
         .new_agent()
@@ -205,65 +206,110 @@ fn fetch_wiki_summary(agent: &ureq::Agent, lang: &str, query: &str) -> Option<(S
 }
 
 /// Fetches official cast names & show/movie overview using free zero-API-key sources
-/// (TVmaze for TV series + English & Turkish Wikipedia for series and Hollywood movies).
+/// (TVmaze + English & source-language Wikipedia) **in parallel** with a tight 5s timeout.
 pub fn fetch_official_cast_and_synopsis(title_query: &str) -> Result<GroundedShowContext> {
+    fetch_official_cast_and_synopsis_for_lang(title_query, "tr", None)
+}
+
+/// Parallel, cancellable official cast & synopsis fetch (TVmaze + EN Wikipedia + optional local Wikipedia).
+pub fn fetch_official_cast_and_synopsis_for_lang(
+    title_query: &str,
+    secondary_wiki_lang: &str,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<GroundedShowContext> {
     let q = title_query.trim();
     if q.is_empty() {
         bail!("Enter a movie or TV series title first (e.g. 'Mehmed: Fetihler Sultanı' or 'Inception').");
     }
+    if cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
+        bail!("Cast fetch cancelled by user.");
+    }
 
-    let agent = http_agent(8);
+    let sec_lang = secondary_wiki_lang.trim().to_ascii_lowercase();
+    let fetch_sec = !sec_lang.is_empty() && sec_lang != "en";
+
+    // Run TVmaze, EN Wikipedia, and Secondary Wikipedia IN PARALLEL (~0.5–1.5s typical, 5s hard cap)
+    let (tvmaze_res, en_wiki_res, sec_wiki_res) = std::thread::scope(|scope| {
+        let h_tv = scope.spawn(|| {
+            if cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
+                return None;
+            }
+            let agent = http_agent(5);
+            let tvmaze_url = format!(
+                "https://api.tvmaze.com/singlesearch/shows?q={}&embed=cast",
+                url_encode(q)
+            );
+            let mut resp = agent.get(&tvmaze_url).header("User-Agent", UA).call().ok()?;
+            let raw = resp.body_mut().read_to_string().ok()?;
+            parse_tvmaze_show_json(&raw).ok()
+        });
+        let h_en = scope.spawn(|| {
+            if cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
+                return None;
+            }
+            let agent = http_agent(5);
+            fetch_wiki_summary(&agent, "en", q)
+        });
+        let h_sec = scope.spawn(|| {
+            if !fetch_sec || cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
+                return None;
+            }
+            let agent = http_agent(5);
+            fetch_wiki_summary(&agent, &sec_lang, q)
+        });
+        (
+            h_tv.join().ok().flatten(),
+            h_en.join().ok().flatten(),
+            h_sec.join().ok().flatten(),
+        )
+    });
+
+    if cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
+        bail!("Cast fetch cancelled by user.");
+    }
+
     let mut ctx = GroundedShowContext {
         title: q.to_string(),
         ..Default::default()
     };
     let mut char_set = BTreeSet::new();
 
-    // 1. TVmaze (best for TV series cast & character spellings — works for Turkish & international TV)
-    let tvmaze_url = format!(
-        "https://api.tvmaze.com/singlesearch/shows?q={}&embed=cast",
-        url_encode(q)
-    );
-    if let Ok(mut resp) = agent.get(&tvmaze_url).header("User-Agent", UA).call() {
-        if let Ok(raw) = resp.body_mut().read_to_string() {
-            if let Ok((name, summary, chars)) = parse_tvmaze_show_json(&raw) {
-                if !name.is_empty() {
-                    ctx.title = name;
-                }
-                if !summary.is_empty() {
-                    ctx.synopsis = summary;
-                }
-                for c in chars {
-                    char_set.insert(c);
-                }
-                ctx.sources.push("TVmaze".to_string());
-            }
+    if let Some((name, summary, chars)) = tvmaze_res {
+        if !name.is_empty() {
+            ctx.title = name;
         }
+        if !summary.is_empty() {
+            ctx.synopsis = summary;
+        }
+        for c in chars {
+            char_set.insert(c);
+        }
+        ctx.sources.push("TVmaze".to_string());
     }
 
-    // 2. English Wikipedia (great for Hollywood movies, historical figures, and global TV shows)
-    if let Some((wtitle, extract)) = fetch_wiki_summary(&agent, "en", q) {
+    if let Some((wtitle, extract)) = en_wiki_res {
         if ctx.sources.is_empty() {
             ctx.title = wtitle;
         }
         if ctx.synopsis.is_empty() {
             ctx.synopsis = extract;
         } else if !extract.is_empty() {
-            ctx.synopsis.push_str("\n");
-            ctx.synopsis.push_str(&extract.chars().take(360).collect::<String>());
+            ctx.synopsis.push('\n');
+            ctx.synopsis
+                .push_str(&extract.chars().take(360).collect::<String>());
         }
         ctx.sources.push("Wikipedia (EN)".to_string());
     }
 
-    // 3. Turkish Wikipedia (catches exact Turkish diacritics: ğ, ş, ı, İ, ç, ö, ü for TRT1/ATV series)
-    if let Some((_tr_title, tr_extract)) = fetch_wiki_summary(&agent, "tr", q) {
-        if !tr_extract.is_empty() {
+    if let Some((_sec_title, sec_extract)) = sec_wiki_res {
+        if !sec_extract.is_empty() {
             if !ctx.synopsis.is_empty() {
                 ctx.synopsis.push('\n');
             }
             ctx.synopsis
-                .push_str(&tr_extract.chars().take(360).collect::<String>());
-            ctx.sources.push("Wikipedia (TR)".to_string());
+                .push_str(&sec_extract.chars().take(360).collect::<String>());
+            ctx.sources
+                .push(format!("Wikipedia ({})", sec_lang.to_ascii_uppercase()));
         }
     }
 

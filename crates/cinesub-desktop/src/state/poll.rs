@@ -258,6 +258,52 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         s.model_rx = None;
     }
 
+    // Drain dedicated Official Cast Fetch channel (never stomps or blocks other jobs!)
+    let mut cast_done = false;
+    let mut cast_rescout = false;
+    if let Some(ref crx) = s.cast_fetch_rx {
+        loop {
+            match crx.try_recv() {
+                Ok(BgMessage::CastFetchDone(ctx)) => {
+                    s.cast_fetch_running = false;
+                    s.cast_fetch_cancel = None;
+                    let n_chars = ctx.character_names.len();
+                    let src = ctx.sources.join(" + ");
+                    s.synopsis_input.replace_text(ctx.formatted_hint);
+                    cast_rescout = true;
+                    s.toast = Some(format!(
+                        "Loaded '{}' ({n_chars} official character names from {src}) ✓",
+                        ctx.title
+                    ));
+                    changed = true;
+                    cast_done = true;
+                }
+                Ok(BgMessage::CastFetchFailed(err)) => {
+                    s.cast_fetch_running = false;
+                    s.cast_fetch_cancel = None;
+                    s.toast = Some(format!("Cast lookup failed: {err}"));
+                    changed = true;
+                    cast_done = true;
+                }
+                Ok(_) => {}
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    s.cast_fetch_running = false;
+                    s.cast_fetch_cancel = None;
+                    changed = true;
+                    cast_done = true;
+                    break;
+                }
+            }
+        }
+    }
+    if cast_done {
+        s.cast_fetch_rx = None;
+    }
+    if cast_rescout {
+        let _ = s.run_local_entity_scout();
+    }
+
     // Drain dedicated background Dashboard thumbnail extractor channel
     let mut thumbs_done = false;
     if let Some(ref trx) = s.thumb_rx {
@@ -505,6 +551,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
             }
             BgMessage::CastFetchDone(ctx) => {
                 s.cast_fetch_running = false;
+                s.cast_fetch_cancel = None;
                 let n_chars = ctx.character_names.len();
                 let src = ctx.sources.join(" + ");
                 s.synopsis_input.replace_text(ctx.formatted_hint);
@@ -517,6 +564,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
             }
             BgMessage::CastFetchFailed(err) => {
                 s.cast_fetch_running = false;
+                s.cast_fetch_cancel = None;
                 s.toast = Some(format!("Cast lookup failed: {err}"));
                 finished_channel = true;
             }

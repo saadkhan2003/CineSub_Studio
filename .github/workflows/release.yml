@@ -64,12 +64,17 @@ jobs:
     name: Windows x86_64 (Installer .exe + Portable .zip)
     runs-on: windows-latest
     timeout-minutes: 50
+    env:
+      CARGO_TARGET_DIR: D:\t
+      CMAKE_GENERATOR: Ninja
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     steps:
       - uses: actions/checkout@v5
+      - uses: ilammy/msvc-dev-cmd@v1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: windows-dist
+          key: windows-dist-ninja
       - name: Install official LunarG Vulkan SDK (headers, vulkan-1.lib, glslc)
         shell: pwsh
         run: |
@@ -84,12 +89,16 @@ jobs:
           if (-not (Test-Path "$sdk\Lib\vulkan-1.lib")) { throw "Missing $sdk\Lib\vulkan-1.lib" }
           Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
           Add-Content $env:GITHUB_PATH "$sdk\Bin"
-      - name: Verify Vulkan SDK & NSIS
+      - name: Verify Vulkan SDK, Ninja & NSIS
         shell: pwsh
         run: |
           Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
           Get-Item "$env:VULKAN_SDK\Include\vulkan\vulkan.h", "$env:VULKAN_SDK\Lib\vulkan-1.lib"
           glslc --version
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          ninja --version
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
             choco install nsis -y --no-progress
             Add-Content $env:GITHUB_PATH "C:\Program Files (x86)\NSIS"
@@ -111,8 +120,8 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $stage = Join-Path $root "dist\win-stage"
           New-Item -ItemType Directory -Force "$stage\assets" | Out-Null
-          Copy-Item target\dist\cinesub-studio.exe "$stage\"
-          Copy-Item target\dist\cinesub-cli.exe "$stage\"
+          Copy-Item "$env:CARGO_TARGET_DIR\dist\cinesub-studio.exe" "$stage\"
+          Copy-Item "$env:CARGO_TARGET_DIR\dist\cinesub-cli.exe" "$stage\"
           Copy-Item -Recurse assets\* "$stage\assets\"
 
           # Convert 256px PNG icon to Windows .ico

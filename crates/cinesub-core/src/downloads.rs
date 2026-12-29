@@ -394,6 +394,7 @@ fn check_font_installed(query: &str, fc_cache_output: &str) -> ItemHealth {
     }
     // Cross-platform filesystem fallback (Windows & macOS don't ship fc-list by default)
     let compact_query: String = q_low.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    #[allow(unused_mut)]
     let mut search_dirs = vec![user_fonts_dir()];
     #[cfg(target_os = "windows")]
     search_dirs.push(PathBuf::from(r"C:\Windows\Fonts"));

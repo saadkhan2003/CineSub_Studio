@@ -696,6 +696,7 @@ pub(super) fn discover_installed_fonts() -> Vec<String> {
         }
     }
     if set.is_empty() {
+        #[allow(unused_mut)]
         let mut dirs = vec![cinesub_core::downloads::user_fonts_dir()];
         #[cfg(target_os = "windows")]
         dirs.push(PathBuf::from(r"C:\Windows\Fonts"));
@@ -788,6 +789,7 @@ pub(super) fn spawn_user_urdu_font_loader() -> Receiver<Vec<Vec<u8>>> {
         }
 
         // 2. Native OS font-directory fallback (Windows & macOS)
+        #[allow(unused_mut)]
         let mut search_dirs = vec![cinesub_core::downloads::user_fonts_dir()];
         #[cfg(target_os = "windows")]
         search_dirs.push(PathBuf::from(r"C:\Windows\Fonts"));

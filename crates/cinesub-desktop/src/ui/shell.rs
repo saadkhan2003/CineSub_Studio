@@ -146,8 +146,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(onboarding_overlay(s, &p));
     }
 
-    if let Some(dd) = dropdown_overlay(s, &p) {
-        root = root.child(dd);
+    if let Some((scrim, menu)) = dropdown_overlay(s, &p) {
+        root = root.child(scrim).child(menu);
     }
 
     root

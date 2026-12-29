@@ -359,6 +359,7 @@ pub struct State {
     pub walkthrough_active: bool,
     pub walkthrough_step: usize,
     pub open_dropdown: Option<crate::ui::dropdown::DropdownKind>,
+    pub open_dropdown_anchor: Option<String>,
     pub dropdown_search: TextEdit,
     pub multilang_targets: Vec<cinesub_core::languages::TargetLanguage>,
     pub multilang_mux_mkv: bool,
@@ -750,6 +751,7 @@ impl State {
             walkthrough_active: false,
             walkthrough_step: 0,
             open_dropdown: None,
+            open_dropdown_anchor: None,
             dropdown_search: TextEdit::default(),
             multilang_targets: vec![
                 cinesub_core::languages::TargetLanguage::English,

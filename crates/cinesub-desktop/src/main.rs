@@ -614,6 +614,19 @@ fn scene_export_9x16(s: &mut State) {
 fn scene_translator_dd(s: &mut State) {
     scene_translator(s);
     s.open_dropdown = Some(crate::ui::dropdown::DropdownKind::TargetLanguage);
+    s.open_dropdown_anchor = Some("tr-dd-tgt".to_string());
+}
+
+fn scene_settings_dd(s: &mut State) {
+    scene_settings(s);
+    s.open_dropdown = Some(crate::ui::dropdown::DropdownKind::SourceLanguage);
+    s.open_dropdown_anchor = Some("set-dd-src".to_string());
+}
+
+fn scene_settings_dd_light(s: &mut State) {
+    scene_settings_dd(s);
+    s.settings.theme = ThemeMode::CrispLight;
+    s.settings.accent = AccentColor::Indigo;
 }
 
 fn scene_onboarding_step3(s: &mut State) {
@@ -719,6 +732,8 @@ fn main() {
             ("walkthrough", scene_walkthrough),
             ("export_9x16", scene_export_9x16),
             ("translator_dd", scene_translator_dd),
+            ("settings_dd", scene_settings_dd),
+            ("settings_dd_light", scene_settings_dd_light),
             ("sidebar_notifs", scene_sidebar_notifs),
             ("sidebar_ctrl", scene_sidebar_ctrl),
             ("sidebar_drawer", scene_sidebar_drawer),

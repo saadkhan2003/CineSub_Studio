@@ -179,17 +179,20 @@ impl State {
         };
     }
 
-    pub fn toggle_dropdown(&mut self, kind: crate::ui::dropdown::DropdownKind) {
-        if self.open_dropdown == Some(kind) {
+    pub fn toggle_dropdown(&mut self, kind: crate::ui::dropdown::DropdownKind, anchor_key: String) {
+        if self.open_dropdown == Some(kind) && self.open_dropdown_anchor.as_deref() == Some(anchor_key.as_str()) {
             self.open_dropdown = None;
+            self.open_dropdown_anchor = None;
         } else {
             self.open_dropdown = Some(kind);
+            self.open_dropdown_anchor = Some(anchor_key);
             self.dropdown_search.replace_text(String::new());
         }
     }
 
     pub fn close_dropdown(&mut self) {
         self.open_dropdown = None;
+        self.open_dropdown_anchor = None;
         self.dropdown_search.replace_text(String::new());
     }
 

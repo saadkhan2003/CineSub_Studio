@@ -103,9 +103,9 @@ impl Palette {
     pub fn from_settings(s: &AppSettings) -> Self {
         let scale = s.text_scale.clamp(0.80, 1.50);
         let cue_font_size = s.cue_font_size.clamp(11.0, 22.0);
-        // Google Material Design 3 shape scale: 10px controls, 14px cards, full-pill buttons/nav
-        let r_sm = s.corner_radius.max(8.0).clamp(6.0, 14.0);
-        let r_md = (r_sm + 4.0).clamp(12.0, 18.0);
+        // Authentic Google Material Design 3 shape scale: 8–10px controls/chips, 16px cards, full-pill primary CTAs
+        let r_sm = s.corner_radius.max(8.0).clamp(8.0, 12.0);
+        let r_md = (r_sm + 6.0).clamp(14.0, 20.0);
         let is_light = s.theme.is_light();
 
         // Authentic Google Material 3 tonal color seeds (Google Blue default)
@@ -220,9 +220,9 @@ impl Palette {
                 muted: rgb(46, 48, 53),        // --md-sys-color-surface-container-highest (#2e3035)
                 hover: rgb(54, 57, 63),
                 selected: rgb(39, 44, 54),
-                input_bg: rgb(21, 22, 24),     // --md-sys-color-surface-container-lowest
-                border: rgb(51, 53, 58),       // --md-sys-color-outline-variant (#33353a)
-                border_strong: rgb(92, 95, 102), // --md-sys-color-outline
+                input_bg: rgb(23, 24, 26),     // --md-sys-color-surface-container-lowest
+                border: rgba(255, 255, 255, 0.08), // whisper-soft M3 outline-variant
+                border_strong: rgba(255, 255, 255, 0.16), // crisp M3 outline
                 ring: accent,
                 fg: rgb(227, 227, 227),        // --md-sys-color-on-surface (#e3e3e3)
                 fg_secondary: rgb(196, 199, 197), // --md-sys-color-on-surface-variant (#c4c7c5)
@@ -311,14 +311,14 @@ impl Palette {
                 r_sm,
                 r_md,
                 bg: rgb(248, 250, 253),        // Google Workspace Alabaster (#f8fafd)
-                sidebar: rgb(238, 243, 252),   // Google Drive / Gmail Rail (#eef3fc)
+                sidebar: rgb(240, 244, 249),   // Google Drive / Gemini Light Rail (#f0f4f9)
                 card: rgb(255, 255, 255),      // Pure elevated surface (#ffffff)
                 popover: rgb(255, 255, 255),
-                muted: rgb(232, 238, 248),     // M3 surface-container-high
-                hover: rgb(222, 230, 243),
+                muted: rgb(233, 238, 246),     // M3 surface-container-high (#e9eef6)
+                hover: rgb(223, 230, 242),
                 selected: rgb(211, 227, 253),  // M3 primary-container (#d3e3fd)
-                input_bg: rgb(243, 246, 252),
-                border: rgb(215, 222, 233),    // M3 outline-variant
+                input_bg: rgb(240, 244, 249),
+                border: rgba(15, 23, 42, 0.09), // delicate Google Workspace hairline
                 border_strong: rgb(116, 119, 117), // M3 outline (#747775)
                 ring: accent,
                 fg: rgb(31, 31, 31),           // M3 on-surface (#1f1f1f)
@@ -508,11 +508,11 @@ fn studio_control_hint(p: &Palette, button: El, key: &str, title: &str, shortcut
 }
 
 pub fn button(p: &Palette, key: impl Into<String>, label: impl Into<String>, variant: BtnVariant) -> El {
-    button_sized(p, key, None, label, variant, p.sz(36.0), 16.0, p.font_label())
+    button_sized(p, key, None, label, variant, p.sz(36.0), 18.0, p.font_label(), true)
 }
 
 pub fn button_sm(p: &Palette, key: impl Into<String>, label: impl Into<String>, variant: BtnVariant) -> El {
-    button_sized(p, key, None, label, variant, p.sz(30.0), 12.0, p.font_small())
+    button_sized(p, key, None, label, variant, p.sz(30.0), 11.0, p.font_small(), false)
 }
 
 /// Google Material 3 filled/tonal/outlined pill button with a leading Material Symbols vector icon.
@@ -530,12 +530,13 @@ pub fn button_icon(
         label,
         variant,
         p.sz(36.0),
-        14.0,
+        16.0,
         p.font_label(),
+        true,
     )
 }
 
-/// Compact Google Material 3 pill button with a leading Material Symbols vector icon.
+/// Compact Google Material 3 chip/toolbar button with a leading Material Symbols vector icon.
 pub fn button_sm_icon(
     p: &Palette,
     key: impl Into<String>,
@@ -550,8 +551,9 @@ pub fn button_sm_icon(
         label,
         variant,
         p.sz(30.0),
-        11.0,
+        10.0,
         p.font_small(),
+        false,
     )
 }
 
@@ -597,19 +599,16 @@ fn attach_ctrl_only_shortcut(p: &Palette, btn: El, key: &str, shortcut: &str) ->
 
 pub fn kbd_sm(p: &Palette, label: &str) -> El {
     el()
-        .h(p.sz(17.0))
-        .px(4.0)
-        .radius(2.0)
+        .h(p.sz(19.0))
+        .px(6.0)
+        .radius(6.0)
         .center()
-        .fill(if p.is_light {
-            rgba(15, 23, 42, 0.06)
-        } else {
-            rgba(255, 255, 255, 0.06)
-        })
+        .fill(p.muted)
         .border(1.0, p.border)
-        .child(text(label).font(p.font_micro()).color(p.fg_muted))
+        .child(text(label).font(p.font_micro()).color(p.fg_secondary))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn button_sized(
     p: &Palette,
     key: impl Into<String>,
@@ -619,11 +618,17 @@ fn button_sized(
     height: f32,
     pad_x: f32,
     font: rune::tok::TextStyle,
+    full_pill: bool,
 ) -> El {
     let tonal_hover = if p.is_light {
         rgb(194, 217, 252)
     } else {
         rgb(11, 87, 138)
+    };
+    let tonal_fg = if p.is_light {
+        rgb(4, 30, 73)
+    } else {
+        rgb(194, 231, 255)
     };
     let (fill, hover, border, fg, cursor) = match variant {
         BtnVariant::Primary => (
@@ -641,9 +646,15 @@ fn button_sized(
             Cursor::Pointer,
         ),
         BtnVariant::Outline => (
-            Color::TRANSPARENT,
+            if full_pill {
+                Color::TRANSPARENT
+            } else if p.is_light {
+                rgb(255, 255, 255)
+            } else {
+                rgba(255, 255, 255, 0.03)
+            },
             p.hover,
-            Some(p.border),
+            Some(if full_pill { p.border_strong } else { p.border }),
             p.fg,
             Cursor::Pointer,
         ),
@@ -657,7 +668,7 @@ fn button_sized(
         BtnVariant::Destructive => (
             p.destructive_soft,
             p.destructive_soft,
-            Some(p.destructive_border),
+            None,
             p.destructive,
             Cursor::Pointer,
         ),
@@ -665,20 +676,24 @@ fn button_sized(
             p.accent_soft,
             tonal_hover,
             None,
-            p.accent,
+            tonal_fg,
             Cursor::Pointer,
         ),
         BtnVariant::Disabled => (
             p.muted,
             p.muted,
-            Some(p.border),
+            None,
             p.fg_muted,
             Cursor::NotAllowed,
         ),
     };
 
     let key = key.into();
-    let pill_r = (height * 0.5).max(8.0);
+    let corner_r = if full_pill {
+        (height * 0.5).max(10.0)
+    } else {
+        8.0 // Google Material Design 3 Filter Chip / Compact Action shape
+    };
     let label_str = label.into();
     let mut out = if let Some((ic, sz)) = icon {
         let mut r = row()
@@ -686,7 +701,7 @@ fn button_sized(
             .h(height)
             .px(pad_x)
             .gap(if label_str.is_empty() { 0.0 } else { 6.0 })
-            .radius(pill_r)
+            .radius(corner_r)
             .center()
             .cursor(cursor)
             .fill(fill)
@@ -702,7 +717,7 @@ fn button_sized(
         el().key(key.clone())
             .h(height)
             .px(pad_x)
-            .radius(pill_r)
+            .radius(corner_r)
             .center()
             .cursor(cursor)
             .fill(fill)
@@ -719,6 +734,11 @@ fn button_sized(
 }
 
 pub fn badge(p: &Palette, label: impl Into<String>, variant: BadgeVariant) -> El {
+    let accent_fg = if p.is_light {
+        rgb(4, 30, 73)
+    } else {
+        rgb(194, 231, 255)
+    };
     let (fill, border, fg) = match variant {
         BadgeVariant::Default => (p.primary, None, p.primary_fg),
         BadgeVariant::Secondary => (p.muted, None, p.fg_secondary),
@@ -727,7 +747,7 @@ pub fn badge(p: &Palette, label: impl Into<String>, variant: BadgeVariant) -> El
         BadgeVariant::Warning => (p.warning_soft, None, p.warning),
         BadgeVariant::Info => (p.info_soft, None, p.info),
         BadgeVariant::Destructive => (p.destructive_soft, None, p.destructive),
-        BadgeVariant::Accent => (p.accent_soft, None, p.accent),
+        BadgeVariant::Accent => (p.accent_soft, None, accent_fg),
     };
 
     let mut out = el()
@@ -747,9 +767,9 @@ pub fn badge(p: &Palette, label: impl Into<String>, variant: BadgeVariant) -> El
 #[allow(dead_code)]
 pub fn kbd(p: &Palette, label: &str) -> El {
     el()
-        .h(p.sz(20.0))
-        .px(6.0)
-        .radius(p.r_sm.min(2.0))
+        .h(p.sz(22.0))
+        .px(7.0)
+        .radius(6.0)
         .center()
         .fill(p.muted)
         .border(1.0, p.border)
@@ -757,12 +777,17 @@ pub fn kbd(p: &Palette, label: &str) -> El {
 }
 
 pub fn card(p: &Palette, key: impl Into<String>) -> El {
-    col()
+    let c = col()
         .key(key.into())
         .w_full()
         .radius(p.r_md)
         .fill(p.card)
-        .border(1.0, p.border)
+        .border(1.0, p.border);
+    if p.is_light {
+        c.shadow(1.0, 5.0, rgba(15, 23, 42, 0.05))
+    } else {
+        c
+    }
 }
 
 pub fn card_padded(p: &Palette, key: impl Into<String>, pad: f32) -> El {

@@ -89,10 +89,11 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                             ui::button_sm(p, "gl-scout-cancel", "Cancel Scout", BtnVariant::Destructive)
                                 .on_press(|s: &mut State| s.cancel_ai_job())
                         } else {
-                            ui::button_sm(
+                            ui::button_sm_icon(
                                 p,
                                 "gl-scout-ai",
-                                "✨ AI Scout New Names",
+                                crate::ui::icons::Icon::AiTranslate,
+                                "AI Scout New Names",
                                 if can_scout {
                                     BtnVariant::Primary
                                 } else {
@@ -136,17 +137,24 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                         .help("Cancel official cast lookup immediately")
                         .on_press(|s: &mut State| s.cancel_online_cast_fetch())
                 } else {
-                    ui::button_sm(
+                    ui::button_sm_icon(
                         p,
                         "gl-fetch-cast",
-                        "🌐 Fetch Official Cast",
+                        crate::ui::icons::Icon::Search,
+                        "Fetch Official Cast",
                         BtnVariant::Outline,
                     )
                     .help("Free zero-API-key lookup from TVmaze + English & Source-Language Wikipedia — runs in parallel (~1s, 5s max)")
                     .on_press(|s: &mut State| s.start_online_cast_fetch())
                 })
                 .child(
-                    ui::button_sm(p, "gl-read-desc", "📄 Video Desc", BtnVariant::Outline)
+                    ui::button_sm_icon(
+                        p,
+                        "gl-read-desc",
+                        crate::ui::icons::Icon::Subtitles,
+                        "Video Desc",
+                        BtnVariant::Outline,
+                    )
                         .help("Load YouTube/TRT1 .description sidecar or embedded MP4/MKV synopsis tags from the active video")
                         .on_press(|s: &mut State| s.load_video_description_hint()),
                 ),
@@ -347,7 +355,7 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
 
     if mem.entities.is_empty() {
         mem_card = mem_card.child(
-            text("No new episode entities learned yet — run '✨ AI Scout New Names' on any new episode to build persistent memory for this series.")
+            text("No new episode entities learned yet — run 'AI Scout New Names' on any new episode to build persistent memory for this series.")
                 .font(p.font_small())
                 .color(p.fg_muted),
         );

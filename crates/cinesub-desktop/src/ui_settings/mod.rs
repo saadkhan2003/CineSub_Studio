@@ -6,6 +6,7 @@ mod whisper_music;
 
 use crate::shadcn::{self as ui, BtnVariant, Palette};
 use crate::state::{SettingsTab, State};
+use crate::ui::icons::{Icon, icon_el};
 use rune::tok::motion;
 use appearance::tab_appearance;
 use engine::{tab_audio_vad, tab_engine};
@@ -67,27 +68,35 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
     let search_bar = row()
         .key("settings-search-row")
         .w_full()
-        .gap(8.0)
+        .h(p.sz(38.0))
+        .px(14.0)
+        .gap(10.0)
         .center_y()
+        .radius(19.0)
+        .fill(p.card)
+        .border(1.0, p.border)
+        .child(icon_el(Icon::Search, p.sz(16.0), p.fg_muted))
         .child(
-            text_input(&s.settings_search, p.font_small())
+            text_input(&s.settings_search, p.font_body())
                 .key("settings-search-in")
                 .label("Search settings")
-                .placeholder("Search any setting (e.g. vulkan, urdu, vad, shortcuts, profile, whisper)...", p.fg_muted)
+                .placeholder("Search settings (e.g. vulkan, urdu, vad, shortcuts, profile, whisper)...", p.fg_muted)
                 .color(p.fg)
                 .grow(1.0)
-                .h(p.sz(28.0))
-                .px(10.0)
+                .min_w(0.0)
                 .py(5.0)
-                .radius(p.r_sm)
-                .fill(p.input_bg)
-                .border(1.0, p.border)
-                .focus_border(p.ring)
                 .on_edit(|s: &mut State| &mut s.settings_search),
         )
         .child(if !sq.is_empty() {
-            ui::button_sm(p, "settings-search-clr", "Clear", BtnVariant::Ghost)
+            el().key("settings-search-clr")
+                .w(p.sz(24.0))
+                .h(p.sz(24.0))
+                .radius(12.0)
+                .center()
+                .cursor(Cursor::Pointer)
+                .hover_fill(p.hover)
                 .on_press(|s: &mut State| s.settings_search.replace_text(String::new()))
+                .child(icon_el(Icon::Close, p.sz(13.0), p.fg_muted))
         } else {
             el()
         });
@@ -198,49 +207,49 @@ fn settings_tab_bar(s: &State, p: &Palette, compact: bool) -> El {
         }
         grid
     } else {
-        let mut tabs = row()
-            .key("settings-tabs")
-            .grow(1.0)
-            .padding(3.0)
-            .gap(3.0)
-            .radius(p.r_sm)
-            .fill(p.muted)
-            .border(1.0, p.border);
+        // Authentic Google Material Design 3 Primary Tabs with 3px bottom indicator pill
+        let mut tabs = row().key("settings-tabs").w_full().gap(4.0);
 
         for &tab in SettingsTab::ALL {
             let active = s.settings_tab == tab;
             tabs = tabs.child(
-                el().key(format!("stab-{}", tab.label()))
+                col()
+                    .key(format!("stab-{}", tab.label()))
                     .grow(1.0)
-                    .h(p.sz(28.0))
-                    .px(8.0)
-                    .radius(r_inner)
-                    .center()
+                    .h(p.sz(38.0))
+                    .radius(10.0)
                     .cursor(Cursor::Pointer)
-                    .fill(if active {
-                        p.card
-                    } else {
-                        rune::Color::TRANSPARENT
-                    })
-                    .hover_fill(if active { p.card } else { p.hover })
-                    .border(
-                        1.0,
-                        if active {
-                            p.border
-                        } else {
-                            rune::Color::TRANSPARENT
-                        },
-                    )
+                    .hover_fill(p.hover)
                     .motion(motion::SNAPPY)
                     .on_press(move |s: &mut State| s.settings_tab = tab)
                     .child(
-                        text(tab.label())
-                            .font(p.font_small())
-                            .color(if active { p.fg } else { p.fg_secondary }),
+                        el().grow(1.0).w_full().center().child(
+                            text(tab.label())
+                                .font(rune::tok::TextStyle::new(
+                                    p.fs(12.5),
+                                    if active { 600.0 } else { 500.0 },
+                                ))
+                                .color(if active { p.accent } else { p.fg_secondary }),
+                        ),
+                    )
+                    .child(
+                        el().w_full().h(3.0).px(22.0).child(
+                            el().w_full()
+                                .h(3.0)
+                                .radius(1.5)
+                                .fill(if active {
+                                    p.accent
+                                } else {
+                                    rune::Color::TRANSPARENT
+                                }),
+                        ),
                     ),
             );
         }
-        tabs
+        col()
+            .w_full()
+            .child(tabs)
+            .child(ui::separator(p))
     }
 }
 

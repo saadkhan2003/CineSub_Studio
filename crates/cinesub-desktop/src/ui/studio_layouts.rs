@@ -943,11 +943,19 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
                 .on_press(|s: &mut State| s.reset_studio_splitters()),
         );
 
-    let modal = ui::card_padded(p, "studio-layout-modal", 18.0)
-        .w(p.sz(790.0))
-        .gap(14.0)
-        .fill(p.card)
-        .border(1.0, p.border_strong)
+    let modal = col()
+        .key("studio-layout-modal")
+        .w(p.sz(800.0))
+        .padding(24.0)
+        .gap(16.0)
+        .radius(24.0)
+        .fill(p.popover)
+        .border(1.0, p.border)
+        .shadow(
+            12.0,
+            36.0,
+            ui::rgba(0, 0, 0, if p.is_light { 0.18 } else { 0.56 }),
+        )
         .on_press(|_s: &mut State| {})
         .child(
             row()

@@ -21,18 +21,27 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
         );
         for &preset in group_presets {
             let active = s.active_custom_bible.is_none() && s.series == preset;
+            let active_fill = if p.is_light {
+                ui::rgb(194, 231, 255)
+            } else {
+                p.accent_soft
+            };
+            let active_fg = if p.is_light {
+                ui::rgb(4, 30, 73)
+            } else {
+                ui::rgb(194, 231, 255)
+            };
             let mut item = row()
                 .key(format!("gl-ser-{}", preset.cli_slug()))
                 .w_full()
-                .px(10.0)
-                .py(7.0)
+                .h(p.sz(34.0))
+                .px(12.0)
                 .gap(8.0)
                 .center_y()
-                .radius(p.r_sm)
+                .radius(17.0)
                 .cursor(Cursor::Pointer)
-                .fill(if active { p.selected } else { Color::TRANSPARENT })
-                .hover_fill(if active { p.selected } else { p.hover })
-                .border(1.0, if active { p.accent_border } else { Color::TRANSPARENT })
+                .fill(if active { active_fill } else { Color::TRANSPARENT })
+                .hover_fill(if active { active_fill } else { p.hover })
                 .motion(motion::SNAPPY)
                 .on_press(move |s: &mut State| {
                     s.select_custom_bible(None);
@@ -44,19 +53,20 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                     let _ = s.settings.save();
                 })
                 .child(
-                    el().w(2.5)
-                        .h(p.sz(14.0))
-                        .radius(1.0)
-                        .fill(if active { p.accent } else { Color::TRANSPARENT }),
-                )
-                .child(
                     text(preset.display_name())
-                        .font(p.font_label())
-                        .color(if active { p.fg } else { p.fg_secondary })
+                        .font(rune::tok::TextStyle::new(
+                            p.fs(12.6),
+                            if active { 600.0 } else { 500.0 },
+                        ))
+                        .color(if active { active_fg } else { p.fg_secondary })
                         .grow(1.0),
                 );
             if active {
-                item = item.child(ui::badge(p, "Active", BadgeVariant::Accent));
+                item = item.child(crate::ui::icons::icon_el(
+                    crate::ui::icons::Icon::Check,
+                    p.sz(14.5),
+                    active_fg,
+                ));
             }
             series_list = series_list.child(item);
         }
@@ -65,30 +75,37 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
     let mut custom_series_list = col().w_full().gap(4.0);
     for cb in &s.custom_bibles {
         let active = s.active_custom_bible.as_deref() == Some(cb.id.as_str());
+        let active_fill = if p.is_light {
+            ui::rgb(194, 231, 255)
+        } else {
+            p.accent_soft
+        };
+        let active_fg = if p.is_light {
+            ui::rgb(4, 30, 73)
+        } else {
+            ui::rgb(194, 231, 255)
+        };
         let cid = cb.id.clone();
         let mut item = row()
             .key(format!("gl-cb-{}", cb.id))
             .w_full()
-            .px(10.0)
-            .py(8.0)
+            .h(p.sz(34.0))
+            .px(12.0)
             .gap(8.0)
             .center_y()
-            .radius(p.r_sm)
+            .radius(17.0)
             .cursor(Cursor::Pointer)
-            .fill(if active { p.selected } else { Color::TRANSPARENT })
-            .hover_fill(if active { p.selected } else { p.hover })
-            .border(1.0, if active { p.accent_border } else { Color::TRANSPARENT })
+            .fill(if active { active_fill } else { Color::TRANSPARENT })
+            .hover_fill(if active { active_fill } else { p.hover })
+            .motion(motion::SNAPPY)
             .on_press(move |s: &mut State| s.select_custom_bible(Some(cid.clone())))
             .child(
-                el().w(2.5)
-                    .h(p.sz(14.0))
-                    .radius(1.0)
-                    .fill(if active { p.success } else { Color::TRANSPARENT }),
-            )
-            .child(
                 text(&cb.name)
-                    .font(p.font_label())
-                    .color(if active { p.fg } else { p.fg_secondary })
+                    .font(rune::tok::TextStyle::new(
+                        p.fs(12.6),
+                        if active { 600.0 } else { 500.0 },
+                    ))
+                    .color(if active { active_fg } else { p.fg_secondary })
                     .grow(1.0),
             );
         if active {
@@ -356,10 +373,11 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                                         )
                                         .child(spacer())
                                         .child(
-                                            ui::button_sm(
+                                            ui::button_sm_icon(
                                                 p,
                                                 "gl-extract-names",
-                                                "✨ Auto-Extract Names",
+                                                crate::ui::icons::Icon::AiTranslate,
+                                                "Auto-Extract Names",
                                                 if s.segments.is_empty() {
                                                     BtnVariant::Disabled
                                                 } else {

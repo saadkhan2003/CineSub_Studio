@@ -255,10 +255,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                 .fill(p.accent_soft)
                 .child(ui::badge(p, format!("{bulk_n} selected"), BadgeVariant::Accent))
                 .child(
-                    ui::button_sm(
+                    ui::button_sm_icon(
                         p,
                         "blk-ai-fix",
-                        "✨ AI Fix Sel",
+                        crate::ui::icons::Icon::AiTranslate,
+                        "AI Fix Sel",
                         if s.is_running() { BtnVariant::Disabled } else { BtnVariant::Primary },
                     )
                     .help("Translate / AI-fix ONLY the checked cues (saves tokens)")

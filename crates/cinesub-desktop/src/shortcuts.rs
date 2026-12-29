@@ -1500,7 +1500,7 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
             ("Ctrl + Z / Y (⇧Z)", "Smart Undo / Redo (Subtitles OR ASSA & Logo)"),
             ("Ctrl + Shift + A", "1-Click Full Auto Episode (5-Stage Pipeline)"),
             ("Ctrl + Shift + X", "AI Fix + Translate All Cues"),
-            ("Ctrl + Shift + E", "✨ AI Scout New Names & Places (Living Memory)"),
+            ("Ctrl + Shift + E", "AI Scout New Names & Places (Living Memory)"),
             ("Ctrl + Shift + F", "AI Fix Single Translated Cue (with/without prompt)"),
             ("Ctrl + Shift + T / B", "Render 10s Test Clip · Render Full MP4"),
             ("Ctrl + Alt + S / G", "Auto-Sync to Audio · Rescue Missing Speech Gaps"),
@@ -1681,19 +1681,16 @@ pub fn shortcuts_modal_overlay(s: &State, p: &Palette) -> El {
         .key("shortcuts-modal-dialog")
         .w(p.sz(920.0).min(1160.0))
         .h(p.sz(640.0).min(760.0))
-        .padding(18.0)
-        .gap(12.0)
-        .radius(p.r_md)
+        .padding(24.0)
+        .gap(14.0)
+        .radius(24.0)
         .fill(p.popover)
-        .border(1.0, p.border_strong)
-        .box_shadow(rune::Shadow {
-            x: 0.0,
-            y: 14.0,
-            blur: 40.0,
-            spread: 0.0,
-            color: ui::rgba(0, 0, 0, 0.55),
-            inset: false,
-        })
+        .border(1.0, p.border)
+        .shadow(
+            12.0,
+            36.0,
+            ui::rgba(0, 0, 0, if p.is_light { 0.18 } else { 0.56 }),
+        )
         .child(
             row()
                 .w_full()

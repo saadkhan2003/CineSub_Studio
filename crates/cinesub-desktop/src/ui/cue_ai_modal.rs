@@ -156,11 +156,16 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
     let modal_card = col()
         .key("cue-ai-modal-card")
         .w(p.sz(780.0))
-        .padding(18.0)
-        .gap(12.0)
-        .radius(p.r_md)
-        .fill(p.card)
-        .border(1.0, p.border_strong)
+        .padding(24.0)
+        .gap(14.0)
+        .radius(24.0)
+        .fill(p.popover)
+        .border(1.0, p.border)
+        .shadow(
+            12.0,
+            36.0,
+            ui::rgba(0, 0, 0, if p.is_light { 0.18 } else { 0.56 }),
+        )
         .on_press(|_s: &mut State| {})
         // Header
         .child(

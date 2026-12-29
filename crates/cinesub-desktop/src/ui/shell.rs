@@ -232,7 +232,7 @@ fn top_header(s: &State, p: &Palette) -> El {
     let mut bar = row()
         .key("top-header")
         .w_full()
-        .h(p.sz(52.0))
+        .h(p.sz(54.0))
         .px(12.0)
         .gap(6.0)
         .center_y()

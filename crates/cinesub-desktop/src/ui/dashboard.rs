@@ -131,15 +131,27 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                 .w_full()
                 .gap(8.0)
                 .child(
-                    ui::button(p, "dash-run-now", "▶ Transcribe", BtnVariant::Primary)
-                        .grow(1.1)
-                        .on_press(|s: &mut State| s.start_transcription()),
+                    ui::button_icon(
+                        p,
+                        "dash-run-now",
+                        crate::ui::icons::Icon::Play,
+                        "Transcribe",
+                        BtnVariant::Primary,
+                    )
+                    .grow(1.1)
+                    .on_press(|s: &mut State| s.start_transcription()),
                 )
                 .child(
-                    ui::button(p, "dash-full-auto", "⚡ Full Auto", BtnVariant::AccentSoft)
-                        .grow(1.1)
-                        .help("1-Click Commercial Pipeline: Transcribe → AI Fix & Translate → QC Fix → Burn MP4")
-                        .on_press(|s: &mut State| s.start_full_auto_episode()),
+                    ui::button_icon(
+                        p,
+                        "dash-full-auto",
+                        crate::ui::icons::Icon::Wand,
+                        "Full Auto",
+                        BtnVariant::AccentSoft,
+                    )
+                    .grow(1.1)
+                    .help("1-Click Commercial Pipeline: Transcribe → AI Fix & Translate → QC Fix → Burn MP4")
+                    .on_press(|s: &mut State| s.start_full_auto_episode()),
                 )
                 .child(
                     ui::button(p, "dash-go-studio", "Studio", BtnVariant::Outline)

@@ -238,10 +238,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
                 .gap(4.0)
                 .center_y()
                 .child(
-                    ui::button_sm(
+                    ui::button_sm_icon(
                         p,
                         "tl-auto-sync-audio",
-                        format!("⚡ Auto-Sync (±{:.0}s)", s.sync_max_offset_s),
+                        crate::ui::icons::Icon::Wand,
+                        format!("Auto-Sync (±{:.0}s)", s.sync_max_offset_s),
                         if has_cues && s.waveform_peaks.len() >= 32 {
                             BtnVariant::AccentSoft
                         } else {

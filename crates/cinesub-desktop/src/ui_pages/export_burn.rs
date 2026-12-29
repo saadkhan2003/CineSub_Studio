@@ -453,10 +453,11 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     .on_press(|s: &mut State| s.start_burn_mp4()),
                 )
                 .child(
-                    ui::button(
+                    ui::button_icon(
                         p,
                         "eb-test-10s",
-                        "⚡ Test 10s Clip",
+                        crate::ui::icons::Icon::Play,
+                        "Test 10s Clip",
                         if can_burn { BtnVariant::AccentSoft } else { BtnVariant::Disabled },
                     )
                     .grow(0.85)

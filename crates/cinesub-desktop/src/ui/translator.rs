@@ -266,10 +266,11 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                         .gap(6.0)
                         .center_y()
                         .child(
-                            ui::button_sm(
+                            ui::button_sm_icon(
                                 p,
                                 "tr-scout-entities",
-                                "✨ Scout New Names & Places",
+                                crate::ui::icons::Icon::AiTranslate,
+                                "Scout New Names & Places",
                                 if (!s.segments.is_empty() || !s.synopsis_input.text.trim().is_empty())
                                     && !s.is_running()
                                 {

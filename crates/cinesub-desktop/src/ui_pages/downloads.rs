@@ -365,7 +365,9 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                         .child(
                             text("100% free offline AI 21-language subtitle translator & proofreader")
                                 .font(p.font_small())
-                                .color(p.fg_muted),
+                                .color(p.fg_muted)
+                                .w_full()
+                                .wrap(),
                         ),
                 )
                 .child(ollama_action),

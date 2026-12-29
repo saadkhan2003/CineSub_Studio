@@ -361,16 +361,8 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                                         } else {
                                             el().w(0.0)
                                         })
-                                        .child(if proj.has_logo || proj.blur_mask_count > 0 {
-                                            ui::badge(
-                                                p,
-                                                match (proj.has_logo, proj.blur_mask_count) {
-                                                    (true, n) if n > 0 => format!("Logo + {n} Mosaic"),
-                                                    (true, _) => "Logo".to_string(),
-                                                    (false, n) => format!("{n} Mosaic"),
-                                                },
-                                                BadgeVariant::Secondary,
-                                            )
+                                        .child(if proj.has_logo {
+                                            ui::badge(p, "Logo", BadgeVariant::Secondary)
                                         } else {
                                             el().w(0.0)
                                         }),

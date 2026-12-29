@@ -312,7 +312,6 @@ impl State {
         let style = self.settings.ass_style.clone();
         let logo = self.settings.logo.clone();
         let logo_aspect = self.logo_aspect;
-        let blur_masks = self.settings.blur_masks.clone();
         let encoder = self.settings.video_encoder;
         let quality = self.settings.render_quality;
         let extra = self.current_render_extra_options(None);
@@ -323,13 +322,8 @@ impl State {
         self.burn_running = true;
         self.burn_progress = None;
         self.toast = None;
-        let active_blurs = blur_masks.iter().filter(|m| m.enabled).count();
         self.status = JobStatus::Running {
-            stage: if active_blurs > 0 && logo.enabled && !logo.logo_path.trim().is_empty() {
-                format!("Rendering MP4 ({} + {} Mask + Logo)...", track.short_label(), active_blurs)
-            } else if active_blurs > 0 {
-                format!("Rendering MP4 ({} + {} Blur Mask)...", track.short_label(), active_blurs)
-            } else if logo.enabled && !logo.logo_path.trim().is_empty() {
+            stage: if logo.enabled && !logo.logo_path.trim().is_empty() {
                 format!("Rendering MP4 ({} + Logo)...", track.short_label())
             } else {
                 format!("Rendering MP4 ({} subtitles)...", track.short_label())
@@ -363,7 +357,7 @@ impl State {
                     &style,
                     &logo,
                     logo_aspect,
-                    &blur_masks,
+                    &[],
                     encoder,
                     quality,
                     &extra,

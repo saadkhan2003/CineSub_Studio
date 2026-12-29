@@ -1,184 +1,11 @@
 use crate::shadcn::{self as ui, BadgeVariant, Palette};
-use crate::state::{OverlayStudioTab, State};
-use super::canvas_edit::{logo_target, mask_draw_target, mask_target, subtitle_arrange_target};
-use cinesub_core::edit::{BlurEffectStyle, MaskShape, MosaicQuality, MosaicShape, VideoBlurMask};
+use crate::state::State;
+use super::canvas_edit::{logo_target, subtitle_arrange_target};
 use cinesub_core::subtitle::{AssAlignment, AssEffect, AssStyleConfig, BurnTrackMode, TranscriptSegment};
 use std::cell::RefCell;
 use rune::{Color, El, Pixels, SurfaceFit, col, el, row, spacer, text};
 
-/// Generates a crisp pixel-mosaic tile preview texture reflecting all 12 Premiere/Resolve
-/// Mosaic versions (`Premiere Sharp`, `Fine HD`, `Soft Blend`, `Glass Block`, `Grid Tiles`,
-/// `Heavy Censor`, `Cinema Pop`, `Diamond 45°`, `Crystallize`, `Scanline TV`, `Noir B&W`,
-/// `Mosaic + Blur`), Tile Shape, Mask Geometry (`Rectangle` vs `Ellipse`), Feather, and Opacity.
-fn render_mosaic_preview_pixels(mw: u32, mh: u32, mask: &VideoBlurMask) -> Pixels {
-    let quality = mask.mosaic_quality;
-    let shape = mask.mosaic_shape;
-    let (pw, ph) = mask.resolve_mosaic_blocks(mw, mh);
-    let cols = pw.clamp(3, 52) as usize;
-    let rows = ph.clamp(2, 28) as usize;
-    let cell_w = match shape {
-        MosaicShape::WideBricks => 12usize,
-        MosaicShape::TallStrips => 6usize,
-        MosaicShape::Square => 8usize,
-    };
-    let cell_h = match shape {
-        MosaicShape::WideBricks => 6usize,
-        MosaicShape::TallStrips => 12usize,
-        MosaicShape::Square => 8usize,
-    };
-    let w = (cols * cell_w).max(24);
-    let h = (rows * cell_h).max(16);
-    let mut buf = vec![0u8; w * h * 4];
-    let op_scale = (mask.mask_opacity_pct.clamp(10, 100) as f32) / 100.0;
-    let feather_frac = if mask.feather_px >= 2 {
-        (mask.feather_px as f32 / (mw.min(mh).max(16) as f32)).clamp(0.04, 0.35)
-    } else {
-        0.0
-    };
-    let soft_mode = !mask.sharp_colors || matches!(quality, MosaicQuality::SoftBlend | MosaicQuality::MosaicBlur);
-    let is_diamond = quality == MosaicQuality::Diamond;
-    let is_ellipse = mask.mask_shape == MaskShape::Ellipse;
-
-    for py in 0..h {
-        for px in 0..w {
-            let (r, c, dx, dy) = if is_diamond {
-                // 45° rotated diamond tile coordinates
-                let u = (px as i32 + py as i32).unsigned_abs() as usize;
-                let v = (px as i32 - py as i32 + h as i32).unsigned_abs() as usize;
-                let side = cell_w.min(cell_h).max(6);
-                (u / side, v / side, u % side, v % side)
-            } else {
-                (py / cell_h, px / cell_w, px % cell_w, py % cell_h)
-            };
-
-            let hash = ((r * 73 + c * 151 + (r ^ c) * 37) % 7) as u8;
-            let (mut rr, mut gg, mut bb, mut alpha) = match quality {
-                MosaicQuality::Crystal => {
-                    let b = 46u8.saturating_add(hash.saturating_mul(22));
-                    (b, b.saturating_add(4), b.saturating_add(10), if (r + c) % 2 == 0 { 176 } else { 146 })
-                }
-                MosaicQuality::FineHd => {
-                    let b = 62u8.saturating_add(hash.saturating_mul(16));
-                    (b, b.saturating_add(6), b.saturating_add(12), 152)
-                }
-                MosaicQuality::SoftBlend => {
-                    let b = 78u8.saturating_add(hash.saturating_mul(14));
-                    (b, b.saturating_add(8), b.saturating_add(14), 146)
-                }
-                MosaicQuality::GlassBlock => {
-                    let b = 135u8.saturating_add(hash.saturating_mul(14));
-                    (b, b.saturating_add(8), b.saturating_add(16), 124)
-                }
-                MosaicQuality::GridTiles => {
-                    let b = 48u8.saturating_add(hash.saturating_mul(20));
-                    (b, b.saturating_add(6), b.saturating_add(14), 168)
-                }
-                MosaicQuality::HeavyBlock => {
-                    let b = 32u8.saturating_add(hash.saturating_mul(26));
-                    (b, b.saturating_add(2), b.saturating_add(6), 210)
-                }
-                MosaicQuality::CinemaPop => {
-                    let pal: [(u8, u8, u8); 7] = [
-                        (126, 94, 60),
-                        (70, 112, 146),
-                        (150, 118, 70),
-                        (58, 88, 120),
-                        (166, 136, 86),
-                        (94, 72, 108),
-                        (92, 128, 110),
-                    ];
-                    let (cr, cg, cb) = pal[hash as usize];
-                    (cr, cg, cb, 180)
-                }
-                MosaicQuality::Diamond => {
-                    let b = 66u8.saturating_add(hash.saturating_mul(20));
-                    (b, b.saturating_add(12), b.saturating_add(26), if (r + c) % 2 == 0 { 176 } else { 142 })
-                }
-                MosaicQuality::Crystallize => {
-                    let pal: [(u8, u8, u8); 7] = [
-                        (62, 82, 104),
-                        (94, 114, 134),
-                        (124, 108, 88),
-                        (48, 66, 88),
-                        (144, 128, 104),
-                        (78, 96, 112),
-                        (108, 92, 82),
-                    ];
-                    let (cr, cg, cb) = pal[hash as usize];
-                    (cr, cg, cb, 188)
-                }
-                MosaicQuality::ScanlineTv => {
-                    let b = 52u8.saturating_add(hash.saturating_mul(18));
-                    let dark_line = py % 3 == 0;
-                    if dark_line {
-                        (b / 3, b / 3, (b / 3).saturating_add(6), 205)
-                    } else {
-                        (b, b.saturating_add(8), b.saturating_add(16), 165)
-                    }
-                }
-                MosaicQuality::NoirMono => {
-                    let b = 42u8.saturating_add(hash.saturating_mul(24));
-                    (b, b, b, 195)
-                }
-                MosaicQuality::MosaicBlur => {
-                    let b = 86u8.saturating_add(hash.saturating_mul(12));
-                    (b, b.saturating_add(6), b.saturating_add(12), 132)
-                }
-            };
-
-            let edge = dx == 0 || dy == 0;
-            if matches!(quality, MosaicQuality::GridTiles | MosaicQuality::GlassBlock) && edge {
-                rr = 235;
-                gg = 240;
-                bb = 250;
-                alpha = if quality == MosaicQuality::GridTiles { 195 } else { 145 };
-            } else if quality == MosaicQuality::Crystallize && edge {
-                rr = rr / 2;
-                gg = gg / 2;
-                bb = bb / 2;
-                alpha = 215;
-            } else if is_diamond && edge {
-                rr = rr.saturating_add(36);
-                gg = gg.saturating_add(36);
-                bb = bb.saturating_add(42);
-            } else if !soft_mode && edge {
-                rr = rr.saturating_add(10);
-                gg = gg.saturating_add(10);
-                bb = bb.saturating_add(10);
-            }
-
-            // Apply Mask Shape (Ellipse) + Mask Feather + Mask Opacity into preview alpha
-            let nx = ((px as f32 + 0.5) / (w as f32)) * 2.0 - 1.0;
-            let ny = ((py as f32 + 0.5) / (h as f32)) * 2.0 - 1.0;
-            let mut mask_cov = 1.0f32;
-            if is_ellipse {
-                let dist = (nx * nx + ny * ny).sqrt();
-                let inner = (1.0 - feather_frac * 2.0).max(0.1);
-                if dist >= 1.0 {
-                    mask_cov = 0.0;
-                } else if dist > inner {
-                    mask_cov = ((1.0 - dist) / (1.0 - inner).max(0.01)).clamp(0.0, 1.0);
-                }
-            } else if feather_frac > 0.001 {
-                let edge_dist = (1.0 - nx.abs()).min(1.0 - ny.abs());
-                let f2 = feather_frac * 2.0;
-                if edge_dist < f2 {
-                    mask_cov = (edge_dist / f2).clamp(0.0, 1.0);
-                }
-            }
-
-            let final_a = ((alpha as f32) * op_scale * mask_cov).round().clamp(0.0, 255.0) as u8;
-            let idx = (py * w + px) * 4;
-            buf[idx] = rr;
-            buf[idx + 1] = gg;
-            buf[idx + 2] = bb;
-            buf[idx + 3] = final_a;
-        }
-    }
-    Pixels::from_rgba(w as u32, h as u32, buf)
-}
-
-// ─── Shared Large 16:9 WYSIWYG Preview Stage (ASSA Designer & Logo Studio) ───
+// ─── Shared Large 16:9 WYSIWYG Preview Stage (ASSA & Logo Designer) ──────────
 
 pub(super) fn wysiwyg_stage(
     s: &State,
@@ -977,106 +804,6 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
     }
 }
 
-/// Appends all enabled & time-visible localized Video Blur / Frosted Glass / Mosaic / Solid masks
-/// onto a 1:1 aspect-locked video canvas using Rune's native Vulkan GPU `.backdrop_blur(...)`!
-pub fn append_blur_mask_overlays(
-    mut frame: El,
-    s: &State,
-    p: &Palette,
-    key_prefix: &str,
-    interactive: bool,
-    blur_scale: f32,
-) -> El {
-    let (vw, vh) = s.video_size;
-    let vw_f = vw.max(16) as f32;
-    let vh_f = vh.max(16) as f32;
-
-    for mask in &s.settings.blur_masks {
-        if !mask.visible_at(s.player_time_s) {
-            continue;
-        }
-        let id = mask.id;
-        let (mx, my, mw, mh) = mask.resolve_rect_at(vw, vh, s.player_time_s);
-        let left_f = (mx as f32 / vw_f).clamp(0.0, 0.985);
-        let top_f = (my as f32 / vh_f).clamp(0.0, 0.985);
-        let right_inset = (1.0 - ((mx + mw as i32) as f32 / vw_f)).clamp(0.0, 0.985);
-        let bottom_inset = (1.0 - ((my + mh as i32) as f32 / vh_f)).clamp(0.0, 0.985);
-        let (tr, tg, tb) = mask.resolved_tint_rgb();
-        let tint_a = (mask.tint_opacity_pct as f32 / 100.0).clamp(0.0, 1.0);
-        let sigma_pt = (mask.blur_strength as f32 * blur_scale).clamp(2.5, 32.0);
-        let radius_pt = if mask.mask_shape == MaskShape::Ellipse {
-            999.0
-        } else {
-            (mask.corner_radius as f32 * blur_scale).clamp(0.0, 26.0)
-        };
-        let is_selected = interactive
-            && s.overlay_tab == OverlayStudioTab::BlurMasks
-            && s.selected_blur_mask_id == Some(id);
-
-        let target = el()
-            .key(format!("{key_prefix}-bmask-{id}"))
-            .pin_frac(Some(left_f), Some(top_f), Some(right_inset), Some(bottom_inset));
-        let mut region = el().key("effect").w_full().h_full()
-            .radius(radius_pt)
-            .clip_rounded(radius_pt);
-
-        match mask.style {
-            BlurEffectStyle::FrostedGlass => {
-                region = region
-                    .backdrop_blur(sigma_pt)
-                    .fill(ui::rgba(tr, tg, tb, tint_a.max(0.08)));
-                if !is_selected && mask.border_enabled {
-                    region = region.border(1.0, ui::rgba(255, 255, 255, 0.36));
-                }
-            }
-            BlurEffectStyle::GaussianBlur => {
-                region = region
-                    .backdrop_blur(sigma_pt)
-                    .fill(ui::rgba(255, 255, 255, 0.02));
-                if !is_selected && interactive {
-                    region = region.border(1.0, ui::rgba(255, 255, 255, 0.22));
-                }
-            }
-            BlurEffectStyle::Pixelate => {
-                let mosaic_px = render_mosaic_preview_pixels(mw, mh, mask);
-                if matches!(
-                    mask.mosaic_quality,
-                    MosaicQuality::GlassBlock | MosaicQuality::MosaicBlur
-                ) {
-                    region = region.backdrop_blur(if mask.mosaic_quality == MosaicQuality::MosaicBlur {
-                        7.0
-                    } else {
-                        4.0
-                    });
-                }
-                region = region.child(
-                    el().pin_frac(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                        .pixels_fit(&mosaic_px, SurfaceFit::Fill),
-                );
-                if !is_selected && (mask.border_enabled || interactive) {
-                    region = region.border(1.0, ui::rgba(255, 255, 255, 0.28));
-                }
-            }
-            BlurEffectStyle::SolidCover => {
-                region = region.fill(ui::rgba(tr, tg, tb, tint_a.max(0.12)));
-                if !is_selected && mask.border_enabled {
-                    region = region.border(1.0, ui::rgba(255, 255, 255, 0.30));
-                }
-            }
-        }
-
-        let target = target.child(region);
-        let target = if interactive {
-            mask_target(target, id, (mx, my, mw, mh), is_selected, p.accent)
-        } else {
-            target
-        };
-        frame = frame.child(target);
-    }
-
-    frame
-}
-
 pub(super) fn wysiwyg_stage_sized(
     s: &State,
     p: &Palette,
@@ -1181,9 +908,6 @@ pub(super) fn wysiwyg_stage_sized(
         );
     }
 
-    // 1:1 Localized Video Blur / Frosted Glass / Mosaic Masks (rendered UNDER logo & subtitles!)
-    frame = append_blur_mask_overlays(frame, s, p, key_prefix, show_logo_border, 0.45);
-
     let live_logo_op = s
         .settings
         .logo
@@ -1207,7 +931,7 @@ pub(super) fn wysiwyg_stage_sized(
                     .rotate(s.settings.logo.rotation_deg.to_radians())
                     .pixels_fit(pixels, SurfaceFit::Fill),
             );
-        let target = if show_logo_border && s.overlay_tab != OverlayStudioTab::BlurMasks {
+        let target = if show_logo_border {
             logo_target(target, rect, p.accent)
         } else {
             target
@@ -1294,10 +1018,6 @@ pub(super) fn wysiwyg_stage_sized(
                 .pin_frac(Some(0.012), Some(0.02), None, None)
                 .child(ui::badge(p, label, BadgeVariant::Accent)),
         );
-    }
-
-    if show_logo_border && s.overlay_tab == OverlayStudioTab::BlurMasks && s.draw_mask {
-        frame = frame.child(mask_draw_target(s, p.accent));
     }
 
     el().key(format!("{key_prefix}-stage"))

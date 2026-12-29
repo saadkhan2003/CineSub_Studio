@@ -42,7 +42,7 @@ const TOUR_STEPS: &[TourStep] = &[
     TourStep {
         page_tag: "5/6 · ASSA DESIGNER",
         title: "Live 1:1 Broadcast Typography & Watermarks",
-        body: "Design broadcast .ASS subtitles (including authentic Urdu Nastaleeq calligraphy, custom borders, shadows & opaque boxes) by dragging directly on the live 1:1 video canvas. Switch to Logo & Mosaic (Alt+5) for animated watermarks & pixelate masks.",
+        body: "Design broadcast .ASS subtitles (including authentic Urdu Nastaleeq calligraphy, custom borders, shadows & opaque boxes) and drag-and-drop Logo Watermarks together on the same live 1:1 video canvas.",
         tip: "Pro tip: Every visual parameter supports instant Undo/Redo (Ctrl+Z / Ctrl+Y) and per-field reset.",
         shortcut: "Alt+4 ASSA · Alt+5 Logo",
     },

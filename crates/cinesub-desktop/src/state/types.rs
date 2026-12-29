@@ -18,7 +18,6 @@ pub enum NavPage {
     Studio,
     BatchQueue,
     AssaDesigner,
-    LogoStudio,
     ExportBurn,
     SyncTiming,
     EditQc,
@@ -35,8 +34,7 @@ impl NavPage {
             Self::Dashboard => "Dashboard",
             Self::Studio => "Studio",
             Self::BatchQueue => "Batch Queue",
-            Self::AssaDesigner => "ASSA Designer",
-            Self::LogoStudio => "Logo & Mosaic",
+            Self::AssaDesigner => "ASSA & Logo Designer",
             Self::ExportBurn => "Export & Burn",
             Self::SyncTiming => "Sync & Timing",
             Self::EditQc => "Edit & QC",
@@ -155,9 +153,9 @@ pub enum ExportPreviewMode {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum OverlayStudioTab {
-    Logo,
-    BlurMasks,
+pub enum AssaDesignTab {
+    SubtitleStyle,
+    LogoWatermark,
 }
 
 #[derive(Clone, Debug)]
@@ -517,7 +515,6 @@ pub struct RecentProjectSummary {
     pub cues: usize,
     pub translated: usize,
     pub has_logo: bool,
-    pub blur_mask_count: usize,
     pub qc_pass_pct: u8,
     pub has_rendered_mp4: bool,
     pub exists_on_disk: bool,
@@ -568,7 +565,6 @@ pub(super) fn scan_recent_projects() -> Vec<RecentProjectSummary> {
             .rendered_mp4
             .as_deref()
             .is_some_and(|rp| !rp.trim().is_empty() && Path::new(rp).exists());
-        let blur_mask_count = proj.blur_masks.iter().filter(|m| m.enabled).count();
         let qc_pass_pct = if proj.segments.is_empty() {
             0
         } else if proj.qc_pass_pct > 0 {
@@ -587,7 +583,6 @@ pub(super) fn scan_recent_projects() -> Vec<RecentProjectSummary> {
                 cues: proj.segments.len(),
                 translated,
                 has_logo: proj.logo.enabled && !proj.logo.logo_path.trim().is_empty(),
-                blur_mask_count,
                 qc_pass_pct,
                 has_rendered_mp4,
                 exists_on_disk,

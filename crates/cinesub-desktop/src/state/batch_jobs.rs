@@ -84,7 +84,8 @@ impl State {
                 self.page = NavPage::Studio;
             } else if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg") {
                 self.load_logo_from_path(first);
-                self.page = NavPage::LogoStudio;
+                self.assa_tab = super::AssaDesignTab::LogoWatermark;
+                self.page = NavPage::AssaDesigner;
             } else {
                 self.open_media_workspace(first);
                 self.page = NavPage::Studio;
@@ -166,7 +167,6 @@ impl State {
         let style = self.settings.ass_style.clone();
         let logo = self.settings.logo.clone();
         let logo_aspect = self.logo_aspect;
-        let blur_masks = self.settings.blur_masks.clone();
         let encoder = self.settings.video_encoder;
         let quality = self.settings.render_quality;
         let extra_render = self.current_render_extra_options(None);
@@ -407,7 +407,7 @@ impl State {
                                 &style,
                                 &logo,
                                 logo_aspect,
-                                &blur_masks,
+                                &[],
                                 encoder,
                                 quality,
                                 &extra_render,

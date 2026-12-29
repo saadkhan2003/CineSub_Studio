@@ -84,21 +84,10 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         None
     };
 
-    let active_blurs = s.settings.blur_masks.iter().filter(|m| m.enabled).count();
     let logo_on = s.settings.logo.enabled && !s.settings.logo.logo_path.trim().is_empty();
-    let logo_badge = if logo_on && active_blurs > 0 {
+    let assa_badge = if logo_on {
         Some(SidebarBadge::Live {
-            label: format!("+{active_blurs}"),
-            emerald: true,
-        })
-    } else if active_blurs > 0 {
-        Some(SidebarBadge::Live {
-            label: format!("{active_blurs}"),
-            emerald: true,
-        })
-    } else if logo_on {
-        Some(SidebarBadge::Live {
-            label: "ON".to_string(),
+            label: "LOGO".to_string(),
             emerald: true,
         })
     } else {
@@ -240,18 +229,8 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             t(loc, "nav.assa"),
             NavPage::AssaDesigner,
             s.page == NavPage::AssaDesigner,
-            None,
+            assa_badge,
             "⌥4",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-logo",
-            Icon::LogoMosaic,
-            t(loc, "nav.logo"),
-            NavPage::LogoStudio,
-            s.page == NavPage::LogoStudio,
-            logo_badge,
-            "⌥5",
         ))
         .child(sidebar_item(
             p,
@@ -261,7 +240,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             NavPage::ExportBurn,
             s.page == NavPage::ExportBurn,
             export_badge,
-            "⌥6",
+            "⌥5",
         ))
         .child(sidebar_group_label(p, t(loc, "grp.tools"), true))
         .child(sidebar_item(

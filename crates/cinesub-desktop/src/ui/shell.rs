@@ -14,7 +14,7 @@ use crate::shortcuts::{handle_global_key, shortcuts_modal_overlay};
 use crate::state::{ActiveSplitter, JobStatus, NavPage, State};
 use crate::ui_pages::{
     page_assa_designer, page_compare_merge, page_downloads, page_edit_qc, page_export_burn,
-    page_logo_studio, page_sync_timing,
+    page_sync_timing,
 };
 use crate::ui_settings::page_settings;
 use cinesub_core::glossary::SeriesPreset;
@@ -41,7 +41,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         NavPage::Studio => page_studio(s, &p, win_size),
         NavPage::BatchQueue => page_batch_queue(s, &p),
         NavPage::AssaDesigner => page_assa_designer(s, &p),
-        NavPage::LogoStudio => page_logo_studio(s, &p),
         NavPage::ExportBurn => page_export_burn(s, &p),
         NavPage::SyncTiming => page_sync_timing(s, &p),
         NavPage::EditQc => page_edit_qc(s, &p),

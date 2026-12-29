@@ -3,7 +3,7 @@ use super::shell::truncate_middle;
 use super::studio_layouts::MonitorSizing;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{State, StudioDockTab};
-use crate::ui_pages::{SubtitleOverlayCfg, append_blur_mask_overlays, subtitle_overlay};
+use crate::ui_pages::{SubtitleOverlayCfg, subtitle_overlay};
 use cinesub_core::subtitle::{BurnTrackMode, format_short_ts};
 use rune::{Color, Cursor, Drag, El, Phase, SurfaceFit, Tx, col, el, row, text};
 
@@ -316,8 +316,7 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
         );
     }
 
-    // 1:1 Localized Video Blur / Frosted Glass Masks INSIDE video_frame (UNDER logo & subtitles!)
-    video_frame = append_blur_mask_overlays(video_frame, s, p, "stage", false, 0.30);
+    // Live Logo Watermark rendered directly inside video_frame.
 
     // 1:1 Pixel-Exact Free-Drag Logo Overlay INSIDE video_frame (never in black pillarbox!)
     if s.settings.logo.enabled && s.settings.logo.visible_at(s.player_time_s) {

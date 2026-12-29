@@ -19,7 +19,7 @@ mod video_export;
 pub use poll::poll;
 pub use types::{
     ActiveSplitter, AssaBgMode, BgMessage, CompareFilter, CueDragMode, DesignSnapshot,
-    ExportPreviewMode, HistoryEntry, JobStatus, NavPage, OverlayStudioTab, QueueItem,
+    ExportPreviewMode, HistoryEntry, JobStatus, NavPage, AssaDesignTab, QueueItem,
     QueueItemStatus, RecentProjectSummary, RecoverySession, SegmentFilter, SettingsTab,
     StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
 };
@@ -92,13 +92,6 @@ pub(crate) enum OverlayCanvasDrag {
         action: OverlayCanvasAction,
         box_points: [f32; 2],
         start: [f32; 2],
-    },
-    Mask {
-        id: u32,
-        original: cinesub_core::edit::VideoBlurMask,
-        rect: (i32, i32, u32, u32),
-        resize: Option<[f32; 2]>,
-        box_points: [f32; 2],
     },
 }
 
@@ -206,7 +199,7 @@ pub struct State {
     pub logo_h_input: TextEdit,
     pub logo_start_input: TextEdit,
     pub logo_end_input: TextEdit,
-    pub overlay_tab: OverlayStudioTab,
+    pub assa_tab: AssaDesignTab,
     pub selected_blur_mask_id: Option<u32>,
     pub blur_label_input: TextEdit,
     pub blur_x_input: TextEdit,
@@ -230,8 +223,6 @@ pub struct State {
     pub(crate) ass_canvas_tool: Option<AssCanvasTool>,
     pub(crate) ass_canvas_drag: Option<AssCanvasDrag>,
     pub(crate) overlay_canvas_drag: Option<OverlayCanvasDrag>,
-    pub(crate) draw_mask: bool,
-    pub(crate) mask_draw_rect: Option<[f32; 4]>,
     pub system_fonts: Vec<String>,
     video_export_picker: Option<video_export::VideoExportPicker>,
     pub burn_running: bool,
@@ -621,7 +612,7 @@ impl State {
             logo_h_input,
             logo_start_input,
             logo_end_input,
-            overlay_tab: OverlayStudioTab::Logo,
+            assa_tab: AssaDesignTab::SubtitleStyle,
             selected_blur_mask_id: None,
             blur_label_input: TextEdit::default(),
             blur_x_input: TextEdit::default(),
@@ -645,8 +636,6 @@ impl State {
             ass_canvas_tool: Some(AssCanvasTool::Arrange),
             ass_canvas_drag: None,
             overlay_canvas_drag: None,
-            draw_mask: false,
-            mask_draw_rect: None,
             system_fonts,
             video_export_picker: None,
             burn_running: false,

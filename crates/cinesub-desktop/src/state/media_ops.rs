@@ -357,6 +357,7 @@ impl State {
         }
     }
 
+    #[allow(dead_code)]
     pub fn add_mask_keyframe_at_playhead(&mut self) {
         let t = (self.player_time_s * 100.0).round() / 100.0;
         if let Some(mask) = self.selected_blur_mask_mut() {
@@ -389,6 +390,7 @@ impl State {
         }
     }
 
+    #[allow(dead_code)]
     pub fn remove_mask_keyframe(&mut self, kf_idx: usize) {
         if let Some(mask) = self.selected_blur_mask_mut() {
             if kf_idx < mask.keyframes.len() {
@@ -546,7 +548,6 @@ impl State {
         let style = self.settings.ass_style.clone();
         let logo = self.settings.logo.clone();
         let logo_aspect = self.logo_aspect;
-        let blur_masks = self.settings.blur_masks.clone();
         let encoder = self.settings.video_encoder;
         let quality = self.settings.render_quality;
         let extra = self.current_render_extra_options(clip_range_s);
@@ -594,7 +595,7 @@ impl State {
                 &style,
                 &logo,
                 logo_aspect,
-                &blur_masks,
+                &[],
                 encoder,
                 quality,
                 &extra,

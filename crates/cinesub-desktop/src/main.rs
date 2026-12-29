@@ -416,16 +416,8 @@ fn scene_page_assa_designer(s: &mut State) {
 
 fn scene_page_logo_studio(s: &mut State) {
     scene_studio_style_logo(s);
-    s.page = NavPage::LogoStudio;
-}
-
-fn scene_page_blur_masks(s: &mut State) {
-    scene_studio_style_logo(s);
-    s.page = NavPage::LogoStudio;
-    s.add_blur_mask_preset("glass_tl");
-    s.add_blur_mask_preset("hardsub_bottom");
-    s.select_blur_mask(1);
-    s.overlay_tab = crate::state::OverlayStudioTab::BlurMasks;
+    s.page = NavPage::AssaDesigner;
+    s.assa_tab = crate::state::AssaDesignTab::LogoWatermark;
 }
 
 fn scene_page_export_burn(s: &mut State) {
@@ -698,7 +690,6 @@ fn main() {
             ("studio_export", scene_studio_export),
             ("page_assa", scene_page_assa_designer),
             ("page_logo", scene_page_logo_studio),
-            ("page_blur", scene_page_blur_masks),
             ("page_burn", scene_page_export_burn),
             ("page_sync", scene_page_sync_timing),
             ("page_edit_qc", scene_page_edit_qc),

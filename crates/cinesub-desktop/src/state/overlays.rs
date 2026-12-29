@@ -1,7 +1,6 @@
 use super::types::{DialogKind, run_native_file_dialog};
 use super::{
-    BgMessage, CompareFilter, ExportPreviewMode, OverlayStudioTab, State, StudioViewMode,
-    load_pixels_from_path,
+    BgMessage, CompareFilter, ExportPreviewMode, State, StudioViewMode, load_pixels_from_path,
 };
 use crate::settings::NamedAssPreset;
 use cinesub_core::edit::{
@@ -81,27 +80,20 @@ impl State {
     pub(crate) fn set_overlay_time_at_playhead(&mut self, end: bool) {
         self.sync_text_settings();
         let time = (self.player_time_s.max(0.0) * 1000.0).round() / 1000.0;
-        let is_mask = self.overlay_tab == OverlayStudioTab::BlurMasks;
-        let (start, finish) = if is_mask {
-            let Some(mask) = self.selected_blur_mask() else { return };
-            (mask.start_sec, mask.end_sec)
-        } else {
-            (self.settings.logo.start_sec, self.settings.logo.end_sec)
-        };
+        let (start, finish) = (self.settings.logo.start_sec, self.settings.logo.end_sec);
         if (end && time <= start.unwrap_or(0.0)) || (!end && finish.is_some_and(|finish| time >= finish)) {
-            self.toast = Some("Choose a start before the end of the overlay.".to_string());
+            self.toast = Some("Choose a start before the end of the logo overlay.".to_string());
             return;
         }
         let value = format!("{time:.3}");
-        match (is_mask, end) {
-            (true, true) => self.blur_end_input.replace_text(value),
-            (true, false) => self.blur_start_input.replace_text(value),
-            (false, true) => self.logo_end_input.replace_text(value),
-            (false, false) => self.logo_start_input.replace_text(value),
+        if end {
+            self.logo_end_input.replace_text(value);
+        } else {
+            self.logo_start_input.replace_text(value);
         }
         self.sync_text_settings();
         self.save_active_video_project();
-        self.toast = Some(format!("Overlay {} set to {time:.3} s.", if end { "end" } else { "start" }));
+        self.toast = Some(format!("Logo {} set to {time:.3} s.", if end { "end" } else { "start" }));
     }
 
     // ─── Localized Video Blur / Frosted-Glass Mask Helpers ────────────────────
@@ -111,6 +103,7 @@ impl State {
         self.settings.blur_masks.iter().find(|m| m.id == id)
     }
 
+    #[allow(dead_code)]
     pub fn selected_blur_mask_mut(&mut self) -> Option<&mut VideoBlurMask> {
         let id = self.selected_blur_mask_id?;
         self.settings.blur_masks.iter_mut().find(|m| m.id == id)
@@ -142,6 +135,7 @@ impl State {
         }
     }
 
+    #[allow(dead_code)]
     pub fn select_blur_mask(&mut self, id: u32) {
         if self.selected_blur_mask_id != Some(id) {
             self.sync_text_settings();
@@ -150,6 +144,7 @@ impl State {
         }
     }
 
+    #[allow(dead_code)]
     pub fn add_blur_mask_preset(&mut self, preset: &str) {
         self.sync_text_settings();
         let (vw, vh) = self.video_size;
@@ -218,6 +213,7 @@ impl State {
         self.insert_blur_mask(mask);
     }
 
+    #[allow(dead_code)]
     pub(crate) fn add_drawn_blur_mask(&mut self, x: i32, y: i32, width: u32, height: u32) {
         self.sync_text_settings();
         let (x, y, width, height) = self.fit_mask_rect(x, y, width, height);
@@ -235,17 +231,18 @@ impl State {
         });
     }
 
+    #[allow(dead_code)]
     fn insert_blur_mask(&mut self, mask: VideoBlurMask) {
         let label = mask.label.clone();
         self.selected_blur_mask_id = Some(mask.id);
         self.settings.blur_masks.push(mask);
-        self.overlay_tab = OverlayStudioTab::BlurMasks;
         self.sync_blur_inputs_from_selected();
         self.settings_dirty = true;
         self.save_active_video_project();
-        self.toast = Some(format!("Added “{label}”. Drag it to move or resize."));
+        self.toast = Some(format!("Added “{label}”."));
     }
 
+    #[allow(dead_code)]
     pub fn duplicate_selected_blur_mask(&mut self) {
         self.sync_text_settings();
         let Some(mut clone) = self.selected_blur_mask().cloned() else {
@@ -270,6 +267,7 @@ impl State {
         self.save_active_video_project();
     }
 
+    #[allow(dead_code)]
     pub fn delete_selected_blur_mask(&mut self) {
         let Some(id) = self.selected_blur_mask_id else {
             return;
@@ -282,11 +280,13 @@ impl State {
         self.toast = Some("Removed blur mask.".to_string());
     }
 
+    #[allow(dead_code)]
     fn fit_mask_rect(&self, x: i32, y: i32, width: u32, height: u32) -> (i32, i32, u32, u32) {
         VideoBlurMask { x_px: x, y_px: y, width_px: width, height_px: height, ..VideoBlurMask::default() }
             .resolve_rect(self.video_size.0, self.video_size.1)
     }
 
+    #[allow(dead_code)]
     pub(crate) fn set_blur_mask_rect(&mut self, id: u32, x: i32, y: i32, width: u32, height: u32) {
         let (x, y, width, height) = self.fit_mask_rect(x, y, width, height);
         if let Some(mask) = self.settings.blur_masks.iter_mut().find(|mask| mask.id == id) {
@@ -295,6 +295,7 @@ impl State {
         }
     }
 
+    #[allow(dead_code)]
     pub fn nudge_selected_blur_xy(&mut self, dx: i32, dy: i32) {
         let (vw, vh) = self.video_size;
         if let Some(m) = self.selected_blur_mask_mut() {
@@ -360,46 +361,21 @@ impl State {
         self.toast = Some("Removed logo overlay for this video.".to_string());
     }
 
-    /// Resets only the active Logo / Mosaic overlay layout (never wipes global settings/API keys).
+    /// Resets only the Logo Watermark overlay layout (never wipes global settings/API keys).
     pub fn reset_overlay_layout(&mut self) {
-        if self.overlay_tab == OverlayStudioTab::BlurMasks {
-            if self.selected_blur_mask().is_some() {
-                self.push_design_undo("Reset Mask Filter");
-            }
-            if let Some(m) = self.selected_blur_mask_mut() {
-                let (id, label, x, y, w, h) = (m.id, m.label.clone(), m.x_px, m.y_px, m.width_px, m.height_px);
-                *m = VideoBlurMask {
-                    id,
-                    label: label.clone(),
-                    x_px: x,
-                    y_px: y,
-                    width_px: w,
-                    height_px: h,
-                    ..VideoBlurMask::default()
-                };
-                self.sync_blur_inputs_from_selected();
-                self.ass_number_drafts.clear();
-                self.settings_dirty = true;
-                self.save_active_video_project();
-                self.toast = Some(format!("Reset filter & timing for “{label}” to defaults (Ctrl+Z to undo)."));
-            } else {
-                self.toast = Some("Select a mosaic/mask layer first to reset it.".to_string());
-            }
-        } else {
-            self.push_design_undo("Reset Logo Layout");
-            let keep_path = self.settings.logo.logo_path.clone();
-            let keep_enabled = self.settings.logo.enabled;
-            self.settings.logo = cinesub_core::edit::LogoOverlayConfig {
-                enabled: keep_enabled,
-                logo_path: keep_path,
-                ..cinesub_core::edit::LogoOverlayConfig::default()
-            };
-            self.sync_logo_inputs_from_settings();
-            self.ass_number_drafts.clear();
-            self.settings_dirty = true;
-            self.save_active_video_project();
-            self.toast = Some("Reset logo position, size, opacity & timing to defaults (Ctrl+Z to undo).".to_string());
-        }
+        self.push_design_undo("Reset Logo Layout");
+        let keep_path = self.settings.logo.logo_path.clone();
+        let keep_enabled = self.settings.logo.enabled;
+        self.settings.logo = cinesub_core::edit::LogoOverlayConfig {
+            enabled: keep_enabled,
+            logo_path: keep_path,
+            ..cinesub_core::edit::LogoOverlayConfig::default()
+        };
+        self.sync_logo_inputs_from_settings();
+        self.ass_number_drafts.clear();
+        self.settings_dirty = true;
+        self.save_active_video_project();
+        self.toast = Some("Reset logo position, size, opacity & timing to defaults (Ctrl+Z to undo).".to_string());
     }
 
     pub fn start_logo_picker(&mut self) {
@@ -815,7 +791,6 @@ impl State {
         let style = self.settings.ass_style.clone();
         let logo = self.settings.logo.clone();
         let logo_aspect = self.logo_aspect;
-        let blur_masks = self.settings.blur_masks.clone();
 
         self.exact_preview_loading = true;
         self.export_preview_mode = ExportPreviewMode::ExactFfmpegFrame;
@@ -835,7 +810,7 @@ impl State {
                 &style,
                 &logo,
                 logo_aspect,
-                &blur_masks,
+                &[],
             )
             .map(|(rgba, w, h)| (rgba, w, h, ts_s))
             .map_err(|e| format!("{e:#}"));

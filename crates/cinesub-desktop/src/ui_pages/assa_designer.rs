@@ -1,12 +1,14 @@
 use super::stage::wysiwyg_stage;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
-use crate::state::{AssCanvasTool, AssColorTarget, AssaBgMode, NavPage, State};
+use crate::state::{AssCanvasTool, AssColorTarget, AssaBgMode, AssaDesignTab, NavPage, State};
+use crate::ui::icons::Icon;
 use crate::ui::video_scrubber_bar;
+use crate::ui_tools::{style_logo_tab, visual_number_control, visual_optional_number_control};
+use cinesub_core::edit::{LogoPlacementMode, LogoPosition};
 use cinesub_core::subtitle::{
     AssAlignment, AssBorderStyle, AssColorPreset, AssEffect, ass_limits, format_short_ts,
 };
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
-use crate::ui_tools::{visual_number_control, visual_optional_number_control};
 use rune_headless::{Hsv, color_picker::ColorPicker};
 
 macro_rules! style_control {
@@ -29,6 +31,10 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
     // preview on this page update immediately on the same frame as typing.
     let live_style = s.live_ass_style();
     let style = &live_style;
+    let is_logo_tab = s.assa_tab == AssaDesignTab::LogoWatermark;
+    let (vw, vh) = s.video_size;
+    let (lx, ly, lw, lh) = s.settings.logo.resolve_rect(vw, vh, s.logo_aspect);
+    let logo_active = s.settings.logo.enabled && !s.settings.logo.logo_path.trim().is_empty();
 
     // Custom saved user presets
     let mut custom_list = col().w_full();
@@ -94,9 +100,23 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                         .w_full()
                         .center_y()
                         .gap(8.0)
-                        .child(text("Live .ASS Preview").font(p.font_h2()).color(p.fg))
-                        .child(spacer())
                         .child(
+                            text(if is_logo_tab {
+                                "Interactive 1:1 Video Canvas"
+                            } else {
+                                "Live .ASS & Logo Preview"
+                            })
+                            .font(p.font_h2())
+                            .color(p.fg),
+                        )
+                        .child(spacer())
+                        .child(if is_logo_tab {
+                            ui::badge(
+                                p,
+                                format!("X:{lx}  Y:{ly}  {lw}×{lh}px"),
+                                BadgeVariant::Accent,
+                            )
+                        } else {
                             row()
                                 .gap(4.0)
                                 .child(
@@ -187,15 +207,15 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                         s.settings_dirty = true;
                                         s.save_active_video_project();
                                     }),
-                                ),
-                        ),
+                                )
+                        }),
                 )
                 .child(wysiwyg_stage(
                     s,
                     p,
                     "assa-pv",
-                    false,
-                    true,
+                    is_logo_tab,
+                    !is_logo_tab,
                     Some(s.ass_preview_music),
                     Some(
                         s.settings.burn_track_mode == cinesub_core::subtitle::BurnTrackMode::Bilingual,
@@ -206,6 +226,8 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                     let has_cues = !s.segments.is_empty();
                     let dur_s = s.effective_duration_s().max(0.1);
                     let is_playing = s.player.as_ref().is_some_and(|pl| pl.is_playing());
+                    let can_set_logo_time =
+                        is_logo_tab && has_media && s.settings.logo.enabled && s.logo_pixels.is_some();
                     col()
                         .key("assa-video-transport")
                         .w_full()
@@ -234,10 +256,11 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                         .on_press(|s: &mut State| s.step_player_frames(-1)),
                                 )
                                 .child(
-                                    ui::button_sm(
+                                    ui::button_sm_icon(
                                         p,
                                         "as-tr-play",
-                                        if is_playing { "⏸" } else { "▶" },
+                                        if is_playing { Icon::Pause } else { Icon::Play },
+                                        "",
                                         if has_media {
                                             if is_playing {
                                                 BtnVariant::AccentSoft
@@ -248,6 +271,8 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                             BtnVariant::Disabled
                                         },
                                     )
+                                    .w(p.sz(34.0))
+                                    .px(0.0)
                                     .on_press(|s: &mut State| s.toggle_play()),
                                 )
                                 .child(
@@ -270,34 +295,181 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                     .color(p.fg_muted),
                                 )
                                 .child(spacer())
-                                .child(
-                                    ui::button_sm(
-                                        p,
-                                        "as-tr-prev-cue",
-                                        "◀ Cue",
-                                        if has_cues { BtnVariant::Outline } else { BtnVariant::Disabled },
-                                    )
-                                    .on_press(|s: &mut State| s.step_export_preview_cue(-1)),
-                                )
-                                .child(
-                                    ui::button_sm(
-                                        p,
-                                        "as-tr-next-cue",
-                                        "Cue ▶",
-                                        if has_cues { BtnVariant::Outline } else { BtnVariant::Disabled },
-                                    )
-                                    .on_press(|s: &mut State| s.step_export_preview_cue(1)),
-                                ),
+                                .child(if can_set_logo_time {
+                                    row()
+                                        .gap(4.0)
+                                        .child(
+                                            ui::button_sm(
+                                                p,
+                                                "lg-playhead-start",
+                                                "Set Start",
+                                                BtnVariant::Outline,
+                                            )
+                                            .help("Start the logo overlay at the preview playhead")
+                                            .on_press(|s: &mut State| {
+                                                s.set_overlay_time_at_playhead(false)
+                                            }),
+                                        )
+                                        .child(
+                                            ui::button_sm(
+                                                p,
+                                                "lg-playhead-end",
+                                                "Set End",
+                                                BtnVariant::Outline,
+                                            )
+                                            .help("End the logo overlay at the preview playhead")
+                                            .on_press(|s: &mut State| {
+                                                s.set_overlay_time_at_playhead(true)
+                                            }),
+                                        )
+                                } else {
+                                    row()
+                                        .gap(4.0)
+                                        .child(
+                                            ui::button_sm(
+                                                p,
+                                                "as-tr-prev-cue",
+                                                "◀ Cue",
+                                                if has_cues {
+                                                    BtnVariant::Outline
+                                                } else {
+                                                    BtnVariant::Disabled
+                                                },
+                                            )
+                                            .on_press(|s: &mut State| s.step_export_preview_cue(-1)),
+                                        )
+                                        .child(
+                                            ui::button_sm(
+                                                p,
+                                                "as-tr-next-cue",
+                                                "Cue ▶",
+                                                if has_cues {
+                                                    BtnVariant::Outline
+                                                } else {
+                                                    BtnVariant::Disabled
+                                                },
+                                            )
+                                            .on_press(|s: &mut State| s.step_export_preview_cue(1)),
+                                        )
+                                }),
                         )
                 })
-                .child(
+                .child(if is_logo_tab {
                     row()
                         .w_full()
                         .gap(5.0)
                         .center_y()
-                        .child(canvas_tool(s, p, AssCanvasTool::Arrange, "Arrange", "Move, resize, stretch and rotate the subtitle"))
-                        .child(canvas_tool(s, p, AssCanvasTool::BoxPadding, "Box", "Adjust background padding on the canvas"))
-                        .child(canvas_tool(s, p, AssCanvasTool::Shadow, "Shadow", "Move the subtitle shadow on the canvas"))
+                        .child(ui::section_label(p, "SNAP LOGO"))
+                        .child(
+                            ui::button_sm(p, "lg-snap-tl", "Top-Left", BtnVariant::Outline)
+                                .on_press(|s: &mut State| {
+                                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                                    s.settings.logo.position = LogoPosition::TopLeft;
+                                    s.sync_logo_inputs_from_settings();
+                                    s.settings_dirty = true;
+                                }),
+                        )
+                        .child(
+                            ui::button_sm(p, "lg-snap-tr", "Top-Right", BtnVariant::Outline)
+                                .on_press(|s: &mut State| {
+                                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                                    s.settings.logo.position = LogoPosition::TopRight;
+                                    s.sync_logo_inputs_from_settings();
+                                    s.settings_dirty = true;
+                                }),
+                        )
+                        .child(
+                            ui::button_sm(p, "lg-snap-bl", "Bottom-Left", BtnVariant::Outline)
+                                .on_press(|s: &mut State| {
+                                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                                    s.settings.logo.position = LogoPosition::BottomLeft;
+                                    s.sync_logo_inputs_from_settings();
+                                    s.settings_dirty = true;
+                                }),
+                        )
+                        .child(
+                            ui::button_sm(p, "lg-snap-br", "Bottom-Right", BtnVariant::Outline)
+                                .on_press(|s: &mut State| {
+                                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                                    s.settings.logo.position = LogoPosition::BottomRight;
+                                    s.sync_logo_inputs_from_settings();
+                                    s.settings_dirty = true;
+                                }),
+                        )
+                        .child(
+                            ui::button_sm(p, "lg-snap-c", "Center", BtnVariant::Outline)
+                                .on_press(|s: &mut State| {
+                                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                                    s.settings.logo.position = LogoPosition::Center;
+                                    s.sync_logo_inputs_from_settings();
+                                    s.settings_dirty = true;
+                                }),
+                        )
+                        .child(spacer())
+                        .child(
+                            ui::button_sm_icon(
+                                p,
+                                "lg-design-undo",
+                                Icon::Undo,
+                                "",
+                                if s.design_undo_stack.is_empty() {
+                                    BtnVariant::Disabled
+                                } else {
+                                    BtnVariant::Outline
+                                },
+                            )
+                            .w(p.sz(30.0))
+                            .px(0.0)
+                            .help("Undo last logo change (Ctrl+Z)")
+                            .on_press(|s: &mut State| {
+                                s.undo_design();
+                            }),
+                        )
+                        .child(
+                            ui::button_sm_icon(
+                                p,
+                                "lg-design-redo",
+                                Icon::Redo,
+                                "",
+                                if s.design_redo_stack.is_empty() {
+                                    BtnVariant::Disabled
+                                } else {
+                                    BtnVariant::Outline
+                                },
+                            )
+                            .w(p.sz(30.0))
+                            .px(0.0)
+                            .help("Redo logo change (Ctrl+Y)")
+                            .on_press(|s: &mut State| {
+                                s.redo_design();
+                            }),
+                        )
+                } else {
+                    row()
+                        .w_full()
+                        .gap(5.0)
+                        .center_y()
+                        .child(canvas_tool(
+                            s,
+                            p,
+                            AssCanvasTool::Arrange,
+                            "Arrange",
+                            "Move, resize, stretch and rotate the subtitle",
+                        ))
+                        .child(canvas_tool(
+                            s,
+                            p,
+                            AssCanvasTool::BoxPadding,
+                            "Box",
+                            "Adjust background padding on the canvas",
+                        ))
+                        .child(canvas_tool(
+                            s,
+                            p,
+                            AssCanvasTool::Shadow,
+                            "Shadow",
+                            "Move the subtitle shadow on the canvas",
+                        ))
                         .child(el().w(1.0).h(16.0).fill(p.border))
                         .child({
                             let mut bg_row = row().gap(2.0).center_y();
@@ -313,8 +485,10 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                             BtnVariant::Ghost
                                         },
                                     )
-                                    .px(5.0)
-                                    .help("Test subtitle legibility on Video / Dark Night / Bright Snow / Split canvas")
+                                    .px(6.0)
+                                    .help(
+                                        "Test subtitle legibility on Video / Dark Night / Bright Snow / Split canvas",
+                                    )
                                     .on_press(move |s: &mut State| s.assa_bg_mode = bm),
                                 );
                             }
@@ -322,34 +496,38 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                         })
                         .child(spacer())
                         .child(
-                            ui::button_sm(
+                            ui::button_sm_icon(
                                 p,
                                 "as-design-undo",
-                                "↶",
+                                Icon::Undo,
+                                "",
                                 if s.design_undo_stack.is_empty() {
                                     BtnVariant::Disabled
                                 } else {
                                     BtnVariant::Outline
                                 },
                             )
-                            .px(6.0)
+                            .w(p.sz(30.0))
+                            .px(0.0)
                             .help("Undo last style/position change (Ctrl+Z)")
                             .on_press(|s: &mut State| {
                                 s.undo_design();
                             }),
                         )
                         .child(
-                            ui::button_sm(
+                            ui::button_sm_icon(
                                 p,
                                 "as-design-redo",
-                                "↷",
+                                Icon::Redo,
+                                "",
                                 if s.design_redo_stack.is_empty() {
                                     BtnVariant::Disabled
                                 } else {
                                     BtnVariant::Outline
                                 },
                             )
-                            .px(6.0)
+                            .w(p.sz(30.0))
+                            .px(0.0)
                             .help("Redo style/position change (Ctrl+Y)")
                             .on_press(|s: &mut State| {
                                 s.redo_design();
@@ -366,6 +544,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                     BtnVariant::Outline
                                 },
                             )
+                            .px(8.0)
                             .help("Reset subtitle canvas position offset to 0,0 (R)")
                             .on_press(|s: &mut State| {
                                 if s.settings.ass_style.position_offset() != (0, 0) {
@@ -377,17 +556,22 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                             }),
                         )
                         .child(
-                            ui::button_sm(p, "as-reset-style", "Reset Style", BtnVariant::Outline)
+                            ui::button_sm(p, "as-reset-style", "Reset", BtnVariant::Outline)
+                                .px(9.0)
                                 .help("Reset all .ASS typography, colors & box settings to default (Ctrl+Z to undo)")
                                 .on_press(|s: &mut State| s.reset_ass_style_defaults()),
-                        ),
-                )
+                        )
+                })
                 .child(
-                    text(match s.ass_canvas_tool {
-                        Some(AssCanvasTool::Arrange) => "Drag the subtitle to move it. Corners resize, side handles stretch, and the round handle rotates.",
-                        Some(AssCanvasTool::BoxPadding) => "Drag the square to adjust the box padding horizontally and vertically.",
-                        Some(AssCanvasTool::Shadow) => "Drag on the subtitle to move its shadow.",
-                        None => "Choose a tool to edit the subtitle on the video.",
+                    text(if is_logo_tab {
+                        "Drag the logo to move it. Corners resize and the round handle rotates. Press Tab to switch back to ASSA Subtitles."
+                    } else {
+                        match s.ass_canvas_tool {
+                            Some(AssCanvasTool::Arrange) => "Drag the subtitle to move it. Corners resize, side handles stretch, and the round handle rotates.",
+                            Some(AssCanvasTool::BoxPadding) => "Drag the square to adjust the box padding horizontally and vertically.",
+                            Some(AssCanvasTool::Shadow) => "Drag on the subtitle to move its shadow.",
+                            None => "Choose a tool to edit the subtitle on the video, or switch to Logo Watermark (Tab).",
+                        }
                     })
                     .font(p.font_micro())
                     .color(p.fg_muted)
@@ -571,13 +755,53 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
         );
     }
 
-    let right_col = col()
-        .key("assa-right-col")
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
+    let tab_switcher = row()
+        .key("assa-mode-tabs")
+        .w_full()
+        .padding(3.0)
+        .gap(4.0)
+        .radius(18.0)
+        .fill(p.input_bg)
+        .border(1.0, p.border)
+        .child(
+            ui::button_sm_icon(
+                p,
+                "assa-tab-sub",
+                Icon::AssaDesigner,
+                "ASSA Subtitles",
+                if !is_logo_tab {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Ghost
+                },
+            )
+            .grow(1.0)
+            .on_press(|s: &mut State| s.assa_tab = AssaDesignTab::SubtitleStyle),
+        )
+        .child(
+            ui::button_sm_icon(
+                p,
+                "assa-tab-logo",
+                Icon::Film,
+                if logo_active {
+                    "Logo Watermark · ON"
+                } else {
+                    "Logo Watermark"
+                },
+                if is_logo_tab {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Ghost
+                },
+            )
+            .grow(1.0)
+            .on_press(|s: &mut State| s.assa_tab = AssaDesignTab::LogoWatermark),
+        );
+
+    let assa_right_cards = col()
+        .key("assa-sub-cards")
+        .w_full()
         .gap(12.0)
-        .scroll(ScrollSpec { stick_bottom: false })
         .child(
             ui::card_padded(p, "assa-typo-card", 14.0)
                 .w_full()
@@ -976,6 +1200,63 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
         )
         .child(el().h(8.0));
 
+    let logo_right_card = ui::card_padded(p, "assa-logo-card", 16.0)
+        .w_full()
+        .gap(10.0)
+        .child(style_logo_tab(s, p))
+        .child(ui::separator(p))
+        .child(
+            row()
+                .w_full()
+                .pt(2.0)
+                .gap(8.0)
+                .child(
+                    ui::button_sm(p, "lg-pg-reset", "Reset Logo", BtnVariant::Outline)
+                        .on_press(|s: &mut State| s.reset_overlay_layout()),
+                )
+                .child(
+                    ui::button_sm_kbd(
+                        p,
+                        "lg-pg-save",
+                        if s.settings_dirty {
+                            "Save Layout •"
+                        } else {
+                            "Save Layout"
+                        },
+                        "⌃S",
+                        BtnVariant::Secondary,
+                    )
+                    .grow(1.0)
+                    .on_press(|s: &mut State| s.save_settings()),
+                )
+                .child(
+                    ui::button_sm(p, "lg-pg-burn", "Burn to Video →", BtnVariant::Primary)
+                        .grow(1.0)
+                        .on_press(|s: &mut State| s.page = NavPage::ExportBurn),
+                ),
+        );
+
+    let right_col = col()
+        .key("assa-right-col")
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .gap(12.0)
+        .child(tab_switcher)
+        .child(
+            col()
+                .key("assa-right-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(if is_logo_tab {
+                    logo_right_card
+                } else {
+                    assa_right_cards
+                }),
+        );
+
     row()
         .key("page-assa-designer")
         .w_full()
@@ -1005,7 +1286,7 @@ fn canvas_tool(
     } else {
         BtnVariant::Outline
     };
-    ui::button_sm(p, format!("as-tool-{label}"), label, variant).help(hint)
+    ui::button_sm(p, format!("as-tool-{label}"), label, variant).px(9.0).help(hint)
         .on_press(move |s: &mut State| {
             if s.ass_canvas_tool == Some(tool) {
                 s.ass_canvas_tool = None;

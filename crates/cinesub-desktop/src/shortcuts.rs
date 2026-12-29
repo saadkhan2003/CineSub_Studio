@@ -1,7 +1,7 @@
 use crate::settings::StudioLayout;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{
-    AssCanvasTool, AssaBgMode, CompareFilter, NavPage, OverlayStudioTab, SegmentFilter,
+    AssCanvasTool, AssaBgMode, AssaDesignTab, CompareFilter, NavPage, SegmentFilter,
     SettingsTab, State, StudioViewMode,
 };
 use cinesub_core::edit::{ExportPlatformPreset, LogoPlacementMode, LogoPosition};
@@ -385,7 +385,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             ('s', false, false) => {
                 match s.page {
-                    NavPage::Settings | NavPage::AssaDesigner | NavPage::LogoStudio => {
+                    NavPage::Settings | NavPage::AssaDesigner => {
                         s.save_settings();
                     }
                     _ => {
@@ -404,7 +404,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             // Smart Page-Aware Undo / Redo (Design Undo on ASSA/Logo, Subtitle Undo elsewhere!)
             ('z', false, false) => {
-                if matches!(s.page, NavPage::AssaDesigner | NavPage::LogoStudio) {
+                if s.page == NavPage::AssaDesigner {
                     if !s.undo_design() {
                         s.undo();
                     }
@@ -414,7 +414,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             ('z', true, false) | ('y', false, false) => {
-                if matches!(s.page, NavPage::AssaDesigner | NavPage::LogoStudio) {
+                if s.page == NavPage::AssaDesigner {
                     if !s.redo_design() {
                         s.redo();
                     }
@@ -546,12 +546,8 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.apply_inline_cue_tag("u");
                 return true;
             }
-            ('d', false, false) => {
-                if s.page == NavPage::LogoStudio && s.overlay_tab == OverlayStudioTab::BlurMasks {
-                    s.duplicate_selected_blur_mask();
-                } else if s.page == NavPage::Studio {
-                    s.duplicate_selected_cue();
-                }
+            ('d', false, false) if s.page == NavPage::Studio => {
+                s.duplicate_selected_cue();
                 return true;
             }
             // Ctrl+Alt+1..9: Switch Studio Layout directly
@@ -573,7 +569,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             NavPage::ExportBurn => s.start_burn_mp4(),
             NavPage::Translator => s.start_translation(),
             NavPage::BatchQueue => s.start_batch_queue(),
-            NavPage::Settings | NavPage::AssaDesigner | NavPage::LogoStudio => s.save_settings(),
+            NavPage::Settings | NavPage::AssaDesigner => s.save_settings(),
             NavPage::Studio => s.play_waveform_selection_or_cue(),
             NavPage::SyncTiming => s.apply_two_point_sync(),
             NavPage::EditQc => s.apply_fix_netflix_errors(),
@@ -591,8 +587,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     "2" => Some(NavPage::Studio),
                     "3" => Some(NavPage::BatchQueue),
                     "4" => Some(NavPage::AssaDesigner),
-                    "5" => Some(NavPage::LogoStudio),
-                    "6" => Some(NavPage::ExportBurn),
+                    "5" | "6" => Some(NavPage::ExportBurn),
                     "7" => Some(NavPage::SyncTiming),
                     "8" => Some(NavPage::EditQc),
                     "9" => Some(NavPage::CompareMerge),
@@ -703,7 +698,6 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         NavPage::Dashboard => handle_dashboard_single_keys(s, ev),
         NavPage::Studio => handle_studio_single_keys(s, ev, tx),
         NavPage::BatchQueue => handle_queue_single_keys(s, ev),
-        NavPage::LogoStudio => handle_logo_blur_single_keys(s, ev),
         NavPage::AssaDesigner => handle_assa_single_keys(s, ev),
         NavPage::ExportBurn => handle_export_single_keys(s, ev),
         NavPage::SyncTiming => handle_sync_single_keys(s, ev),
@@ -1175,52 +1169,23 @@ fn handle_studio_single_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool 
     }
 }
 
-fn handle_logo_blur_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+fn handle_logo_watermark_keys(s: &mut State, ev: &KeyEvent) -> bool {
     let step = if ev.mods.shift { 2 } else { 10 };
-    let is_blur = s.overlay_tab == OverlayStudioTab::BlurMasks;
     match &ev.key {
-        Key::Tab => {
-            s.overlay_tab = if is_blur {
-                OverlayStudioTab::Logo
-            } else {
-                OverlayStudioTab::BlurMasks
-            };
-            true
-        }
         Key::Left => {
-            if is_blur {
-                s.nudge_selected_blur_xy(-step, 0);
-            } else {
-                s.nudge_logo_xy(-step, 0);
-            }
+            s.nudge_logo_xy(-step, 0);
             true
         }
         Key::Right => {
-            if is_blur {
-                s.nudge_selected_blur_xy(step, 0);
-            } else {
-                s.nudge_logo_xy(step, 0);
-            }
+            s.nudge_logo_xy(step, 0);
             true
         }
         Key::Up => {
-            if is_blur {
-                s.nudge_selected_blur_xy(0, -step);
-            } else {
-                s.nudge_logo_xy(0, -step);
-            }
+            s.nudge_logo_xy(0, -step);
             true
         }
         Key::Down => {
-            if is_blur {
-                s.nudge_selected_blur_xy(0, step);
-            } else {
-                s.nudge_logo_xy(0, step);
-            }
-            true
-        }
-        Key::Delete if is_blur => {
-            s.delete_selected_blur_mask();
+            s.nudge_logo_xy(0, step);
             true
         }
         Key::Text(t) => match t.to_ascii_lowercase().as_str() {
@@ -1228,19 +1193,7 @@ fn handle_logo_blur_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                 s.toggle_play();
                 true
             }
-            "d" if is_blur => {
-                s.duplicate_selected_blur_mask();
-                true
-            }
-            "k" if is_blur => {
-                s.add_mask_keyframe_at_playhead();
-                true
-            }
-            "w" if is_blur => {
-                s.draw_mask = !s.draw_mask;
-                true
-            }
-            "l" if !is_blur => {
+            "l" => {
                 s.add_extra_logo_slot();
                 true
             }
@@ -1249,47 +1202,31 @@ fn handle_logo_blur_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                 true
             }
             "1" => {
-                if is_blur {
-                    s.add_blur_mask_preset("mosaic_tr");
-                } else {
-                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
-                    s.settings.logo.position = LogoPosition::TopLeft;
-                    s.sync_logo_inputs_from_settings();
-                    s.settings_dirty = true;
-                }
+                s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                s.settings.logo.position = LogoPosition::TopLeft;
+                s.sync_logo_inputs_from_settings();
+                s.settings_dirty = true;
                 true
             }
             "2" => {
-                if is_blur {
-                    s.add_blur_mask_preset("mosaic_tl");
-                } else {
-                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
-                    s.settings.logo.position = LogoPosition::TopRight;
-                    s.sync_logo_inputs_from_settings();
-                    s.settings_dirty = true;
-                }
+                s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                s.settings.logo.position = LogoPosition::TopRight;
+                s.sync_logo_inputs_from_settings();
+                s.settings_dirty = true;
                 true
             }
             "3" => {
-                if is_blur {
-                    s.add_blur_mask_preset("hardsub_bottom");
-                } else {
-                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
-                    s.settings.logo.position = LogoPosition::BottomLeft;
-                    s.sync_logo_inputs_from_settings();
-                    s.settings_dirty = true;
-                }
+                s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                s.settings.logo.position = LogoPosition::BottomLeft;
+                s.sync_logo_inputs_from_settings();
+                s.settings_dirty = true;
                 true
             }
             "4" => {
-                if is_blur {
-                    s.add_blur_mask_preset("glass");
-                } else {
-                    s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
-                    s.settings.logo.position = LogoPosition::BottomRight;
-                    s.sync_logo_inputs_from_settings();
-                    s.settings_dirty = true;
-                }
+                s.settings.logo.placement_mode = LogoPlacementMode::Anchor;
+                s.settings.logo.position = LogoPosition::BottomRight;
+                s.sync_logo_inputs_from_settings();
+                s.settings_dirty = true;
                 true
             }
             _ => false,
@@ -1299,6 +1236,16 @@ fn handle_logo_blur_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
 }
 
 fn handle_assa_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
+    if ev.key == Key::Tab {
+        s.assa_tab = match s.assa_tab {
+            AssaDesignTab::SubtitleStyle => AssaDesignTab::LogoWatermark,
+            AssaDesignTab::LogoWatermark => AssaDesignTab::SubtitleStyle,
+        };
+        return true;
+    }
+    if s.assa_tab == AssaDesignTab::LogoWatermark {
+        return handle_logo_watermark_keys(s, ev);
+    }
     match &ev.key {
         Key::Left => {
             s.step_export_preview_cue(-1);
@@ -1542,7 +1489,7 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
             ("Ctrl + ,", "Open Studio Settings"),
             ("Ctrl + O / ⇧O", "Open Video/Audio · Import Subtitles"),
             ("Ctrl + S / ⇧S", "Save Active · Save Translated .SRT"),
-            ("Ctrl + Z / Y (⇧Z)", "Smart Undo / Redo (Subtitles OR ASSA/Logo/Masks)"),
+            ("Ctrl + Z / Y (⇧Z)", "Smart Undo / Redo (Subtitles OR ASSA & Logo)"),
             ("Ctrl + Shift + A", "1-Click Full Auto Episode (5-Stage Pipeline)"),
             ("Ctrl + Shift + X", "AI Fix + Translate All Cues"),
             ("Ctrl + Shift + E", "✨ AI Scout New Names & Places (Living Memory)"),
@@ -1600,18 +1547,17 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
         ],
     },
     ShortcutGroup {
-        title: "ASSA Designer, Logo & Mosaic Studio",
+        title: "ASSA & Logo Designer",
         badge: "DESIGN",
         items: &[
+            ("Tab", "Switch ASSA Subtitles ↔ Logo Watermark"),
             ("ASSA: A / X / S", "Canvas Tool: Arrange · Box Padding · Shadow"),
             ("ASSA: 1 / 2 / 3", "Border: Outline · Opaque Box · Unified Box"),
             ("ASSA: + / −  ·  R", "Font Size ±2px · Reset Position Offset"),
             ("ASSA: D / M / B / ← →", "Cycle Night/Snow/Split · ♪ · Bilingual · Cue"),
-            ("Logo/Mask: Tab", "Switch Logo Watermark ↔ Mosaic Masks"),
-            ("Logo/Mask: ← ↑ ↓ → (⇧=2px)", "Nudge Logo or Selected Mask (Undoable!)"),
-            ("Logo/Mask: 1 / 2 / 3 / 4", "Snap Logo Corner or Add Mosaic Preset"),
-            ("Logo/Mask: L / W / K", "+ Extra Watermark · Draw Mask · + Keyframe"),
-            ("Logo/Mask: D / Del / R", "Duplicate · Delete Mask · Reset Logo/Mask"),
+            ("Logo: ← ↑ ↓ → (⇧=2px)", "Nudge Logo Watermark (Undoable!)"),
+            ("Logo: 1 / 2 / 3 / 4", "Snap Logo Corner (TL / TR / BL / BR)"),
+            ("Logo: L  ·  R", "+ Extra Watermark Layer · Reset Logo Layout"),
             ("Every Number Control: ↺", "Revert single figure one step back"),
         ],
     },

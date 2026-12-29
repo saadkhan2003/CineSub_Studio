@@ -1,6 +1,6 @@
 use super::stage::wysiwyg_stage;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
-use crate::state::{ExportPreviewMode, JobStatus, NavPage, OverlayStudioTab, State};
+use crate::state::{AssaDesignTab, ExportPreviewMode, JobStatus, NavPage, State};
 use crate::ui::dropdown::{DropdownKind, select_trigger};
 use crate::ui::video_scrubber_bar;
 use crate::ui_tools::kv_line;
@@ -183,36 +183,10 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                 .child(
                     ui::button_sm(p, "eb-edit-lg", "Position →", BtnVariant::Outline)
                         .on_press(|s: &mut State| {
-                            s.overlay_tab = OverlayStudioTab::Logo;
-                            s.page = NavPage::LogoStudio;
+                            s.assa_tab = AssaDesignTab::LogoWatermark;
+                            s.page = NavPage::AssaDesigner;
                         }),
                 ),
-        ))
-        .child(ui::inspector_row(
-            p,
-            "eb-bm-sum",
-            "Mosaic & Mask Zones",
-            &{
-                let active = s.settings.blur_masks.iter().filter(|m| m.enabled).count();
-                if active == 0 {
-                    "None (add mosaic tiles to hide logos or hardcoded subs)".to_string()
-                } else {
-                    let styles: Vec<&str> = s
-                        .settings
-                        .blur_masks
-                        .iter()
-                        .filter(|m| m.enabled)
-                        .map(|m| m.style.short_label())
-                        .collect();
-                    format!("{active} active ({})", styles.join(", "))
-                }
-            },
-            ui::button_sm_kbd(p, "eb-edit-bm", "Edit Masks →", "⌥5", BtnVariant::Outline).on_press(
-                |s: &mut State| {
-                    s.overlay_tab = OverlayStudioTab::BlurMasks;
-                    s.page = NavPage::LogoStudio;
-                },
-            ),
         ))
         .child(ui::separator(p))
         .child({
@@ -462,22 +436,9 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         p,
                         "eb-burn-go",
                         {
-                            let active_bm = s.settings.blur_masks.iter().filter(|m| m.enabled).count();
                             let has_lg = s.settings.logo.enabled && s.logo_pixels.is_some();
                             if s.burn_running {
                                 "Rendering MP4...".to_string()
-                            } else if active_bm > 0 && has_lg {
-                                format!(
-                                    "▶ Render MP4 ({} + {} Mosaic + Logo)",
-                                    track.short_label(),
-                                    active_bm
-                                )
-                            } else if active_bm > 0 {
-                                format!(
-                                    "▶ Render MP4 ({} + {} Mosaic)",
-                                    track.short_label(),
-                                    active_bm
-                                )
                             } else if has_lg {
                                 format!("▶ Render MP4 ({} + Logo)", track.short_label())
                             } else {
@@ -499,7 +460,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         if can_burn { BtnVariant::AccentSoft } else { BtnVariant::Disabled },
                     )
                     .grow(0.85)
-                    .help("Render a 10-second sample MP4 around the playhead in ~3 seconds to verify subtitles, mosaic & logo!")
+                    .help("Render a 10-second sample MP4 around the playhead in ~3 seconds to verify subtitles & logo!")
                     .on_press(|s: &mut State| s.render_10s_test_clip()),
                 ),
         )

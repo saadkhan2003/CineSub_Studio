@@ -244,6 +244,10 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.toast = Some("Shortcut capture cancelled.".to_string());
             return true;
         }
+        if s.open_dropdown.is_some() {
+            s.close_dropdown();
+            return true;
+        }
         if s.shortcuts_modal_open {
             s.shortcuts_modal_open = false;
             return true;
@@ -305,6 +309,10 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     // F1 or Ctrl+/ toggles Keyboard Shortcuts Cheat Sheet
     if ev.key == Key::Function(1) || ev.is_command('/') {
         s.shortcuts_modal_open = !s.shortcuts_modal_open;
+        if s.open_dropdown.is_some() {
+            s.close_dropdown();
+            return true;
+        }
         if s.shortcuts_modal_open {
             s.layout_picker_open = false;
         }

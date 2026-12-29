@@ -1,71 +1,33 @@
-use super::{short_series, stepper};
-use crate::shadcn::{self as ui, BtnVariant, Palette};
+use super::stepper;
+use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
-use cinesub_core::glossary::SeriesPreset;
+use crate::ui::dropdown::{DropdownKind, select_trigger};
 use rune::{El, col, row};
 
 pub(super) fn tab_whisper_music(s: &State, p: &Palette, compact: bool) -> El {
     let pad = if compact { 10.0 } else { 14.0 };
-    let presets = [
-        SeriesPreset::Mehmed,
-        SeriesPreset::KurulusOsman,
-        SeriesPreset::DirilisErtugrul,
-        SeriesPreset::Selahaddin,
-        SeriesPreset::Ottoman,
-        SeriesPreset::None,
-    ];
+    let series_dd = select_trigger(
+        p,
+        "set-dd-series",
+        Some("SERIES GLOSSARY & BIBLE"),
+        s.series.display_name(),
+        None,
+        DropdownKind::SeriesPreset,
+        s.open_dropdown == Some(DropdownKind::SeriesPreset),
+    );
+    let src_dd = select_trigger(
+        p,
+        "set-dd-wh-src",
+        Some("SOURCE AUDIO LANGUAGE"),
+        s.settings.source_lang.label(),
+        Some((s.settings.source_lang.short_code(), BadgeVariant::Secondary)),
+        DropdownKind::SourceLanguage,
+        s.open_dropdown == Some(DropdownKind::SourceLanguage),
+    );
     let series_ui = if compact {
-        let mut g = col().w_full().gap(4.0);
-        for chunk in presets.chunks(2) {
-            let mut r = row().w_full().gap(4.0);
-            for &preset in chunk {
-                let active = s.series == preset;
-                r = r.child(
-                    ui::button_sm(
-                        p,
-                        format!("def-series-{}", preset.cli_slug()),
-                        short_series(preset),
-                        if active {
-                            BtnVariant::AccentSoft
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .grow(1.0)
-                    .on_press(move |s: &mut State| {
-                        s.settings.default_series = preset;
-                        s.series = preset;
-                        s.settings_dirty = true;
-                    }),
-                );
-            }
-            g = g.child(r);
-        }
-        g
+        col().w_full().gap(8.0).child(series_dd).child(src_dd)
     } else {
-        let mut r = row().w_full().gap(6.0);
-        for &preset in &presets[..5] {
-            let active = s.series == preset;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("def-series-{}", preset.cli_slug()),
-                    short_series(preset),
-                    if active {
-                        BtnVariant::AccentSoft
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| {
-                    s.settings.default_series = preset;
-                    s.series = preset;
-                    s.settings_dirty = true;
-                }),
-            );
-        }
-        r
+        row().w_full().gap(8.0).child(series_dd.grow(1.0)).child(src_dd.grow(1.0))
     };
 
     col()

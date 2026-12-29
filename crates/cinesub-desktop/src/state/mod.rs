@@ -358,9 +358,11 @@ pub struct State {
     pub update_download_pct: f32,
     pub update_rx: Option<Receiver<BgMessage>>,
 
-    // Global Studio: Onboarding, Multi-Language Batch Export & Hardware Encoders
+    // Global Studio: Onboarding, Dropdowns, Multi-Language Batch Export & Hardware Encoders
     pub onboarding_open: bool,
     pub onboarding_step: usize,
+    pub open_dropdown: Option<crate::ui::dropdown::DropdownKind>,
+    pub dropdown_search: TextEdit,
     pub multilang_targets: Vec<cinesub_core::languages::TargetLanguage>,
     pub multilang_mux_mkv: bool,
     pub multilang_running: bool,
@@ -745,6 +747,8 @@ impl State {
             update_rx: None,
             onboarding_open,
             onboarding_step: 0,
+            open_dropdown: None,
+            dropdown_search: TextEdit::default(),
             multilang_targets: vec![
                 cinesub_core::languages::TargetLanguage::English,
                 cinesub_core::languages::TargetLanguage::Spanish,

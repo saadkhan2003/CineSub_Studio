@@ -6,7 +6,6 @@ mod whisper_music;
 
 use crate::shadcn::{self as ui, BtnVariant, Palette};
 use crate::state::{SettingsTab, State};
-use cinesub_core::glossary::SeriesPreset;
 use rune::tok::motion;
 use appearance::tab_appearance;
 use engine::{tab_audio_vad, tab_engine};
@@ -301,21 +300,4 @@ where
                 .on_press(on_inc)
                 .child(text("+").font(p.font_label()).color(p.fg)),
         )
-}
-
-fn short_series(p: SeriesPreset) -> &'static str {
-    match p {
-        SeriesPreset::HollywoodCinema => "Hollywood / Film",
-        SeriesPreset::AnimeJapanese => "Anime / JP",
-        SeriesPreset::KDramaKorean => "K-Drama / KO",
-        SeriesPreset::DocumentaryYouTube => "Doc / YouTube",
-        SeriesPreset::KurulusOsman => "Kuruluş Osman",
-        SeriesPreset::Mehmed => "Mehmed Fatih",
-        SeriesPreset::DirilisErtugrul => "Diriliş Ertuğrul",
-        SeriesPreset::Selahaddin => "Selahaddin",
-        SeriesPreset::Alparslan => "Alparslan",
-        SeriesPreset::MuhtesemYuzyil => "Muhteşem Yüzyıl",
-        SeriesPreset::Ottoman => "General Ottoman",
-        SeriesPreset::None => "None",
-    }
 }

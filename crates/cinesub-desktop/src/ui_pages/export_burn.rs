@@ -1,12 +1,11 @@
 use super::stage::wysiwyg_stage;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{ExportPreviewMode, JobStatus, NavPage, OverlayStudioTab, State};
+use crate::ui::dropdown::{DropdownKind, select_trigger};
 use crate::ui::video_scrubber_bar;
 use crate::ui_tools::kv_line;
-use cinesub_core::edit::{ExportPlatformPreset, RenderQualityPreset, VideoEncoderMode};
-use cinesub_core::subtitle::{
-    BurnTrackMode, OutputFormat, SocialCaptionStyle, format_short_ts,
-};
+use cinesub_core::edit::ExportPlatformPreset;
+use cinesub_core::subtitle::{BurnTrackMode, OutputFormat, format_short_ts};
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
 
 // ─── Page C: Dedicated Render, Burn-In & 9-Format Export Studio ──────────────
@@ -35,28 +34,16 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
             has_cues
         };
 
-    // 4-way Burn Subtitle Source Selector
-    let mut track_grid = col().w_full().gap(5.0);
-    for chunk in BurnTrackMode::ALL.chunks(2) {
-        let mut r = row().w_full().gap(6.0);
-        for &mode in chunk {
-            let active = track == mode;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("eb-trk-{}", mode.short_label()),
-                    mode.label(),
-                    if active { BtnVariant::Primary } else { BtnVariant::Outline },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| {
-                    s.settings.burn_track_mode = mode;
-                    s.settings_dirty = true;
-                }),
-            );
-        }
-        track_grid = track_grid.child(r);
-    }
+    // Subtitle Track Selector Dropdown
+    let track_dd = select_trigger(
+        p,
+        "eb-dd-track",
+        None,
+        track.label(),
+        Some((track.short_label(), BadgeVariant::Accent)),
+        DropdownKind::BurnTrackMode,
+        s.open_dropdown == Some(DropdownKind::BurnTrackMode),
+    );
 
     let track_hint = match track {
         BurnTrackMode::OriginalOnly => {
@@ -116,7 +103,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                 ),
         )
         .child(ui::inspector_header(p, "SUBTITLE TRACK TO BURN / REMUX", None))
-        .child(track_grid)
+        .child(track_dd)
         .child(text(track_hint).font(p.font_small()).color(p.fg_muted).w_full().wrap());
 
     if track == BurnTrackMode::ExternalFile {
@@ -235,78 +222,43 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
             } else {
                 format!("GPU Ready: {}", hw_list[0].label())
             };
-            let mut enc_grid = col().w_full().gap(4.0);
-            for chunk in VideoEncoderMode::ALL.chunks(4) {
-                let mut r = row().w_full().gap(4.0);
-                for &enc in chunk {
-                    let active = s.settings.video_encoder == enc;
-                    r = r.child(
-                        ui::button_sm(
-                            p,
-                            format!("eb-enc-{}", enc.label()),
-                            enc.label(),
-                            if active {
-                                BtnVariant::Primary
-                            } else {
-                                BtnVariant::Outline
-                            },
-                        )
-                        .grow(1.0)
-                        .on_press(move |s: &mut State| {
-                            s.settings.video_encoder = enc;
-                            s.settings_dirty = true;
-                            let _ = s.settings.save();
-                        }),
-                    );
-                }
-                enc_grid = enc_grid.child(r);
-            }
-            let mut q_row = row().w_full().gap(4.0);
-            for &q in RenderQualityPreset::ALL {
-                let active = s.settings.render_quality == q;
-                q_row = q_row.child(
-                    ui::button_sm(
-                        p,
-                        format!("eb-qual-{}", q.label()),
-                        format!("{} (CRF {})", q.label(), q.crf()),
-                        if active {
-                            BtnVariant::AccentSoft
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .grow(1.0)
-                    .on_press(move |s: &mut State| {
-                        s.settings.render_quality = q;
-                        s.settings_dirty = true;
-                        let _ = s.settings.save();
-                    }),
-                );
-            }
+            let enc_dd = select_trigger(
+                p,
+                "eb-dd-enc",
+                Some("VIDEO ENCODER"),
+                s.settings.video_encoder.label(),
+                None,
+                DropdownKind::VideoEncoder,
+                s.open_dropdown == Some(DropdownKind::VideoEncoder),
+            );
+            let qual_dd = select_trigger(
+                p,
+                "eb-dd-qual",
+                Some("QUALITY"),
+                format!(
+                    "{} (CRF {})",
+                    s.settings.render_quality.label(),
+                    s.settings.render_quality.crf()
+                ),
+                None,
+                DropdownKind::RenderQuality,
+                s.open_dropdown == Some(DropdownKind::RenderQuality),
+            );
+            let plat_dd = select_trigger(
+                p,
+                "eb-dd-plat",
+                Some("ASPECT & PLATFORM"),
+                s.settings.export_platform.label(),
+                None,
+                DropdownKind::ExportPlatform,
+                s.open_dropdown == Some(DropdownKind::ExportPlatform),
+            );
             let mut social_box = el();
             if s.settings.export_platform == ExportPlatformPreset::Vertical9x16 {
-                let mut k_row = row().w_full().wrap().gap(4.0);
-                for &ks in SocialCaptionStyle::ALL {
-                    let active = s.settings.social_caption_style == ks;
-                    k_row = k_row.child(
-                        ui::button_sm(
-                            p,
-                            format!("eb-soc-{}", ks.label()),
-                            ks.label(),
-                            if active {
-                                BtnVariant::Primary
-                            } else {
-                                BtnVariant::Outline
-                            },
-                        )
-                        .px(8.0)
-                        .on_press(move |s: &mut State| s.set_social_caption_style(ks)),
-                    );
-                }
                 social_box = col()
                     .w_full()
                     .padding(8.0)
-                    .gap(5.0)
+                    .gap(6.0)
                     .radius(p.r_sm)
                     .fill(p.input_bg)
                     .border(1.0, p.accent_border)
@@ -322,19 +274,20 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                                     .on_press(|s: &mut State| s.toggle_social_karaoke_on_9x16()),
                             ),
                     )
-                    .child(
-                        text("Word-by-word active-word highlight karaoke captions positioned in the 9:16 vertical safe zone.")
-                            .font(p.font_micro())
-                            .color(p.fg_muted)
-                            .w_full()
-                            .wrap(),
-                    )
-                    .child(k_row);
+                    .child(select_trigger(
+                        p,
+                        "eb-dd-social",
+                        None,
+                        s.settings.social_caption_style.label(),
+                        Some(("9:16 Karaoke", BadgeVariant::Accent)),
+                        DropdownKind::SocialCaptionStyle,
+                        s.open_dropdown == Some(DropdownKind::SocialCaptionStyle),
+                    ));
             }
             col()
                 .w_full()
                 .padding(10.0)
-                .gap(6.0)
+                .gap(8.0)
                 .radius(p.r_sm)
                 .fill(p.muted)
                 .border(1.0, p.border)
@@ -342,7 +295,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     row()
                         .w_full()
                         .center_y()
-                        .child(ui::section_label(p, "HARDWARE GPU ENCODER & QUALITY"))
+                        .child(ui::section_label(p, "HARDWARE GPU ENCODER & OUTPUT"))
                         .child(spacer())
                         .child(ui::badge(
                             p,
@@ -354,29 +307,8 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                             },
                         )),
                 )
-                .child(enc_grid)
-                .child(q_row)
-                .child({
-                    let mut plat_row = row().w_full().gap(4.0);
-                    for &pl in ExportPlatformPreset::ALL {
-                        let active = s.settings.export_platform == pl;
-                        plat_row = plat_row.child(
-                            ui::button_sm(
-                                p,
-                                format!("eb-plat-{}", pl.label()),
-                                pl.label(),
-                                if active { BtnVariant::AccentSoft } else { BtnVariant::Outline },
-                            )
-                            .grow(1.0)
-                            .on_press(move |s: &mut State| {
-                                s.settings.export_platform = pl;
-                                s.settings_dirty = true;
-                                let _ = s.settings.save();
-                            }),
-                        );
-                    }
-                    plat_row
-                })
+                .child(row().w_full().gap(8.0).child(enc_dd.grow(1.0)).child(qual_dd.grow(1.0)))
+                .child(plat_dd)
                 .child(social_box)
                 .child(
                     row()

@@ -619,6 +619,11 @@ fn scene_export_9x16(s: &mut State) {
     s.settings.use_social_karaoke_on_9x16 = true;
 }
 
+fn scene_translator_dd(s: &mut State) {
+    scene_translator(s);
+    s.open_dropdown = Some(crate::ui::dropdown::DropdownKind::TargetLanguage);
+}
+
 fn main() {
     rune::set_app_id("cinesub-studio");
     rune::App::new(AppSpec::<State> {
@@ -664,6 +669,7 @@ fn main() {
             ("layout_wave_pro_zoomed", scene_layout_wave_pro_zoomed),
             ("onboarding", scene_onboarding),
             ("export_9x16", scene_export_9x16),
+            ("translator_dd", scene_translator_dd),
         ],
         setup: Some(|s: &mut State, waker| {
             if let Ok(mut g) = s.waker.lock() {

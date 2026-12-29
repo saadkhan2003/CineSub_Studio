@@ -70,6 +70,20 @@ impl State {
         self.onboarding_open = true;
     }
 
+    pub fn toggle_dropdown(&mut self, kind: crate::ui::dropdown::DropdownKind) {
+        if self.open_dropdown == Some(kind) {
+            self.open_dropdown = None;
+        } else {
+            self.open_dropdown = Some(kind);
+            self.dropdown_search.replace_text(String::new());
+        }
+    }
+
+    pub fn close_dropdown(&mut self) {
+        self.open_dropdown = None;
+        self.dropdown_search.replace_text(String::new());
+    }
+
     pub fn complete_onboarding(&mut self) {
         self.onboarding_open = false;
         self.settings.onboarding_completed = true;

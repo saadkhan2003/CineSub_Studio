@@ -1,6 +1,7 @@
 use super::batch_queue::page_batch_queue;
 use super::cue_ai_modal::studio_single_cue_ai_overlay;
 use super::dashboard::page_dashboard;
+use super::dropdown::dropdown_overlay;
 use super::glossaries::page_glossaries;
 use super::onboarding::onboarding_overlay;
 use super::studio_layouts::{page_studio, studio_layout_picker_overlay};
@@ -137,6 +138,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     if s.onboarding_open {
         root = root.child(onboarding_overlay(s, &p));
+    }
+
+    if let Some(dd) = dropdown_overlay(s, &p) {
+        root = root.child(dd);
     }
 
     root

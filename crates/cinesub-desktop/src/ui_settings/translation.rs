@@ -1,107 +1,33 @@
 use super::stepper;
-use crate::shadcn::{self as ui, BtnVariant, Palette};
+use crate::shadcn::{self as ui, BadgeVariant, Palette};
 use crate::state::State;
-use cinesub_core::translate::{ProviderPreset, TargetLanguage};
+use crate::ui::dropdown::{DropdownKind, select_trigger};
 use rune::{El, col, row, text_input};
 
 pub(super) fn tab_translation(s: &State, p: &Palette, compact: bool) -> El {
     let pad = if compact { 10.0 } else { 14.0 };
-    let lang_ui = if compact {
-        let mut g = col().w_full().gap(4.0);
-        for chunk in TargetLanguage::ALL.chunks(3) {
-            let mut r = row().w_full().gap(4.0);
-            for &lang in chunk {
-                let active = s.settings.target_lang == lang;
-                r = r.child(
-                    ui::button_sm(
-                        p,
-                        format!("set-lang-{}", lang.code()),
-                        lang.short_label(),
-                        if active {
-                            BtnVariant::AccentSoft
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .grow(1.0)
-                    .on_press(move |s: &mut State| {
-                        s.settings.target_lang = lang;
-                        s.settings_dirty = true;
-                    }),
-                );
-            }
-            g = g.child(r);
-        }
-        g
+    let lang_dd = select_trigger(
+        p,
+        "set-dd-tr-lang",
+        Some("TARGET LANGUAGE"),
+        s.settings.target_lang.display_name(),
+        Some((s.settings.target_lang.short_code(), BadgeVariant::Accent)),
+        DropdownKind::TargetLanguage,
+        s.open_dropdown == Some(DropdownKind::TargetLanguage),
+    );
+    let prov_dd = select_trigger(
+        p,
+        "set-dd-tr-prov",
+        Some("AI PROVIDER"),
+        s.settings.provider.label(),
+        None,
+        DropdownKind::Provider,
+        s.open_dropdown == Some(DropdownKind::Provider),
+    );
+    let top_pickers = if compact {
+        col().w_full().gap(8.0).child(lang_dd).child(prov_dd)
     } else {
-        let mut r = row().w_full().gap(6.0);
-        for &lang in TargetLanguage::ALL {
-            let active = s.settings.target_lang == lang;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("set-lang-{}", lang.code()),
-                    lang.short_label(),
-                    if active {
-                        BtnVariant::AccentSoft
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| {
-                    s.settings.target_lang = lang;
-                    s.settings_dirty = true;
-                }),
-            );
-        }
-        r
-    };
-
-    let prov_ui = if compact {
-        let mut g = col().w_full().gap(4.0);
-        for chunk in ProviderPreset::ALL.chunks(2) {
-            let mut r = row().w_full().gap(4.0);
-            for &prov in chunk {
-                let active = s.settings.provider == prov;
-                r = r.child(
-                    ui::button_sm(
-                        p,
-                        format!("set-prov-{}", prov.label()),
-                        prov.label(),
-                        if active {
-                            BtnVariant::Primary
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .grow(1.0)
-                    .on_press(move |s: &mut State| s.set_provider(prov)),
-                );
-            }
-            g = g.child(r);
-        }
-        g
-    } else {
-        let mut r = row().w_full().gap(6.0);
-        for &prov in ProviderPreset::ALL {
-            let active = s.settings.provider == prov;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("set-prov-{}", prov.label()),
-                    prov.label(),
-                    if active {
-                        BtnVariant::Primary
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| s.set_provider(prov)),
-            );
-        }
-        r
+        row().w_full().gap(8.0).child(lang_dd.grow(1.0)).child(prov_dd.grow(1.0))
     };
 
     col()
@@ -110,8 +36,7 @@ pub(super) fn tab_translation(s: &State, p: &Palette, compact: bool) -> El {
         .child(
             ui::card_padded(p, "card-tr-settings", pad)
                 .child(ui::card_header(p, "Translation", ""))
-                .child(lang_ui)
-                .child(prov_ui)
+                .child(top_pickers)
                 .child(
                     text_input(&s.api_model, p.font_mono_sm())
                         .key("set-api-model")

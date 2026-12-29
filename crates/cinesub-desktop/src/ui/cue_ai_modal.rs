@@ -1,7 +1,7 @@
+use super::dropdown::{DropdownKind, select_trigger};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
 use cinesub_core::subtitle::format_short_ts;
-use cinesub_core::translate::ProviderPreset;
 use rune::{Cursor, El, col, el, row, spacer, text, text_input};
 
 /// Modal overlay for fixing or re-translating ONE specific translated subtitle cue with AI,
@@ -43,47 +43,30 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
         format!("Fix Cue #{cue_num:02} (No Prompt)")
     };
 
-    // Quick provider strip (Default + top providers)
-    let quick_providers = [
-        (None, "Default"),
-        (Some(ProviderPreset::AntigravityAcp), "Antigravity"),
-        (Some(ProviderPreset::OpenCodeAcp), "OpenCode"),
-        (Some(ProviderPreset::CodexCli), "Codex"),
-        (Some(ProviderPreset::OllamaLocal), "Ollama"),
-        (Some(ProviderPreset::Gemini), "Gemini"),
-        (Some(ProviderPreset::OpenAI), "OpenAI"),
-        (Some(ProviderPreset::Groq), "Groq"),
-    ];
-    let mut prov_row = row().w_full().gap(4.0).center_y();
-    for (opt_p, lbl) in quick_providers {
-        let active = s.cue_ai_provider_override == opt_p;
-        prov_row = prov_row.child(
-            ui::button_sm(
-                p,
-                format!("cai-prov-{lbl}"),
-                lbl,
-                if active {
-                    BtnVariant::Primary
-                } else {
-                    BtnVariant::Outline
-                },
-            )
-            .grow(1.0)
-            .on_press(move |s: &mut State| {
-                s.cue_ai_provider_override = opt_p;
-                if let Some(pr) = opt_p {
-                    if pr != s.settings.provider {
-                        s.cue_ai_model_override
-                            .replace_text(pr.default_model().to_string());
-                    } else {
-                        s.cue_ai_model_override.replace_text(String::new());
-                    }
-                } else {
-                    s.cue_ai_model_override.replace_text(String::new());
-                }
-            }),
-        );
-    }
+    let prov_label = match s.cue_ai_provider_override {
+        None => format!("Studio Default ({})", s.settings.provider.label()),
+        Some(pr) => pr.label().to_string(),
+    };
+    let prov_row = select_trigger(
+        p,
+        "cai-dd-prov",
+        None,
+        prov_label,
+        Some((
+            if s.cue_ai_provider_override.is_some() {
+                "Override"
+            } else {
+                "Default"
+            },
+            if s.cue_ai_provider_override.is_some() {
+                BadgeVariant::Accent
+            } else {
+                BadgeVariant::Secondary
+            },
+        )),
+        DropdownKind::CueAiProvider,
+        s.open_dropdown == Some(DropdownKind::CueAiProvider),
+    );
 
     // Live discovered model chips (from the active provider's discovered models list)
     let mut model_chips = row().w_full().gap(4.0).center_y();

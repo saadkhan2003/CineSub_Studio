@@ -1,8 +1,8 @@
+use super::dropdown::{DropdownKind, select_trigger};
 use super::shell::job_status_banner;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
-use cinesub_core::languages::{GenreTone, SourceLanguage};
-use cinesub_core::translate::{ProofreadScope, ProviderPreset, TargetLanguage};
+use cinesub_core::translate::{ProofreadScope, ProviderPreset};
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
 
 // ─── Page 4: Translator ───────────────────────────────────────────────────────
@@ -10,116 +10,51 @@ use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input
 pub(super) fn page_translator(s: &State, p: &Palette) -> El {
     let can_run = !s.is_running() && !s.segments.is_empty();
 
-    let src_choices = [
-        SourceLanguage::Auto,
-        SourceLanguage::English,
-        SourceLanguage::Turkish,
-        SourceLanguage::Spanish,
-        SourceLanguage::Japanese,
-        SourceLanguage::Korean,
-        SourceLanguage::Arabic,
-        SourceLanguage::Hindi,
-        SourceLanguage::French,
-        SourceLanguage::German,
-        SourceLanguage::Chinese,
-        SourceLanguage::Russian,
-    ];
-    let mut src_grid = col().w_full().gap(4.0);
-    for chunk in src_choices.chunks(6) {
-        let mut r = row().w_full().gap(4.0);
-        for &src in chunk {
-            let active = s.settings.source_lang == src;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("tr-src-{}", src.short_code()),
-                    if src == SourceLanguage::Auto {
-                        "Auto (99)".to_string()
-                    } else {
-                        src.short_code().to_string()
-                    },
-                    if active { BtnVariant::Primary } else { BtnVariant::Outline },
-                )
-                .grow(1.0)
-                .help(src.label())
-                .on_press(move |s: &mut State| s.select_source_language(src)),
-            );
-        }
-        src_grid = src_grid.child(r);
-    }
-
-    let mut lang_grid = col().w_full().gap(4.0);
-    for chunk in TargetLanguage::ALL.chunks(7) {
-        let mut r = row().w_full().gap(4.0);
-        for &lang in chunk {
-            let active = s.settings.target_lang == lang;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("tr-lang-{}", lang.code()),
-                    lang.short_label(),
-                    if active {
-                        BtnVariant::AccentSoft
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| {
-                    s.settings.target_lang = lang;
-                    s.settings.ass_style.font_name = lang.default_font().to_string();
-                    let _ = s.settings.save();
-                }),
-            );
-        }
-        lang_grid = lang_grid.child(r);
-    }
-
-    let mut genre_grid = col().w_full().gap(4.0);
-    for chunk in GenreTone::ALL.chunks(4) {
-        let mut r = row().w_full().gap(4.0);
-        for &g in chunk {
-            let active = s.settings.genre_tone == g;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("tr-gen-{}", g.short_label()),
-                    g.label(),
-                    if active {
-                        BtnVariant::AccentSoft
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| s.select_genre_tone(g)),
-            );
-        }
-        genre_grid = genre_grid.child(r);
-    }
-
-    let mut prov_grid = col().w_full().gap(5.0);
-    for chunk in ProviderPreset::ALL.chunks(3) {
-        let mut r = row().w_full().gap(5.0);
-        for &prov in chunk {
-            let active = s.settings.provider == prov;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("tr-prov-{}", prov.label()),
-                    prov.label(),
-                    if active {
-                        BtnVariant::Primary
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| s.set_provider(prov)),
-            );
-        }
-        prov_grid = prov_grid.child(r);
-    }
+    let src_dd = select_trigger(
+        p,
+        "tr-dd-src",
+        Some("SOURCE AUDIO"),
+        s.settings.source_lang.label(),
+        Some((s.settings.source_lang.short_code(), BadgeVariant::Secondary)),
+        DropdownKind::SourceLanguage,
+        s.open_dropdown == Some(DropdownKind::SourceLanguage),
+    );
+    let tgt_dd = select_trigger(
+        p,
+        "tr-dd-tgt",
+        Some("TARGET LANGUAGE"),
+        s.settings.target_lang.display_name(),
+        Some((s.settings.target_lang.short_code(), BadgeVariant::Accent)),
+        DropdownKind::TargetLanguage,
+        s.open_dropdown == Some(DropdownKind::TargetLanguage),
+    );
+    let genre_dd = select_trigger(
+        p,
+        "tr-dd-genre",
+        Some("GENRE & TONE"),
+        s.settings.genre_tone.label(),
+        None,
+        DropdownKind::GenreTone,
+        s.open_dropdown == Some(DropdownKind::GenreTone),
+    );
+    let prov_dd = select_trigger(
+        p,
+        "tr-dd-prov",
+        Some("AI PROVIDER"),
+        s.settings.provider.label(),
+        Some((
+            if s.settings.provider.protocol_kind().is_some() {
+                "ACP / CLI"
+            } else if !s.settings.provider.requires_api_key() {
+                "Local"
+            } else {
+                "API"
+            },
+            BadgeVariant::Accent,
+        )),
+        DropdownKind::Provider,
+        s.open_dropdown == Some(DropdownKind::Provider),
+    );
 
     let is_agent_proto = s.settings.provider.protocol_kind().is_some();
     let (proto_ready, proto_badge_ok, proto_badge_miss, ep_label, ep_ph) =
@@ -168,27 +103,8 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                 s.segments.len()
             ),
         ))
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(ui::section_label(p, "SOURCE LANGUAGE (WHISPER 99-LANG)"))
-                .child(src_grid),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(ui::section_label(p, "TARGET SUBTITLE LANGUAGE (21 GLOBAL)"))
-                .child(lang_grid),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(ui::section_label(p, "GENRE & TONE PRESET"))
-                .child(genre_grid),
-        )
+        .child(row().w_full().gap(8.0).child(src_dd.grow(1.0)).child(tgt_dd.grow(1.0)))
+        .child(genre_dd)
         .child(
             row()
                 .w_full()
@@ -619,7 +535,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                     .on_press(|s: &mut State| s.fetch_provider_models()),
                 ),
         )
-        .child(prov_grid)
+        .child(prov_dd)
         .child(
             row()
                 .w_full()

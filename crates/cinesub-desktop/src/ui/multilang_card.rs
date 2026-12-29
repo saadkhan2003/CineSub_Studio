@@ -1,7 +1,8 @@
+use super::dropdown::{DropdownKind, select_trigger};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
 use cinesub_core::languages::TargetLanguage;
-use rune::{El, col, row, spacer, text};
+use rune::{El, row, spacer, text};
 
 /// Multi-Language Batch Localization & Multi-Track MKV Muxer card (rendered inside AI Fix & Translate).
 pub(super) fn multilang_export_card(s: &State, p: &Palette) -> El {
@@ -10,34 +11,23 @@ pub(super) fn multilang_export_card(s: &State, p: &Palette) -> El {
         && !s.segments.is_empty()
         && !s.multilang_targets.is_empty();
 
-    let mut chips = col().w_full().gap(5.0);
-    for chunk in TargetLanguage::ALL.chunks(7) {
-        let mut r = row().w_full().gap(5.0);
-        for &lang in chunk {
-            let selected = s.multilang_targets.contains(&lang);
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("ml-lang-{}", lang.code()),
-                    format!(
-                        "{}{}",
-                        if selected { "✓ " } else { "" },
-                        lang.short_label()
-                    ),
-                    if selected {
-                        BtnVariant::Primary
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| s.toggle_multilang_target(lang)),
-            );
-        }
-        chips = chips.child(r);
-    }
-
     let sel_count = s.multilang_targets.len();
+    let sel_summary = if sel_count == 0 {
+        "Choose target languages...".to_string()
+    } else {
+        let codes: Vec<&str> = s
+            .multilang_targets
+            .iter()
+            .take(8)
+            .map(|l| l.short_code())
+            .collect();
+        let extra = sel_count.saturating_sub(8);
+        if extra > 0 {
+            format!("{} (+{extra} more)", codes.join(", "))
+        } else {
+            codes.join(", ")
+        }
+    };
 
     ui::card_padded(p, "tr-multilang-card", 14.0)
         .w_full()
@@ -86,13 +76,29 @@ pub(super) fn multilang_export_card(s: &State, p: &Palette) -> El {
                 .w_full()
                 .wrap(),
         )
-        .child(chips)
         .child(
             row()
                 .w_full()
-                .pt(2.0)
                 .gap(10.0)
                 .center_y()
+                .child(
+                    rune::el().grow(1.2).min_w(0.0).child(select_trigger(
+                        p,
+                        "ml-dd-targets",
+                        None,
+                        sel_summary,
+                        Some((
+                            if sel_count == 0 { "None" } else { "Multi" },
+                            if sel_count > 0 {
+                                BadgeVariant::Accent
+                            } else {
+                                BadgeVariant::Secondary
+                            },
+                        )),
+                        DropdownKind::MultiLangTargets,
+                        s.open_dropdown == Some(DropdownKind::MultiLangTargets),
+                    )),
+                )
                 .child(
                     ui::switch_pill(p, "ml-sw-mkv", s.multilang_mux_mkv).on_press(
                         |s: &mut State| {
@@ -101,11 +107,10 @@ pub(super) fn multilang_export_card(s: &State, p: &Palette) -> El {
                     ),
                 )
                 .child(
-                    text("Auto-Mux Multi-Track .MKV (Lossless Stream Copy)")
+                    text("Auto-Mux .MKV")
                         .font(p.font_small())
                         .color(p.fg_secondary),
                 )
-                .child(spacer())
                 .child(if s.multilang_running {
                     ui::button(p, "ml-cancel", "Cancel Multi-Lang", BtnVariant::Destructive)
                         .on_press(|s: &mut State| s.cancel_ai_job())

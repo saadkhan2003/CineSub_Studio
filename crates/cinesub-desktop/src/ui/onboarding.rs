@@ -1,7 +1,6 @@
-use crate::i18n::UiLocale;
+use super::dropdown::{DropdownKind, select_trigger};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
-use cinesub_core::languages::{GenreTone, SourceLanguage, TargetLanguage};
 use rune::{El, col, el, row, spacer, text};
 
 /// 3-Step First-Run Onboarding Wizard modal (also reopenable anytime via Settings → Run Setup Wizard).
@@ -59,7 +58,7 @@ pub(super) fn onboarding_overlay(s: &State, p: &Palette) -> El {
 
     let card = col()
         .key("onboarding-modal-card")
-        .w(p.sz(760.0))
+        .w(p.sz(620.0))
         .padding(22.0)
         .gap(14.0)
         .radius(p.r_md)
@@ -129,65 +128,30 @@ fn step_pill(p: &Palette, idx: usize, label: &str, active_step: usize) -> El {
 }
 
 fn step_one_source_and_ui(s: &State, p: &Palette) -> El {
-    let mut loc_row = row().w_full().gap(6.0);
-    for &loc in UiLocale::ALL {
-        let active = s.settings.ui_locale == loc;
-        loc_row = loc_row.child(
-            ui::button_sm(
-                p,
-                format!("onb-loc-{}", loc.short_code()),
-                loc.label(),
-                if active { BtnVariant::Primary } else { BtnVariant::Outline },
-            )
-            .grow(1.0)
-            .on_press(move |s: &mut State| s.select_ui_locale(loc)),
-        );
-    }
-
-    let mut src_grid = col().w_full().gap(5.0);
-    for chunk in SourceLanguage::ALL.chunks(7) {
-        let mut r = row().w_full().gap(5.0);
-        for &src in chunk {
-            let active = s.settings.source_lang == src;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("onb-src-{}", src.short_code()),
-                    if src == SourceLanguage::Auto {
-                        "Auto (99)"
-                    } else {
-                        src.label()
-                    },
-                    if active {
-                        BtnVariant::AccentSoft
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| s.select_source_language(src)),
-            );
-        }
-        src_grid = src_grid.child(r);
-    }
-
     col()
         .w_full()
-        .gap(12.0)
+        .gap(14.0)
+        .child(select_trigger(
+            p,
+            "onb-dd-locale",
+            Some("APP INTERFACE LANGUAGE"),
+            s.settings.ui_locale.label(),
+            Some((s.settings.ui_locale.short_code(), BadgeVariant::Accent)),
+            DropdownKind::UiLocale,
+            s.open_dropdown == Some(DropdownKind::UiLocale),
+        ))
         .child(
             col()
                 .w_full()
                 .gap(5.0)
-                .child(ui::section_label(p, "APP INTERFACE LANGUAGE"))
-                .child(loc_row),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(5.0)
-                .child(ui::section_label(
+                .child(select_trigger(
                     p,
-                    "PRIMARY VIDEO / AUDIO SOURCE LANGUAGE (WHISPER 99-LANG)",
+                    "onb-dd-src",
+                    Some("PRIMARY VIDEO / AUDIO SOURCE LANGUAGE (WHISPER 99-LANG)"),
+                    s.settings.source_lang.label(),
+                    Some((s.settings.source_lang.short_code(), BadgeVariant::Secondary)),
+                    DropdownKind::SourceLanguage,
+                    s.open_dropdown == Some(DropdownKind::SourceLanguage),
                 ))
                 .child(
                     text("Choose Auto-Detect to transcribe movies, anime, K-dramas, podcasts, or Turkish series without switching settings.")
@@ -195,78 +159,36 @@ fn step_one_source_and_ui(s: &State, p: &Palette) -> El {
                         .color(p.fg_muted)
                         .w_full()
                         .wrap(),
-                )
-                .child(src_grid),
+                ),
         )
 }
 
 fn step_two_target_and_genre(s: &State, p: &Palette) -> El {
-    let mut tgt_grid = col().w_full().gap(5.0);
-    for chunk in TargetLanguage::ALL.chunks(7) {
-        let mut r = row().w_full().gap(5.0);
-        for &lang in chunk {
-            let active = s.settings.target_lang == lang;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("onb-tgt-{}", lang.code()),
-                    lang.short_label(),
-                    if active {
-                        BtnVariant::Primary
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| {
-                    s.settings.target_lang = lang;
-                    s.settings.ass_style.font_name = lang.default_font().to_string();
-                    s.settings_dirty = true;
-                    let _ = s.settings.save();
-                }),
-            );
-        }
-        tgt_grid = tgt_grid.child(r);
-    }
-
-    let mut genre_grid = col().w_full().gap(5.0);
-    for chunk in GenreTone::ALL.chunks(4) {
-        let mut r = row().w_full().gap(5.0);
-        for &g in chunk {
-            let active = s.settings.genre_tone == g;
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("onb-gen-{}", g.short_label()),
-                    g.label(),
-                    if active {
-                        BtnVariant::AccentSoft
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| s.select_genre_tone(g)),
-            );
-        }
-        genre_grid = genre_grid.child(r);
-    }
-
     col()
         .w_full()
-        .gap(12.0)
+        .gap(14.0)
+        .child(select_trigger(
+            p,
+            "onb-dd-tgt",
+            Some("PRIMARY TARGET SUBTITLE LANGUAGE (21 GLOBAL)"),
+            s.settings.target_lang.display_name(),
+            Some((s.settings.target_lang.short_code(), BadgeVariant::Accent)),
+            DropdownKind::TargetLanguage,
+            s.open_dropdown == Some(DropdownKind::TargetLanguage),
+        ))
         .child(
             col()
                 .w_full()
                 .gap(5.0)
-                .child(ui::section_label(p, "PRIMARY TARGET SUBTITLE LANGUAGE (21 GLOBAL)"))
-                .child(tgt_grid),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(5.0)
-                .child(ui::section_label(p, "CONTENT GENRE & TRANSLATION TONE"))
+                .child(select_trigger(
+                    p,
+                    "onb-dd-genre",
+                    Some("CONTENT GENRE & TRANSLATION TONE"),
+                    s.settings.genre_tone.label(),
+                    None,
+                    DropdownKind::GenreTone,
+                    s.open_dropdown == Some(DropdownKind::GenreTone),
+                ))
                 .child(
                     text(format!(
                         "Active Netflix QC Profile ({}): max {:.0} CPS · {} chars/line · default font {}.",
@@ -279,8 +201,7 @@ fn step_two_target_and_genre(s: &State, p: &Palette) -> El {
                     .color(p.fg_muted)
                     .w_full()
                     .wrap(),
-                )
-                .child(genre_grid),
+                ),
         )
 }
 

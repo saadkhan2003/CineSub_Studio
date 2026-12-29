@@ -2,6 +2,7 @@ mod batch_queue;
 mod cue_ai_modal;
 mod cue_list;
 mod dashboard;
+pub mod dropdown;
 mod glossaries;
 mod glossary_scout;
 mod inspector;

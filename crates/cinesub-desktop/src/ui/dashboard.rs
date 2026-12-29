@@ -1,7 +1,7 @@
+use super::dropdown::{DropdownKind, select_trigger};
 use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, QueueItemStatus, State, shorten_gpu};
-use cinesub_core::glossary::SeriesPreset;
 use cinesub_core::ytdl::{UrlQuality, detect_js_runtime, resolve_ytdlp_bin};
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 
@@ -65,53 +65,24 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
             format!("{done_q} done · {pending_q} pending"),
         ));
 
-    let mut series_row1 = row().w_full().gap(6.0);
-    for &preset in &[
-        SeriesPreset::Mehmed,
-        SeriesPreset::KurulusOsman,
-        SeriesPreset::DirilisErtugrul,
-        SeriesPreset::Selahaddin,
-    ] {
-        let active = s.series == preset;
-        series_row1 = series_row1.child(
-            ui::button_sm(
-                p,
-                format!("dash-ser-{}", preset.cli_slug()),
-                short_preset_name(preset),
-                if active {
-                    BtnVariant::AccentSoft
-                } else {
-                    BtnVariant::Outline
-                },
-            )
-            .grow(1.0)
-            .on_press(move |s: &mut State| s.series = preset),
-        );
-    }
-
-    let mut series_row2 = row().w_full().gap(6.0);
-    for &preset in &[
-        SeriesPreset::Alparslan,
-        SeriesPreset::MuhtesemYuzyil,
-        SeriesPreset::Ottoman,
-        SeriesPreset::None,
-    ] {
-        let active = s.series == preset;
-        series_row2 = series_row2.child(
-            ui::button_sm(
-                p,
-                format!("dash-ser-{}", preset.cli_slug()),
-                short_preset_name(preset),
-                if active {
-                    BtnVariant::AccentSoft
-                } else {
-                    BtnVariant::Outline
-                },
-            )
-            .grow(1.0)
-            .on_press(move |s: &mut State| s.series = preset),
-        );
-    }
+    let series_dd = select_trigger(
+        p,
+        "dash-dd-series",
+        Some("SERIES GLOSSARY & BIBLE"),
+        s.series.display_name(),
+        None,
+        DropdownKind::SeriesPreset,
+        s.open_dropdown == Some(DropdownKind::SeriesPreset),
+    );
+    let src_dd = select_trigger(
+        p,
+        "dash-dd-src",
+        Some("SOURCE AUDIO LANGUAGE"),
+        s.settings.source_lang.label(),
+        Some((s.settings.source_lang.short_code(), BadgeVariant::Secondary)),
+        DropdownKind::SourceLanguage,
+        s.open_dropdown == Some(DropdownKind::SourceLanguage),
+    );
 
     let left_card = ui::card_padded(p, "dash-quick-launch", 16.0)
         .grow(1.25)
@@ -153,14 +124,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                         .on_press(|s: &mut State| s.start_file_picker(true, false)),
                 ),
         )
-        .child(
-            col()
-                .w_full()
-                .gap(6.0)
-                .child(ui::section_label(p, "SERIES GLOSSARY & CHARACTER BIBLE"))
-                .child(series_row1)
-                .child(series_row2),
-        )
+        .child(row().w_full().gap(10.0).child(series_dd.grow(1.0)).child(src_dd.grow(1.0)))
         .child(spacer())
         .child(
             row()

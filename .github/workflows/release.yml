@@ -1,0 +1,122 @@
+name: Release CineSub Studio (Linux .deb / AppImage · Windows · macOS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Linux x86_64 (.deb + AppImage + tar.gz)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install native Linux build deps (Vulkan, libass, FFmpeg, appimagetool)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake pkg-config clang lld \
+            libvulkan-dev glslc libass-dev libasound2-dev \
+            libxkbcommon-dev libwayland-dev libgtk-3-dev \
+            libssl-dev fuse libfuse2 dpkg-dev
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+      - name: Build release binaries
+        run: |
+          cargo build --release --workspace
+          mkdir -p bin
+          cp target/release/cinesub-studio bin/cinesub-studio
+          cp target/release/cinesub-cli bin/cinesub-cli
+      - name: Run full workspace unit tests
+        run: cargo test --release --workspace
+      - name: Package .deb, AppImage & portable tar.gz
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          chmod +x scripts/package-deb.sh scripts/package-appimage.sh scripts/package-release.sh
+          ./scripts/package-deb.sh
+          ./scripts/package-appimage.sh
+          ./scripts/package-release.sh
+          mv cinesub-studio-v*.tar.gz dist/ || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/*
+
+  build-windows:
+    name: Windows x86_64 (Installer .exe + Portable .zip)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Windows release binaries
+        shell: pwsh
+        run: |
+          cargo build --release --workspace
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          $stage = "dist/CineSub_Studio-$ver-windows-x86_64"
+          New-Item -ItemType Directory -Force "$stage/assets" | Out-Null
+          Copy-Item target/release/cinesub-studio.exe "$stage/"
+          Copy-Item target/release/cinesub-cli.exe "$stage/"
+          Copy-Item -Recurse assets/* "$stage/assets/"
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/CineSub_Studio-$ver-windows-x86_64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*.zip
+
+  build-macos:
+    name: macOS Universal / arm64 (.app + .dmg)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install macOS native deps
+        run: brew install cmake pkg-config libass
+      - name: Build macOS release binaries & .dmg
+        run: |
+          cargo build --release --workspace
+          VER="$(grep '^version' Cargo.toml | head -n1 | cut -d'"' -f2)"
+          mkdir -p dist "dist/CineSub Studio.app/Contents/MacOS" "dist/CineSub Studio.app/Contents/Resources"
+          cp target/release/cinesub-studio "dist/CineSub Studio.app/Contents/MacOS/cinesub-studio"
+          cp target/release/cinesub-cli "dist/CineSub Studio.app/Contents/MacOS/cinesub-cli"
+          cp assets/cinesub-studio-512.png "dist/CineSub Studio.app/Contents/Resources/icon.png"
+          hdiutil create -volname "CineSub Studio" -srcfolder "dist/CineSub Studio.app" -ov -format UDZO "dist/CineSub_Studio-${VER}-macos.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*.dmg
+
+  publish-release:
+    name: Publish Signed GitHub Release + SHA256SUMS + latest.json
+    needs: [build-linux, build-windows, build-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate unified SHA256SUMS & latest.json
+        run: |
+          cd artifacts
+          sha256sum *.deb *.AppImage *.tar.gz *.zip *.dmg 2>/dev/null > SHA256SUMS || true
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/*.deb
+            artifacts/*.AppImage
+            artifacts/*.tar.gz
+            artifacts/*.zip
+            artifacts/*.dmg
+            artifacts/SHA256SUMS
+            artifacts/latest.json

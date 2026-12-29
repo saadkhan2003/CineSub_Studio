@@ -248,9 +248,9 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                         .color(p.fg_muted),
                 ),
         )
-        .child(
-            ui::card_padded(p, "card-release-version", pad)
-                .gap(8.0)
+        .child({
+            let mut rel_card = ui::card_padded(p, "card-release-version", pad)
+                .gap(9.0)
                 .child(
                     row()
                         .w_full()
@@ -262,18 +262,41 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                                 .min_w(0.0)
                                 .gap(2.0)
                                 .child(
-                                    text(format!("CineSub Studio v{} · Commercial Edition", env!("CARGO_PKG_VERSION")))
-                                        .font(p.font_h2())
-                                        .color(p.fg),
+                                    row()
+                                        .gap(6.0)
+                                        .center_y()
+                                        .child(
+                                            text(format!(
+                                                "CineSub Studio v{} · Commercial Edition",
+                                                env!("CARGO_PKG_VERSION")
+                                            ))
+                                            .font(p.font_h2())
+                                            .color(p.fg),
+                                        )
+                                        .child(ui::badge(
+                                            p,
+                                            if s.update_available.is_some() {
+                                                "Update Ready"
+                                            } else {
+                                                "GitHub Releases"
+                                            },
+                                            if s.update_available.is_some() {
+                                                BadgeVariant::Success
+                                            } else {
+                                                BadgeVariant::Secondary
+                                            },
+                                        )),
                                 )
                                 .child(
                                     text(
                                         s.update_status
                                             .as_deref()
-                                            .unwrap_or("Native Rust + Rune GPU UI · Vulkan Whisper · libass · VAAPI Hardware Encode"),
+                                            .unwrap_or("Auto-checks github.com/saadkhan2003/CineSub_Studio (AppImage · .deb · Win · macOS)"),
                                     )
                                     .font(p.font_small())
-                                    .color(p.fg_muted),
+                                    .color(p.fg_muted)
+                                    .w_full()
+                                    .wrap(),
                                 ),
                         )
                         .child(
@@ -282,11 +305,96 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                                 .on_press(|s: &mut State| s.install_desktop_launcher()),
                         )
                         .child(
-                            ui::button_sm(p, "btn-check-ver", "Verify Release", BtnVariant::Outline)
-                                .on_press(|s: &mut State| s.check_studio_version_info()),
+                            ui::button_sm(
+                                p,
+                                "btn-check-ver",
+                                if s.update_checking { "Checking..." } else { "Check for Updates" },
+                                if s.update_checking || s.update_downloading {
+                                    BtnVariant::Disabled
+                                } else {
+                                    BtnVariant::Primary
+                                },
+                            )
+                            .on_press(|s: &mut State| s.start_check_for_updates()),
                         ),
-                ),
-        )
+                );
+            if s.update_downloading {
+                rel_card = rel_card.child(ui::progress_bar(p, s.update_download_pct, p.accent, 6.0));
+            }
+            if let Some(ref rel) = s.update_available {
+                rel_card = rel_card.child(
+                    row()
+                        .w_full()
+                        .px(10.0)
+                        .py(8.0)
+                        .gap(8.0)
+                        .center_y()
+                        .radius(p.r_sm)
+                        .fill(p.success_soft)
+                        .border(1.0, p.success)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .gap(2.0)
+                                .child(
+                                    text(format!("New Release v{} ({})", rel.version, rel.asset_name))
+                                        .font(p.font_label())
+                                        .color(p.fg),
+                                )
+                                .child(
+                                    text(if rel.notes.trim().is_empty() {
+                                        "Includes verified SHA-256 checksum & native installer."
+                                    } else {
+                                        rel.notes.lines().next().unwrap_or("")
+                                    })
+                                    .font(p.font_micro())
+                                    .color(p.fg_secondary),
+                                ),
+                        )
+                        .child(
+                            ui::button_sm(
+                                p,
+                                "btn-dl-update",
+                                if s.update_downloading {
+                                    "Downloading..."
+                                } else {
+                                    "⬇ Download Installer"
+                                },
+                                if s.update_downloading {
+                                    BtnVariant::Disabled
+                                } else {
+                                    BtnVariant::Primary
+                                },
+                            )
+                            .on_press(|s: &mut State| s.start_download_update()),
+                        ),
+                );
+            }
+            rel_card.child(
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .child(text("CDN Manifest (optional)").font(p.font_micro()).color(p.fg_muted))
+                    .child(
+                        text_input(&s.update_manifest_input, p.font_mono_sm())
+                            .key("upd-manifest-url")
+                            .label("Custom CDN latest.json URL")
+                            .placeholder("Leave blank for GitHub Releases (saadkhan2003/CineSub_Studio)", p.fg_muted)
+                            .color(p.fg)
+                            .grow(1.0)
+                            .h(p.sz(26.0))
+                            .px(8.0)
+                            .py(4.0)
+                            .radius(p.r_sm)
+                            .fill(p.input_bg)
+                            .border(1.0, p.border)
+                            .focus_border(p.ring)
+                            .on_edit(|s: &mut State| &mut s.update_manifest_input),
+                    ),
+            )
+        })
 }
 
 fn model_path_row(

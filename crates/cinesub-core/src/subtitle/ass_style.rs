@@ -246,6 +246,7 @@ pub struct AssStyleConfig {
     pub underline: bool,
     pub strikeout: bool,
     pub music_italic_gold: bool,
+    pub color_code_speakers: bool,
     pub effect: AssEffect,
 }
 
@@ -287,6 +288,7 @@ impl Default for AssStyleConfig {
             underline: false,
             strikeout: false,
             music_italic_gold: true,
+            color_code_speakers: false,
             effect: AssEffect::None,
         }
     }

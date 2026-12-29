@@ -159,6 +159,8 @@ impl State {
         let max_words_cue = self.settings.max_words_per_cue;
         let auto_tr = self.settings.batch_ai_translate || self.settings.auto_translate_after;
         let batch_burn = self.settings.batch_burn_mp4;
+        let watch_auto_scout = self.settings.watch_config.auto_entity_scout;
+        let watch_auto_qc = self.settings.watch_config.auto_qc_fix;
         let bilingual = self.settings.bilingual_export;
         let wrap = self.settings.max_wrap_chars;
         let style = self.settings.ass_style.clone();
@@ -282,6 +284,46 @@ impl State {
 
                 match res {
                     Ok(mut done) => {
+                        // Overnight Auto-Scout: discover new characters/places & save to Living Series Memory
+                        if watch_auto_scout && !done.segments.is_empty() {
+                            let mut mem = cinesub_core::series_memory::SeriesMemory::load_for_series(
+                                tr_cfg.series.cli_slug(),
+                            );
+                            mem.apply_asr_alias_fixes(&mut done.segments);
+                            let lines: Vec<&str> =
+                                done.segments.iter().map(|s| s.text.as_str()).collect();
+                            let bible = tr_cfg.series.llm_context_bible(tr_cfg.target.code());
+                            let cands = cinesub_core::series_memory::scout_episode_candidates(
+                                &lines,
+                                "",
+                                tr_cfg.series,
+                                &bible,
+                                &tr_cfg.custom_glossary,
+                                &mem,
+                            );
+                            if !cands.is_empty() && auto_tr {
+                                let _ = tx.send(BgMessage::QueueItemProgress {
+                                    id,
+                                    progress: 0.73,
+                                    stage: format!("Scout {} new name(s)", cands.len()),
+                                });
+                                notify();
+                                if let Ok(learned) = cinesub_core::translate::resolve_entities_with_ai(
+                                    &cands,
+                                    &tr_cfg,
+                                    "",
+                                    Some(queue_cancel.as_ref()),
+                                    |_| {},
+                                ) {
+                                    for ent in learned {
+                                        mem.upsert_entity(ent);
+                                    }
+                                    let _ = mem.save();
+                                    mem.apply_asr_alias_fixes(&mut done.segments);
+                                }
+                            }
+                        }
+
                         if auto_tr && !done.segments.is_empty() {
                             let _ = tx.send(BgMessage::QueueItemProgress {
                                 id,
@@ -317,6 +359,9 @@ impl State {
                                         }
                                         s.translation = Some(tr);
                                     }
+                                }
+                                if watch_auto_qc {
+                                    let _ = cinesub_core::edit::fix_netflix_errors(&mut done.segments);
                                 }
                                 if let Ok(p) = write_translated_srt_with_wrap(
                                     &done.segments,

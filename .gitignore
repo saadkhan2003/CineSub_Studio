@@ -1,5 +1,6 @@
 # Rust build outputs & local binaries
 /target/
+/dist/
 /bin/cinesub-studio
 /bin/cinesub-cli
 *.new

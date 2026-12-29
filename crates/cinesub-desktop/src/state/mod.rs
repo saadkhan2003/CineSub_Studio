@@ -1,4 +1,5 @@
 mod ai_jobs;
+mod automation_ops;
 mod batch_jobs;
 mod dashboard_ops;
 mod edit_tools;
@@ -339,6 +340,19 @@ pub struct State {
     pub scout_running: bool,
     pub settings_search: TextEdit,
     pub update_status: Option<String>,
+    // Speaker Diarization, Watch Folder Automation & GitHub Auto-Updater
+    pub speaker_rename_inputs: std::collections::HashMap<String, TextEdit>,
+    pub speaker_clusters_cache: Vec<cinesub_core::speaker::SpeakerCluster>,
+    pub watch_folder_input: TextEdit,
+    pub watch_scanner: cinesub_core::watch_folder::WatchScanner,
+    pub watch_history: cinesub_core::watch_folder::WatchHistory,
+    pub last_watch_poll_now: f64,
+    pub update_manifest_input: TextEdit,
+    pub update_checking: bool,
+    pub update_available: Option<cinesub_core::updater::ReleaseInfo>,
+    pub update_downloading: bool,
+    pub update_download_pct: f32,
+    pub update_rx: Option<Receiver<BgMessage>>,
 
     // Async bridge to Rune UI loop
     pub rx: Option<Receiver<BgMessage>>,
@@ -487,6 +501,11 @@ impl State {
                 }
             }
         }
+
+        let mut watch_folder_input = TextEdit::default();
+        watch_folder_input.replace_text(settings.watch_config.folder_path.clone());
+        let mut update_manifest_input = TextEdit::default();
+        update_manifest_input.replace_text(settings.update_manifest_url.clone());
 
         let state = Self {
             project_root: root,
@@ -691,6 +710,18 @@ impl State {
             scout_running: false,
             settings_search: TextEdit::default(),
             update_status: None,
+            speaker_rename_inputs: std::collections::HashMap::new(),
+            speaker_clusters_cache: Vec::new(),
+            watch_folder_input,
+            watch_scanner: cinesub_core::watch_folder::WatchScanner::new(),
+            watch_history: cinesub_core::watch_folder::WatchHistory::load(),
+            last_watch_poll_now: 0.0,
+            update_manifest_input,
+            update_checking: false,
+            update_available: None,
+            update_downloading: false,
+            update_download_pct: 0.0,
+            update_rx: None,
             rx: None,
             waveform_rx: None,
             waker: Arc::new(Mutex::new(None)),

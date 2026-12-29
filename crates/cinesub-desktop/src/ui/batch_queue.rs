@@ -1,7 +1,7 @@
 use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, QueueItem, QueueItemStatus, State};
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, ScrollSpec, col, el, row, spacer, text, text_input};
 use std::sync::atomic::Ordering;
 
 // ─── Page 3: Batch Queue ──────────────────────────────────────────────────────
@@ -271,6 +271,134 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
         }
     }
 
+    let watch_on = s.settings.watch_config.enabled;
+    let watch_card = ui::card_padded(p, "bq-watch-card", 14.0)
+        .w_full()
+        .gap(9.0)
+        .border(1.0, if watch_on { p.accent } else { p.border })
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    ui::switch_pill(p, "bq-watch-en", watch_on)
+                        .help("Automatically monitor this folder for new episodes/movies and run overnight pipeline")
+                        .on_press(|s: &mut State| s.toggle_watch_folder()),
+                )
+                .child(
+                    text("Watch Folder Automation (Overnight Inbox)")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
+                .child(ui::badge(
+                    p,
+                    if watch_on {
+                        format!("Watching · {} done", s.watch_history.processed_keys.len())
+                    } else {
+                        "Off".to_string()
+                    },
+                    if watch_on { BadgeVariant::Success } else { BadgeVariant::Secondary },
+                ))
+                .child(spacer())
+                .child(
+                    ui::button_sm(p, "bq-watch-browse", "Browse...", BtnVariant::Outline)
+                        .on_press(|s: &mut State| s.pick_watch_folder()),
+                )
+                .child(
+                    ui::button_sm(p, "bq-watch-open", "Open Inbox", BtnVariant::Outline)
+                        .on_press(|s: &mut State| s.open_watch_folder()),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    text_input(&s.watch_folder_input, p.font_mono_sm())
+                        .key("bq-watch-path")
+                        .label("Watch folder path")
+                        .placeholder("~/CineSubInbox", p.fg_muted)
+                        .color(p.fg)
+                        .grow(1.0)
+                        .h(p.sz(28.0))
+                        .px(8.0)
+                        .py(4.0)
+                        .radius(p.r_sm)
+                        .fill(p.input_bg)
+                        .border(1.0, p.border)
+                        .focus_border(p.ring)
+                        .on_edit(|s: &mut State| &mut s.watch_folder_input),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "bq-watch-scout",
+                        if s.settings.watch_config.auto_entity_scout {
+                            "Auto-Scout Names ✓"
+                        } else {
+                            "Auto-Scout Names"
+                        },
+                        if s.settings.watch_config.auto_entity_scout {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Outline
+                        },
+                    )
+                    .help("Discover new characters & places into Living Series Memory before translating")
+                    .on_press(|s: &mut State| {
+                        s.settings.watch_config.auto_entity_scout =
+                            !s.settings.watch_config.auto_entity_scout;
+                        let _ = s.settings.save();
+                    }),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "bq-watch-qc",
+                        if s.settings.watch_config.auto_qc_fix {
+                            "Auto-QC ✓"
+                        } else {
+                            "Auto-QC"
+                        },
+                        if s.settings.watch_config.auto_qc_fix {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Outline
+                        },
+                    )
+                    .help("Automatically run Netflix QC cleanup before saving & burning MP4")
+                    .on_press(|s: &mut State| {
+                        s.settings.watch_config.auto_qc_fix =
+                            !s.settings.watch_config.auto_qc_fix;
+                        let _ = s.settings.save();
+                    }),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "bq-watch-move",
+                        if s.settings.watch_config.move_processed {
+                            "Move → Processed ✓"
+                        } else {
+                            "Keep in Inbox"
+                        },
+                        if s.settings.watch_config.move_processed {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Outline
+                        },
+                    )
+                    .help("Move completed source files into <Inbox>/Processed/ after rendering")
+                    .on_press(|s: &mut State| {
+                        s.settings.watch_config.move_processed =
+                            !s.settings.watch_config.move_processed;
+                        let _ = s.settings.save();
+                    }),
+                ),
+        );
+
     let mut page = col()
         .key("page-batch-queue")
         .w_full()
@@ -282,10 +410,11 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
         .child(ui::page_header(
             p,
             "Batch Queue",
-            "Transcribe and translate multiple full-length episodes automatically in sequence.",
+            "Transcribe, scout new names, translate, QC-fix, and burn multiple episodes or Watch Folder drops automatically.",
             Some(header_actions),
         ))
-        .child(options_strip);
+        .child(options_strip)
+        .child(watch_card);
 
     if let Some(banner) = job_status_banner(s, p) {
         page = page.child(banner);

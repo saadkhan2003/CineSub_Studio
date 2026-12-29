@@ -1113,6 +1113,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
             .child(left_cfg)
             .child(right_cfg),
     )
+    .child(super::speaker_cast::speaker_cast_card(s, p))
     .child(tm_card)
     .child(preview)
 }

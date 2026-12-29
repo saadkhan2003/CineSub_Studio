@@ -757,6 +757,21 @@ fn cue_card_row(
     for &iss in issues.iter().take(2) {
         meta = meta.child(ui::badge(p, iss.label(), BadgeVariant::Destructive));
     }
+    if let Some(actor) = seg.actor.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        let (r, g, b) = cinesub_core::speaker::speaker_palette_color(actor);
+        meta = meta.child(
+            row()
+                .px(5.0)
+                .py(1.0)
+                .gap(4.0)
+                .center_y()
+                .radius(p.r_sm)
+                .fill(ui::rgba(r, g, b, 0.14))
+                .border(1.0, ui::rgba(r, g, b, 0.45))
+                .child(el().size(6.0, 6.0).radius(3.0).fill(ui::rgb(r, g, b)))
+                .child(text(actor).font(p.font_micro()).color(ui::rgb(r, g, b))),
+        );
+    }
     meta = meta.child(spacer());
     if s.settings.show_type_col {
         meta = meta.child(
@@ -936,8 +951,24 @@ fn cue_row(
     }
 
     let issues = qc.issues_for(idx);
-    if !issues.is_empty() {
+    let actor_opt = seg.actor.as_deref().map(str::trim).filter(|a| !a.is_empty());
+    if !issues.is_empty() || actor_opt.is_some() {
         let mut qrow = row().gap(4.0).center_y();
+        if let Some(actor) = actor_opt {
+            let (r, g, b) = cinesub_core::speaker::speaker_palette_color(actor);
+            qrow = qrow.child(
+                row()
+                    .px(5.0)
+                    .py(1.0)
+                    .gap(4.0)
+                    .center_y()
+                    .radius(p.r_sm)
+                    .fill(ui::rgba(r, g, b, 0.14))
+                    .border(1.0, ui::rgba(r, g, b, 0.45))
+                    .child(el().size(6.0, 6.0).radius(3.0).fill(ui::rgb(r, g, b)))
+                    .child(text(actor).font(p.font_micro()).color(ui::rgb(r, g, b))),
+            );
+        }
         for &iss in issues.iter().take(3) {
             qrow = qrow.child(ui::badge(p, iss.label(), BadgeVariant::Destructive));
         }

@@ -39,6 +39,9 @@ CineSub Studio is a 3-crate Rust workspace targeting native Linux Vulkan GPU acc
 
 ## Build, Test & Visual Verification Rules
 
+- **GitHub Remote & Auto-Push Rule (MANDATORY):**
+  - Remote `origin` is `git@github.com:saadkhan2003/CineSub_Studio.git` (`main` branch).
+  - After every verified code change, commit cleanly and push to `origin main` so GitHub is always up to date!
 - **Build cache:** `.cargo/config.toml` points `target-dir` to `/home/saad/.cache/cinesub-studio-target` (fast incremental + `rust-lld`).
 - **Build command:**
   ```bash

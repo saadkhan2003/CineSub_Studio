@@ -112,6 +112,92 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         }
     }
 
+    if s.poll_watch_folder(now) {
+        changed = true;
+    }
+
+    // Drain background GitHub Releases / CDN Auto-Updater channel
+    let mut update_done = false;
+    let mut open_update_path: Option<std::path::PathBuf> = None;
+    if let Some(ref urx) = s.update_rx {
+        while let Ok(msg) = urx.try_recv() {
+            changed = true;
+            match msg {
+                BgMessage::UpdateCheckDone(res) => {
+                    s.update_checking = false;
+                    update_done = true;
+                    match res {
+                        Ok(cinesub_core::updater::UpdateCheckResult::UpToDate {
+                            current,
+                            latest_tag,
+                        }) => {
+                            s.update_available = None;
+                            let note = if let Some(tag) = latest_tag {
+                                format!("CineSub Studio v{current} is up to date (latest: {tag}) ✓")
+                            } else {
+                                format!(
+                                    "CineSub Studio v{current} · connected to {} (no newer release tag published yet) ✓",
+                                    s.settings.update_github_repo
+                                )
+                            };
+                            s.update_status = Some(note.clone());
+                            s.toast = Some(note);
+                        }
+                        Ok(cinesub_core::updater::UpdateCheckResult::UpdateAvailable {
+                            current,
+                            latest,
+                        }) => {
+                            let note = format!(
+                                "Update available: v{} (current v{}) · {}",
+                                latest.version, current, latest.asset_name
+                            );
+                            s.update_status = Some(note.clone());
+                            s.toast = Some(note);
+                            s.update_available = Some(latest);
+                        }
+                        Err(e) => {
+                            s.update_status = Some(format!("Update check failed: {e}"));
+                            s.toast = Some(format!("Update check failed: {e}"));
+                        }
+                    }
+                }
+                BgMessage::UpdateDownloadProgress { pct, got, total } => {
+                    s.update_download_pct = pct;
+                    let mb = got as f64 / (1024.0 * 1024.0);
+                    let tot_mb = total as f64 / (1024.0 * 1024.0);
+                    s.update_status = Some(if total > 0 {
+                        format!("Downloading update: {mb:.1} / {tot_mb:.1} MB ({:.0}%)", pct * 100.0)
+                    } else {
+                        format!("Downloading update: {mb:.1} MB...")
+                    });
+                }
+                BgMessage::UpdateDownloadDone(res) => {
+                    s.update_downloading = false;
+                    update_done = true;
+                    match res {
+                        Ok(path) => {
+                            let msg = format!("Downloaded update installer to {}", path.display());
+                            s.update_status = Some(msg.clone());
+                            s.toast = Some(msg);
+                            open_update_path = Some(path);
+                        }
+                        Err(e) => {
+                            s.update_status = Some(format!("Update download failed: {e}"));
+                            s.toast = Some(format!("Update download failed: {e}"));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if update_done {
+        s.update_rx = None;
+    }
+    if let Some(p) = open_update_path {
+        s.open_path_in_file_manager(&p);
+    }
+
     // Drain background 1:1 FFmpeg exact preview frame channel
     let mut exact_done = false;
     if let Some(ref erx) = s.exact_preview_rx {
@@ -640,6 +726,46 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 s.toast = Some(err);
                 finished_channel = true;
             }
+            BgMessage::DiarizationDone { updates, report } => {
+                let count = updates.len();
+                if count > 0 {
+                    s.push_undo("Speaker Diarization (Voice Embeddings)");
+                    for (idx, actor) in updates {
+                        if let Some(seg) = s.segments.iter_mut().find(|x| x.index == idx) {
+                            seg.actor = Some(actor.clone());
+                            if s.selected_index == Some(idx) {
+                                s.actor_editor.replace_text(actor);
+                            }
+                        }
+                    }
+                    s.dirty = true;
+                    s.save_active_video_project();
+                }
+                let cl_n = report.clusters.len();
+                s.speaker_clusters_cache = report.clusters;
+                let msg = format!(
+                    "Diarized {cl_n} speaker voice(s) across {count} cues — assign character names below!"
+                );
+                s.status = JobStatus::Done {
+                    summary: msg.clone(),
+                };
+                s.toast = Some(msg);
+                finished_channel = true;
+            }
+            BgMessage::DiarizationFailed(err) => {
+                s.status = JobStatus::Error(err.clone());
+                s.toast = Some(err);
+                finished_channel = true;
+            }
+            BgMessage::PickedWatchFolder(opt) => {
+                if let Some(dir) = opt {
+                    s.finish_pick_watch_folder(&dir);
+                }
+                finished_channel = true;
+            }
+            BgMessage::UpdateCheckDone(_)
+            | BgMessage::UpdateDownloadProgress { .. }
+            | BgMessage::UpdateDownloadDone(_) => {}
             BgMessage::RescueProgress {
                 done,
                 total,
@@ -746,8 +872,16 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 if let Some(first) = s.segments.first().map(|x| x.index) {
                     s.select_cue(first);
                 }
+                let done_media_path = s
+                    .queue
+                    .iter()
+                    .find(|q| q.id == id)
+                    .map(|q| q.path.clone());
                 if let Some(item) = s.queue.iter_mut().find(|q| q.id == id) {
                     item.status = QueueItemStatus::Done { cues, music };
+                }
+                if let Some(mp) = done_media_path {
+                    s.on_watch_queue_item_completed(&mp);
                 }
             }
             BgMessage::QueueItemFailed { id, error } => {

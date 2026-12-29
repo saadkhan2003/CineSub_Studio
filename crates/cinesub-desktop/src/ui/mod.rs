@@ -7,6 +7,7 @@ mod glossary_scout;
 mod inspector;
 mod monitor;
 mod shell;
+mod speaker_cast;
 mod studio_layouts;
 mod translator;
 mod waveform;

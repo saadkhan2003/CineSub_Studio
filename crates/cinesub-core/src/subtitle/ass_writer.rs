@@ -530,6 +530,14 @@ fn write_ass_text(
     } else {
         String::new()
     };
+    let speaker_color = if style.color_code_speakers
+        && event.style != "Music"
+        && !event.actor.trim().is_empty()
+    {
+        crate::speaker::speaker_ass_color_tag(&event.actor)
+    } else {
+        String::new()
+    };
     ass_dialogue(
         w,
         layer,
@@ -538,7 +546,7 @@ fn write_ass_text(
         event.style,
         &event.actor,
         tags,
-        &format!("{scale}{blur}{text}"),
+        &format!("{scale}{blur}{speaker_color}{text}"),
     )
 }
 

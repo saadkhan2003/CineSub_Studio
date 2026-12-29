@@ -10,6 +10,8 @@ pub mod speaker;
 pub mod subtitle;
 pub mod transcribe;
 pub mod translate;
+pub mod updater;
+pub mod watch_folder;
 pub mod ytdl;
 
 use anyhow::Result;

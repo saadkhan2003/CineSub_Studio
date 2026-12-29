@@ -344,6 +344,16 @@ pub struct AppSettings {
     pub notify_on_complete: bool,
     #[serde(default)]
     pub series_replace_rules: BTreeMap<String, String>,
+    #[serde(default)]
+    pub watch_config: cinesub_core::watch_folder::WatchConfig,
+    #[serde(default = "default_github_repo")]
+    pub update_github_repo: String,
+    #[serde(default)]
+    pub update_manifest_url: String,
+}
+
+fn default_github_repo() -> String {
+    cinesub_core::updater::DEFAULT_GITHUB_REPO.to_string()
 }
 
 fn default_true_setting() -> bool {
@@ -454,6 +464,9 @@ impl Default for AppSettings {
             post_render_open_folder: false,
             notify_on_complete: true,
             series_replace_rules: BTreeMap::new(),
+            watch_config: cinesub_core::watch_folder::WatchConfig::default(),
+            update_github_repo: default_github_repo(),
+            update_manifest_url: String::new(),
         }
     }
 }

@@ -259,13 +259,4 @@ impl State {
             Err(e) => self.toast = Some(format!("Profile import failed: {e}")),
         }
     }
-
-    pub fn check_studio_version_info(&mut self) {
-        let ver = env!("CARGO_PKG_VERSION");
-        let ffmpeg = self.deps.ffmpeg.detail.clone();
-        self.update_status = Some(format!(
-            "CineSub Studio v{ver} (Commercial Release · Native Rust + Vulkan GPU · FFmpeg: {ffmpeg}) — Up to date ✓"
-        ));
-        self.toast = Some(format!("CineSub Studio v{ver} is up to date ✓"));
-    }
 }

@@ -1,9 +1,10 @@
 use cinesub_core::downloads::DownloadProgress;
 use cinesub_core::edit::{BurnProgress, LogoOverlayConfig, VideoBlurMask, decode_image_rgba};
 use cinesub_core::glossary::SeriesPreset;
-use cinesub_core::speaker::VoiceGenderReport;
+use cinesub_core::speaker::{DiarizationReport, VoiceGenderReport};
 use cinesub_core::subtitle::{AssStyleConfig, BurnTrackMode, TranscriptSegment};
 use cinesub_core::translate::{ProofreadScope, TargetLanguage};
+use cinesub_core::updater::UpdateCheckResult;
 use cinesub_core::ytdl::UrlDownloadProgress;
 use cinesub_core::ProgressEvent;
 use rune::Pixels;
@@ -353,6 +354,19 @@ pub enum BgMessage {
         report: VoiceGenderReport,
     },
     VoiceGenderFailed(String),
+    DiarizationDone {
+        updates: Vec<(usize, String)>,
+        report: DiarizationReport,
+    },
+    DiarizationFailed(String),
+    PickedWatchFolder(Option<PathBuf>),
+    UpdateCheckDone(Result<UpdateCheckResult, String>),
+    UpdateDownloadProgress {
+        pct: f32,
+        got: u64,
+        total: u64,
+    },
+    UpdateDownloadDone(Result<PathBuf, String>),
     RescueProgress {
         done: usize,
         total: usize,

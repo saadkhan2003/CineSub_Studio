@@ -1,22 +1,10 @@
-# CineSub Studio — High-Speed Incremental Rust Build Configuration
-# Overrides global ~/.cargo/config.toml (which disabled incremental compilation and
-# pointed sccache at a 100%-full NTFS volume) so edits recompile ONLY the changed module.
+# CineSub Studio — Portable Cross-Platform Rust Build Configuration
 
 [build]
-# Disable broken/full-disk sccache wrapper so Rust native incremental compilation works at full speed.
 rustc-wrapper = ""
 incremental = true
-# Persistent NVMe cache (~2.0 GB): survives PC reboots so rune/whisper/ort NEVER recompile!
-target-dir = "/home/saad/.cache/cinesub-studio-target"
 
 [target.x86_64-unknown-linux-gnu]
-# Rust 1.90+ on x86_64-unknown-linux-gnu uses rust-lld by default.
-# Keeping rustflags identical across build.sh, cargo build, cargo check & cargo test
-# ensures Cargo NEVER invalidates dependency fingerprints.
 rustflags = [
     "-C", "link-arg=-Wl,-rpath,$ORIGIN",
 ]
-
-[env]
-LIBCLANG_PATH = "/usr/lib/llvm-21/lib"
-BINDGEN_EXTRA_CLANG_ARGS = "-I/usr/lib/gcc/x86_64-linux-gnu/15/include"

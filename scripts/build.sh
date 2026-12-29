@@ -3,7 +3,16 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH="$ROOT/tools/bin:$PATH"
-TARGET_DIR="${CARGO_TARGET_DIR:-/home/saad/.cache/cinesub-studio-target}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/cinesub-studio-target}"
+TARGET_DIR="$CARGO_TARGET_DIR"
+
+# Auto-detect newer LLVM / GCC headers on bleeding-edge Linux hosts if not set by caller.
+if [ -z "${LIBCLANG_PATH:-}" ] && [ -d "/usr/lib/llvm-21/lib" ]; then
+  export LIBCLANG_PATH="/usr/lib/llvm-21/lib"
+fi
+if [ -z "${BINDGEN_EXTRA_CLANG_ARGS:-}" ] && [ -d "/usr/lib/gcc/x86_64-linux-gnu/15/include" ]; then
+  export BINDGEN_EXTRA_CLANG_ARGS="-I/usr/lib/gcc/x86_64-linux-gnu/15/include"
+fi
 
 BUILD_ALL=0
 EXTRA_ARGS=()

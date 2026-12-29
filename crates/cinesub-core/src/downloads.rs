@@ -750,10 +750,10 @@ where
     }
 
     let ffmpeg_out = bin_dir.join("ffmpeg");
-    let ffprobe_out = bin_dir.join("ffprobe");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        let ffprobe_out = bin_dir.join("ffprobe");
         for p in [&ffmpeg_out, &ffprobe_out] {
             if p.exists() {
                 let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));

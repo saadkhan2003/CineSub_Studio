@@ -11,6 +11,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Commercial portability: never bake in GitHub runner-only AVX-512 (-march=native)
+  GGML_NATIVE: "OFF"
 
 jobs:
   build-linux:
@@ -79,13 +81,13 @@ jobs:
         with:
           key: windows-dist-ninja
           cache-on-failure: true
-      - name: Install official LunarG Vulkan SDK (headers, vulkan-1.lib, glslc)
+      - name: Install official LunarG Vulkan SDK 1.4.304.1 (headers, vulkan-1.lib, glslc)
         shell: pwsh
         run: |
-          $ver = (Invoke-RestMethod "https://vulkan.lunarg.com/sdk/latest/windows.txt").Trim()
+          $ver = "1.4.304.1"
           Write-Host "Installing LunarG Vulkan SDK $ver ..."
-          $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK-$ver.exe"
-          curl.exe -fsSL -o $installer "https://sdk.lunarg.com/sdk/download/$ver/windows/vulkansdk-windows-X64-$ver.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK-$ver-Installer.exe"
+          curl.exe -fsSL -o $installer "https://sdk.lunarg.com/sdk/download/$ver/windows/VulkanSDK-$ver-Installer.exe"
           $p = Start-Process -FilePath $installer -ArgumentList "--accept-licenses --default-answer --confirm-command install" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer exited with $($p.ExitCode)" }
           $sdk = "C:\VulkanSDK\$ver"
@@ -111,6 +113,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"
+          # Ensure whisper-rs-sys rebuilds shaders fresh with Vulkan SDK 1.4.304.1 while keeping rune cached
+          cargo clean --profile dist -p whisper-rs-sys 2>$null
           cargo build --profile dist --workspace 2>&1 | Tee-Object -FilePath build.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {

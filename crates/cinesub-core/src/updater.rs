@@ -243,8 +243,7 @@ pub fn download_update_asset(
     if release.asset_url.trim().is_empty() {
         bail!("Release {} has no downloadable binary asset for this OS.", release.tag_name);
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    let dl_dir = PathBuf::from(home).join("Downloads");
+    let dl_dir = crate::platform::home_dir().join("Downloads");
     std::fs::create_dir_all(&dl_dir)?;
     let fname = if release.asset_name.is_empty() {
         format!("cinesub-studio-{}", release.tag_name)

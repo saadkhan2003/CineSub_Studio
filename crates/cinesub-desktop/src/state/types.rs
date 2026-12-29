@@ -604,8 +604,7 @@ pub(super) fn detect_project_root() -> PathBuf {
             }
         }
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
-    PathBuf::from(home).join("Projects/cinesub-studio")
+    cinesub_core::platform::home_dir().join("Projects/cinesub-studio")
 }
 
 pub(super) fn toggle_html_wrap(s: &str, tag: &str) -> String {
@@ -634,141 +633,33 @@ pub fn load_pixels_from_path(path: &Path, max_dim: u32) -> Option<(Pixels, f32)>
 
 pub(super) fn run_native_file_dialog(kind: DialogKind) -> Vec<PathBuf> {
     let multi = matches!(kind, DialogKind::MediaMulti);
-    let (title, filter_z, filter_k) = match kind {
+    let (title, filter) = match kind {
         DialogKind::Subtitle => (
-            "--title=Open Subtitle File (.srt / .ass / .vtt / .sbv / .sub / .ttml / .csv / .txt)",
-            "--file-filter=Subtitles | *.srt *.ass *.ssa *.vtt *.sbv *.sub *.ttml *.xml *.csv *.txt",
-            "*.srt *.ass *.ssa *.vtt *.sbv *.sub *.ttml *.xml *.csv *.txt|Subtitles",
+            "Open Subtitle File (.srt / .ass / .vtt / .sbv / .sub / .ttml / .csv / .txt)",
+            "Subtitles | *.srt *.ass *.ssa *.vtt *.sbv *.sub *.ttml *.xml *.csv *.txt",
         ),
         DialogKind::LogoImage => (
-            "--title=Select Logo / Watermark Image",
-            "--file-filter=Images | *.png *.webp *.jpg *.jpeg *.svg",
-            "*.png *.webp *.jpg *.jpeg *.svg|Images",
+            "Select Logo / Watermark Image",
+            "Images | *.png *.webp *.jpg *.jpeg *.svg",
         ),
         DialogKind::MediaMulti => (
-            "--title=Select Episodes to Add to Batch Queue",
-            "--file-filter=Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
-            "*.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus|Media files",
+            "Select Episodes to Add to Batch Queue",
+            "Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
         ),
         DialogKind::MediaSingle => (
-            "--title=Select Episode Video or Audio",
-            "--file-filter=Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
-            "*.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus|Media files",
+            "Select Episode Video or Audio",
+            "Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
         ),
     };
-
-    let mut args = vec![
-        "--file-selection",
-        title,
-        filter_z,
-        "--file-filter=All files | *",
-    ];
-    if multi {
-        args.push("--multiple");
-        args.push("--separator=\n");
-    }
-
-    if let Ok(out) = Command::new("zenity").args(&args).output() {
-        if out.status.success() {
-            return String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from)
-                .collect();
-        }
-        return Vec::new();
-    }
-
-    let mut kargs = vec!["--getopenfilename", ".", filter_k];
-    if multi {
-        kargs.push("--multiple");
-        kargs.push("--separate-output");
-    }
-    if let Ok(out) = Command::new("kdialog").args(&kargs).output() {
-        if out.status.success() {
-            return String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from)
-                .collect();
-        }
-    }
-    Vec::new()
+    cinesub_core::platform::pick_files(title, multi, &[filter])
 }
 
 pub(super) fn pick_dialog(title: &str, multi: bool, filters: &[&str]) -> Vec<PathBuf> {
-    let mut args = vec!["--file-selection".to_string(), format!("--title={title}")];
-    for f in filters {
-        args.push(format!("--file-filter={f}"));
-    }
-    args.push("--file-filter=All files | *".to_string());
-    if multi {
-        args.push("--multiple".to_string());
-        args.push("--separator=\n".to_string());
-    }
-    if let Ok(out) = Command::new("zenity").args(&args).output() {
-        if out.status.success() {
-            return String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from)
-                .collect();
-        }
-        return Vec::new();
-    }
-    let mut kargs = vec!["--getopenfilename", "."];
-    if multi {
-        kargs.push("--multiple");
-        kargs.push("--separate-output");
-    }
-    if let Ok(out) = Command::new("kdialog").args(&kargs).output() {
-        if out.status.success() {
-            return String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from)
-                .collect();
-        }
-    }
-    Vec::new()
+    cinesub_core::platform::pick_files(title, multi, filters)
 }
 
 pub(super) fn save_dialog(title: &str, suggested_name: &str, filters: &[&str]) -> Option<PathBuf> {
-    let mut args = vec![
-        "--file-selection".to_string(),
-        "--save".to_string(),
-        "--confirm-overwrite".to_string(),
-        format!("--title={title}"),
-        format!("--filename={suggested_name}"),
-    ];
-    for f in filters {
-        args.push(format!("--file-filter={f}"));
-    }
-    if let Ok(out) = Command::new("zenity").args(&args).output() {
-        if out.status.success() {
-            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !p.is_empty() {
-                return Some(PathBuf::from(p));
-            }
-        }
-        return None;
-    }
-    if let Ok(out) = Command::new("kdialog")
-        .args(["--getsavefilename", suggested_name])
-        .output()
-    {
-        if out.status.success() {
-            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !p.is_empty() {
-                return Some(PathBuf::from(p));
-            }
-        }
-    }
-    None
+    cinesub_core::platform::save_file(title, suggested_name, filters)
 }
 
 /// Discovers installed subtitle-ready font families on Linux via `fc-list` with curated fallbacks.

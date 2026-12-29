@@ -5,7 +5,6 @@ use cinesub_core::speaker::{
 use cinesub_core::updater::{check_for_updates, download_update_asset};
 use cinesub_core::watch_folder::{default_watch_folder_path, move_to_processed};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, mpsc};
 
 impl State {
@@ -177,14 +176,7 @@ impl State {
         self.rx = Some(rx);
         let waker = Arc::clone(&self.waker);
         std::thread::spawn(move || {
-            let picked = Command::new("zenity")
-                .args(["--file-selection", "--directory", "--title=Choose Watch Folder"])
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from);
+            let picked = cinesub_core::platform::pick_folder("Choose Watch Folder");
             let _ = tx.send(BgMessage::PickedWatchFolder(picked));
             if let Ok(g) = waker.lock() {
                 if let Some(ref w) = *g {

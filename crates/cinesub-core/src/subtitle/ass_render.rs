@@ -48,8 +48,22 @@ unsafe extern "C" fn discard_log(_: c_int, _: *const c_char, _: *mut c_void, _: 
 
 impl Renderer {
     fn new() -> Result<Self> {
-        // libass.so.9 is the versioned Linux ABI, also used by system FFmpeg.
-        let module = unsafe { Library::new("libass.so.9") }.context("Could not load libass")?;
+        #[cfg(target_os = "macos")]
+        let candidates = [
+            "libass.9.dylib",
+            "/opt/homebrew/lib/libass.9.dylib",
+            "/usr/local/lib/libass.9.dylib",
+            "libass.dylib",
+        ];
+        #[cfg(target_os = "windows")]
+        let candidates = ["ass.dll", "libass-9.dll", "libass.dll"];
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let candidates = ["libass.so.9", "libass.so"];
+
+        let module = candidates
+            .iter()
+            .find_map(|name| unsafe { Library::new(name) }.ok())
+            .context("Could not load libass shared library")?;
         let (library, renderer, free_library, free_renderer, free_track, read, render, set_size) = unsafe {
             let init = *module.get::<Init>(b"ass_library_init")?;
             let renderer_init = *module.get::<RendererInit>(b"ass_renderer_init")?;

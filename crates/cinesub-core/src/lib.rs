@@ -4,6 +4,7 @@ pub mod downloads;
 pub mod edit;
 pub mod glossary;
 pub mod music;
+pub mod platform;
 pub mod separate;
 pub mod series_memory;
 pub mod speaker;
@@ -44,6 +45,7 @@ impl SystemInfo {
         let cpu_threads = std::thread::available_parallelism()
             .map(usize::from)
             .unwrap_or(1);
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let gpus = whisper_rs::vulkan::list_devices()
             .into_iter()
             .map(|d| GpuDeviceSummary {
@@ -53,6 +55,15 @@ impl SystemInfo {
                 total_mb: d.vram.total / (1024 * 1024),
             })
             .collect();
+        #[cfg(target_os = "macos")]
+        let gpus = vec![GpuDeviceSummary {
+            id: 0,
+            name: "Apple Metal GPU".to_string(),
+            free_mb: 0,
+            total_mb: 0,
+        }];
+        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+        let gpus = Vec::new();
 
         Self {
             whisper_cpp_version: whisper_rs::WHISPER_CPP_VERSION,

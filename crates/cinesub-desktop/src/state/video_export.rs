@@ -3,6 +3,7 @@ use cinesub_core::edit::default_soft_sub_mkv_path;
 use cinesub_core::subtitle::BurnTrackMode;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 use std::process::{Command, Output};
 use std::sync::{Arc, mpsc};
 
@@ -208,38 +209,50 @@ fn pick_video_export(
 
 fn native_save_dialog(kind: VideoExportKind, suggestion: &Path) -> Result<Option<PathBuf>, String> {
     let ext = kind.extension();
-    let kde_filter = format!("{} video (*.{ext})", ext.to_ascii_uppercase());
-    let mut kde = Command::new("kdialog");
-    kde.args(["--title", kind.title(), "--getsavefilename"])
-        .arg(suggestion)
-        .arg(kde_filter);
-    let gtk_filter = format!("{} video | *.{ext}", ext.to_ascii_uppercase());
-    let mut filename = std::ffi::OsString::from("--filename=");
-    filename.push(suggestion);
-    let mut gtk = Command::new("zenity");
-    gtk.args([
-        "--file-selection",
-        "--save",
-        "--confirm-overwrite",
-        "--title",
-        kind.title(),
-    ])
-    .arg(filename)
-    .args(["--file-filter", &gtk_filter]);
+    let filter = format!("{} video | *.{ext}", ext.to_ascii_uppercase());
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        let name = suggestion
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("output.mp4");
+        return Ok(cinesub_core::platform::save_file(kind.title(), name, &[&filter]));
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let kde_filter = format!("{} video (*.{ext})", ext.to_ascii_uppercase());
+        let mut kde = Command::new("kdialog");
+        kde.args(["--title", kind.title(), "--getsavefilename"])
+            .arg(suggestion)
+            .arg(kde_filter);
+        let mut filename = std::ffi::OsString::from("--filename=");
+        filename.push(suggestion);
+        let mut gtk = Command::new("zenity");
+        gtk.args([
+            "--file-selection",
+            "--save",
+            "--confirm-overwrite",
+            "--title",
+            kind.title(),
+        ])
+        .arg(filename)
+        .args(["--file-filter", &filter]);
 
-    let kde_desktop = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
-        desktop
-            .split(':')
-            .any(|name| name.eq_ignore_ascii_case("KDE"))
-    });
-    let (first, fallback) = if kde_desktop { (kde, gtk) } else { (gtk, kde) };
-    run_save_dialog(first)
-        .or_else(|_| run_save_dialog(fallback))
-        .map_err(|err| {
-            format!("Could not open Save As. Check that KDialog or Zenity is available. {err}")
-        })
+        let kde_desktop = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
+            desktop
+                .split(':')
+                .any(|name| name.eq_ignore_ascii_case("KDE"))
+        });
+        let (first, fallback) = if kde_desktop { (kde, gtk) } else { (gtk, kde) };
+        run_save_dialog(first)
+            .or_else(|_| run_save_dialog(fallback))
+            .map_err(|err| {
+                format!("Could not open Save As. Check that KDialog or Zenity is available. {err}")
+            })
+    }
 }
 
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn run_save_dialog(mut dialog: Command) -> Result<Option<PathBuf>, String> {
     let Output {
         status,

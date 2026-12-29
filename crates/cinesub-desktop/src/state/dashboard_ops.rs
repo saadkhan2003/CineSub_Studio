@@ -6,7 +6,6 @@ use cinesub_core::edit::{decode_image_rgba, extract_video_thumbnail};
 use cinesub_core::glossary::SeriesPreset;
 use cinesub_core::translate::ProofreadScope;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 
@@ -17,9 +16,7 @@ impl State {
         if !self.settings.notify_on_complete {
             return;
         }
-        let _ = Command::new("notify-send")
-            .args(["-a", "CineSub Studio", title, body])
-            .spawn();
+        cinesub_core::platform::notify(title, body);
     }
 
     pub fn open_path_in_file_manager(&mut self, path: &Path) {
@@ -28,7 +25,7 @@ impl State {
         } else {
             path
         };
-        if Command::new("xdg-open").arg(target).spawn().is_err() {
+        if !cinesub_core::platform::open_path(target) {
             self.toast = Some(format!("Path: {}", target.display()));
         }
     }

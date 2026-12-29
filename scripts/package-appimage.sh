@@ -54,12 +54,12 @@ if command -v appimagetool >/dev/null 2>&1; then
     SIGN_ARGS=(--sign --sign-key "$GPG_KEY_ID")
   fi
   ARCH="$ARCH" appimagetool "${SIGN_ARGS[@]}" "$APPDIR" "$APPIMAGE_OUT"
-  sha256sum "$APPIMAGE_OUT" > "$OUT_DIR/SHA256SUMS.appimage"
+  (cd "$OUT_DIR" && sha256sum "$(basename "$APPIMAGE_OUT")" > SHA256SUMS.appimage)
   echo "Built AppImage: $APPIMAGE_OUT"
 else
   TAR_OUT="$OUT_DIR/CineSub_Studio-${VERSION}-linux-${ARCH}-AppDir.tar.gz"
   tar -C "$(dirname "$APPDIR")" -czf "$TAR_OUT" "$(basename "$APPDIR")"
-  sha256sum "$TAR_OUT" > "$OUT_DIR/SHA256SUMS.appdir"
+  (cd "$OUT_DIR" && sha256sum "$(basename "$TAR_OUT")" > SHA256SUMS.appdir)
   echo "appimagetool not installed locally; packaged portable AppDir archive: $TAR_OUT"
   echo "GitHub Actions (.github/workflows/release.yml) automatically builds & signs the .AppImage on every v* tag!"
 fi

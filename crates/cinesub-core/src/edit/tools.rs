@@ -867,13 +867,7 @@ pub fn split_subtitle_at_index(
 // ─── Local Auto-Backup & Restore ─────────────────────────────────────────────
 
 pub fn backup_dir() -> PathBuf {
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
-            PathBuf::from(home).join(".config")
-        });
-    base.join("cinesub-studio").join("backups")
+    crate::platform::config_dir().join("backups")
 }
 
 pub fn save_auto_backup(segments: &[TranscriptSegment], label: &str) -> Result<PathBuf> {

@@ -35,28 +35,33 @@ pub struct UrlDownloadProgress {
 /// Detects an installed JS runtime (`deno`, `node`, or `bun`) so `yt-dlp` solves YouTube's
 /// EJS `n` challenge cleanly without missing formats or reload errors.
 pub fn detect_js_runtime() -> Option<(&'static str, PathBuf)> {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
+    let home = crate::platform::home_dir();
     let extra_dirs = [
-        format!("{home}/.proto/bin"),
-        format!("{home}/.local/node/bin"),
-        format!("{home}/.local/bin"),
-        format!("{home}/.deno/bin"),
-        format!("{home}/.bun/bin"),
-        "/usr/local/bin".to_string(),
-        "/usr/bin".to_string(),
+        home.join(".proto/bin"),
+        home.join(".local/node/bin"),
+        home.join(".local/bin"),
+        home.join(".deno/bin"),
+        home.join(".bun/bin"),
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/usr/bin"),
     ];
 
-    for &(name, bin) in &[("deno", "deno"), ("node", "node"), ("bun", "bun")] {
-        if let Ok(path_env) = std::env::var("PATH") {
-            for dir in path_env.split(':') {
-                let p = Path::new(dir).join(bin);
+    #[cfg(target_os = "windows")]
+    let runtimes = [("deno", "deno.exe"), ("node", "node.exe"), ("bun", "bun.exe")];
+    #[cfg(not(target_os = "windows"))]
+    let runtimes = [("deno", "deno"), ("node", "node"), ("bun", "bun")];
+
+    for &(name, bin) in &runtimes {
+        if let Some(path_env) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&path_env) {
+                let p = dir.join(bin);
                 if p.is_file() {
                     return Some((name, p));
                 }
             }
         }
         for dir in &extra_dirs {
-            let p = Path::new(dir).join(bin);
+            let p = dir.join(bin);
             if p.is_file() {
                 return Some((name, p));
             }
@@ -66,21 +71,26 @@ pub fn detect_js_runtime() -> Option<(&'static str, PathBuf)> {
 }
 
 pub fn resolve_ytdlp_bin() -> Option<PathBuf> {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
-    if let Ok(path_env) = std::env::var("PATH") {
-        for dir in path_env.split(':') {
-            let p = Path::new(dir).join("yt-dlp");
+    let home = crate::platform::home_dir();
+    #[cfg(target_os = "windows")]
+    let bin = "yt-dlp.exe";
+    #[cfg(not(target_os = "windows"))]
+    let bin = "yt-dlp";
+
+    if let Some(path_env) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_env) {
+            let p = dir.join(bin);
             if p.is_file() {
                 return Some(p);
             }
         }
     }
     for dir in [
-        format!("{home}/.local/bin"),
-        "/usr/local/bin".to_string(),
-        "/usr/bin".to_string(),
+        home.join(".local/bin"),
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/usr/bin"),
     ] {
-        let p = Path::new(&dir).join("yt-dlp");
+        let p = dir.join(bin);
         if p.is_file() {
             return Some(p);
         }

@@ -15,4 +15,12 @@ rustfft.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
-whisper-rs.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+whisper-rs = { version = "0.16", features = ["vulkan"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+whisper-rs = { version = "0.16", features = ["vulkan"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+whisper-rs = { version = "0.16", features = ["metal"] }

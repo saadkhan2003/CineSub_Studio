@@ -42,11 +42,11 @@ pub fn resolve_binary(hint: &str, bin_name: &str) -> Option<PathBuf> {
             return Some(p);
         }
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
+    let home = crate::platform::home_dir();
     let candidates = [
-        PathBuf::from(&home).join(".local/bin").join(bin_name),
-        PathBuf::from(&home).join(".opencode/bin").join(bin_name),
-        PathBuf::from(&home).join(".npm-global/bin").join(bin_name),
+        home.join(".local/bin").join(bin_name),
+        home.join(".opencode/bin").join(bin_name),
+        home.join(".npm-global/bin").join(bin_name),
         PathBuf::from("/usr/local/bin").join(bin_name),
         PathBuf::from("/usr/bin").join(bin_name),
     ];
@@ -55,11 +55,18 @@ pub fn resolve_binary(hint: &str, bin_name: &str) -> Option<PathBuf> {
             return Some(c);
         }
     }
-    if let Ok(out) = Command::new("which").arg(bin_name).output() {
+    #[cfg(target_os = "windows")]
+    let lookup_cmd = "where";
+    #[cfg(not(target_os = "windows"))]
+    let lookup_cmd = "which";
+    if let Ok(out) = Command::new(lookup_cmd).arg(bin_name).output() {
         if out.status.success() {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !s.is_empty() {
-                return Some(PathBuf::from(s));
+            if let Some(first) = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::trim)
+                .find(|s| !s.is_empty())
+            {
+                return Some(PathBuf::from(first));
             }
         }
     }

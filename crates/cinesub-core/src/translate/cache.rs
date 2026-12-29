@@ -300,16 +300,7 @@ pub struct TranslationMemory {
 
 impl TranslationMemory {
     fn cache_path() -> Option<PathBuf> {
-        let base = std::env::var("XDG_CONFIG_HOME")
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var("HOME")
-                    .ok()
-                    .map(|h| PathBuf::from(h).join(".config"))
-            })?;
-        Some(base.join("cinesub-studio").join("tm_cache.json"))
+        Some(crate::platform::config_dir().join("tm_cache.json"))
     }
 
     pub fn load() -> Self {

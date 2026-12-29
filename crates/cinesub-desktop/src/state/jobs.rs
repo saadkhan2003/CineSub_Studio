@@ -210,7 +210,7 @@ impl State {
             ));
             return;
         }
-        let _ = Command::new("xdg-open").arg(path).spawn();
+        let _ = cinesub_core::platform::open_path(path);
         self.toast = Some(format!(
             "Opened {}",
             path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
@@ -229,8 +229,7 @@ impl State {
             self.toast = Some("Paste a valid YouTube or video URL (https://...) first.".to_string());
             return;
         }
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
-        let out_dir = PathBuf::from(home).join("Downloads");
+        let out_dir = cinesub_core::platform::home_dir().join("Downloads");
         let quality = self.url_quality;
         let use_ff = self.url_use_firefox_cookies;
 
@@ -665,7 +664,7 @@ impl State {
             })
             .unwrap_or_else(|| self.project_root.clone());
 
-        let _ = Command::new("xdg-open").arg(&dir).spawn();
+        let _ = cinesub_core::platform::open_path(&dir);
         self.toast = Some(format!("Opened {}", dir.display()));
     }
 }

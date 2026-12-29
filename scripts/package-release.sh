@@ -2,12 +2,15 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="$(grep '^version' "$ROOT_DIR/crates/cinesub-desktop/Cargo.toml" | head -n1 | cut -d'"' -f2)"
-OUT_DIR="$ROOT_DIR/dist"
+VERSION="$(grep '^version' "$ROOT_DIR/Cargo.toml" | head -n1 | cut -d'"' -f2)"
+OUT_DIR="${OUT_DIR:-$ROOT_DIR/dist}"
 PKG_NAME="cinesub-studio-v${VERSION}-linux-x86_64"
 STAGE="$OUT_DIR/$PKG_NAME"
 
-"$ROOT_DIR/scripts/build.sh" --all --offline
+if [ "${SKIP_BUILD:-0}" != "1" ] && { [ ! -x "$ROOT_DIR/bin/cinesub-studio" ] || [ ! -x "$ROOT_DIR/bin/cinesub-cli" ]; }; then
+  "$ROOT_DIR/scripts/build.sh" --all --offline
+fi
+
 rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/assets" "$STAGE/scripts" "$STAGE/models"
 

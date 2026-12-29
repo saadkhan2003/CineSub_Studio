@@ -481,13 +481,7 @@ impl AppSettings {
     }
 
     pub fn config_path() -> PathBuf {
-        let base = std::env::var("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| {
-                let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
-                PathBuf::from(home).join(".config")
-            });
-        base.join("cinesub-studio").join("settings.json")
+        cinesub_core::platform::config_dir().join("settings.json")
     }
 
     pub fn load() -> Self {

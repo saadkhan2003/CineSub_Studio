@@ -28,20 +28,11 @@ impl Default for WatchConfig {
 }
 
 pub fn default_watch_folder_path() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join("CineSubInbox")
+    crate::platform::home_dir().join("CineSubInbox")
 }
 
 fn watch_history_path() -> PathBuf {
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-            PathBuf::from(home).join(".config")
-        });
-    base.join("cinesub-studio").join("watch_history.json")
+    crate::platform::config_dir().join("watch_history.json")
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

@@ -85,15 +85,7 @@ pub struct SeriesMemory {
 }
 
 pub fn series_memory_dir() -> PathBuf {
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-            PathBuf::from(home).join(".config")
-        });
-    base.join("cinesub-studio").join("series_memory")
+    crate::platform::config_dir().join("series_memory")
 }
 
 fn memory_file_for(slug: &str) -> PathBuf {

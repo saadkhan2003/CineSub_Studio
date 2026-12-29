@@ -88,7 +88,8 @@ jobs:
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
       CMAKE_CXX_FLAGS: "/FS /utf-8"
       CMAKE_C_FLAGS: "/FS"
-      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+      VULKAN_SDK_VER: "1.4.304.1"
     steps:
       - uses: actions/checkout@v5
       - uses: ilammy/msvc-dev-cmd@v1
@@ -97,25 +98,40 @@ jobs:
         with:
           key: windows-dist-ninja
           cache-on-failure: true
-      - name: Install official LunarG Vulkan SDK 1.4.304.1 (headers, vulkan-1.lib, glslc)
+      - name: Speed up MSVC & Ninja by excluding build dirs from Defender
         shell: pwsh
         run: |
-          $ver = "1.4.304.1"
+          try {
+            Add-MpPreference -ExclusionPath "D:\t", "${{ github.workspace }}", "C:\VulkanSDK" -ErrorAction SilentlyContinue
+          } catch {}
+      - name: Cache LunarG Vulkan SDK 1.4.304.1
+        id: vulkan-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\VulkanSDK\1.4.304.1
+          key: windows-vulkan-sdk-1.4.304.1
+      - name: Install official LunarG Vulkan SDK 1.4.304.1 (on cache miss)
+        if: steps.vulkan-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ver = $env:VULKAN_SDK_VER
           Write-Host "Installing LunarG Vulkan SDK $ver ..."
           $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK-$ver-Installer.exe"
           curl.exe -fsSL -o $installer "https://sdk.lunarg.com/sdk/download/$ver/windows/VulkanSDK-$ver-Installer.exe"
           $p = Start-Process -FilePath $installer -ArgumentList "--accept-licenses --default-answer --confirm-command install" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer exited with $($p.ExitCode)" }
-          $sdk = "C:\VulkanSDK\$ver"
+          Remove-Item -Force $installer -ErrorAction SilentlyContinue
+      - name: Configure & verify Vulkan SDK, Ninja & NSIS
+        shell: pwsh
+        run: |
+          $sdk = "C:\VulkanSDK\$($env:VULKAN_SDK_VER)"
           if (-not (Test-Path "$sdk\Include\vulkan\vulkan.h")) { throw "Missing $sdk\Include\vulkan\vulkan.h" }
           if (-not (Test-Path "$sdk\Lib\vulkan-1.lib")) { throw "Missing $sdk\Lib\vulkan-1.lib" }
           Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
           Add-Content $env:GITHUB_PATH "$sdk\Bin"
-      - name: Verify Vulkan SDK, Ninja & NSIS
-        shell: pwsh
-        run: |
-          Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
-          Get-Item "$env:VULKAN_SDK\Include\vulkan\vulkan.h", "$env:VULKAN_SDK\Lib\vulkan-1.lib"
+          $env:PATH = "$sdk\Bin;$env:PATH"
+          Write-Host "VULKAN_SDK=$sdk"
+          Get-Item "$sdk\Include\vulkan\vulkan.h", "$sdk\Lib\vulkan-1.lib"
           glslc --version
           if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
             choco install ninja -y --no-progress
@@ -129,7 +145,6 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"
-          cargo clean --profile dist -p whisper-rs-sys 2>$null
           cargo build --profile dist --workspace 2>&1 | Tee-Object -FilePath build.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {

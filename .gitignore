@@ -1,0 +1,24 @@
+# Rust build outputs & local binaries
+/target/
+/bin/cinesub-studio
+/bin/cinesub-cli
+*.new
+
+# Large local AI models, media samples & temporary renders
+/models/*.bin
+/models/*.onnx
+/samples/
+/tools/
+*.mp4
+*.mkv
+*.wav
+*.mp3
+*.m4a
+*.tar.gz
+*.tar.xz
+*.log
+
+# OS / IDE clutter
+.DS_Store
+*.swp
+*~

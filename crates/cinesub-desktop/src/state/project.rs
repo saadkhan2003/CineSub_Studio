@@ -1,0 +1,896 @@
+use super::types::{
+    RecoverySession, VideoProjectState, clear_recovery_session, save_recovery_session,
+    scan_recent_projects, toggle_html_wrap, video_project_file_path,
+};
+use super::{
+    ExportPreviewMode, JobStatus, NavPage, State, StudioViewMode, load_pixels_from_path,
+};
+use crate::settings::{AccentColor, AppSettings, ThemeMode};
+use cinesub_core::edit::{LogoOverlayConfig, remove_formatting_tags};
+use cinesub_core::subtitle::{BurnTrackMode, TranscriptSegment};
+use cinesub_core::translate::{ProviderPreset, discover_provider_models};
+use cinesub_core::SystemInfo;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, mpsc};
+
+impl State {
+    // ─── Per-Video Project Isolation (Separate Logo, Style & Subtitles per Video) ─
+
+    pub fn save_active_video_project(&self) {
+        let raw = self.input_path.text.trim();
+        if raw.is_empty() {
+            return;
+        }
+        let media_path = Path::new(raw);
+        if !media_path.exists() {
+            return;
+        }
+        let qc = self.qc_report();
+        let qc_pass_pct = if self.segments.is_empty() {
+            0
+        } else {
+            let clean = self.segments.len().saturating_sub(qc.cue_issues.len());
+            ((clean * 100) / self.segments.len().max(1)).min(100) as u8
+        };
+        let rendered_mp4 = self
+            .last_rendered_video
+            .as_ref()
+            .filter(|p| p.exists())
+            .map(|p| p.to_string_lossy().to_string());
+        let proj = VideoProjectState {
+            media_path: raw.to_string(),
+            series: self.series,
+            target_lang: self.settings.target_lang,
+            logo: self.settings.logo.clone(),
+            extra_logos: self.settings.extra_logos.clone(),
+            blur_masks: self.settings.blur_masks.clone(),
+            ass_style: self.settings.ass_style.clone(),
+            burn_track_mode: self.settings.burn_track_mode,
+            burn_external_sub_path: self.settings.burn_external_sub_path.clone(),
+            episode_notes: self.episode_notes.text.clone(),
+            segments: self.segments.clone(),
+            qc_pass_pct,
+            rendered_mp4,
+        };
+        let path = video_project_file_path(media_path);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(&proj) {
+            let _ = std::fs::write(path, json);
+        }
+        let translated = self
+            .segments
+            .iter()
+            .filter(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
+            .count();
+        let filename = media_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("video")
+            .to_string();
+        save_recovery_session(&RecoverySession {
+            media_path: media_path.to_path_buf(),
+            filename,
+            cues: self.segments.len(),
+            translated,
+        });
+    }
+
+    pub fn restore_recovery_session(&mut self) {
+        if let Some(sess) = self.recovery_prompt.take() {
+            if sess.media_path.exists() {
+                self.open_media_workspace(&sess.media_path);
+                self.page = NavPage::Studio;
+                self.toast = Some(format!("Restored session: {}", sess.filename));
+            } else {
+                clear_recovery_session();
+                self.toast = Some("Previous session media file no longer exists on disk.".to_string());
+            }
+        }
+    }
+
+    pub fn dismiss_recovery_session(&mut self) {
+        self.recovery_prompt = None;
+        clear_recovery_session();
+    }
+
+
+    pub fn refresh_recent_projects(&mut self) {
+        self.recent_projects = scan_recent_projects();
+    }
+
+    /// Toggles Subtitle Edit inline formatting tags (`<i>`, `<b>`, `<u>`, `{\an8}` top-align, or strip tags)
+    /// on the currently selected cue's text.
+    pub fn apply_inline_cue_tag(&mut self, action: &str) {
+        let Some(sel) = self.selected_index else {
+            return;
+        };
+        self.sync_selected_editor_to_cue();
+        self.push_undo(&format!("Inline Tag ({action})"));
+        if let Some(seg) = self.segments.iter_mut().find(|s| s.index == sel) {
+            let cur = seg.text.trim().to_string();
+            let updated = match action {
+                "i" => toggle_html_wrap(&cur, "i"),
+                "b" => toggle_html_wrap(&cur, "b"),
+                "u" => toggle_html_wrap(&cur, "u"),
+                "top" => {
+                    if let Some(rest) = cur.strip_prefix("{\\an8}") {
+                        rest.trim_start().to_string()
+                    } else {
+                        format!("{{\\an8}}{cur}")
+                    }
+                }
+                "clear" => {
+                    let mut tmp = vec![seg.clone()];
+                    let _ = remove_formatting_tags(&mut tmp);
+                    tmp[0].text.clone()
+                }
+                _ => cur,
+            };
+            seg.text = updated.clone();
+            self.cue_editor.replace_text(updated);
+            self.dirty = true;
+        }
+    }
+
+    /// Opens a media file in its own completely isolated per-video project workspace:
+    /// saves the previous video's project first, clears all previous cues/logo/style/history,
+    /// and restores ONLY this video's own saved project (or starts 100% clean if brand new).
+    pub fn open_media_workspace(&mut self, path: &Path) {
+        // 1. Save outgoing video's project before switching
+        self.sync_selected_editor_to_cue();
+        self.sync_text_settings();
+        if self.player_path.as_deref() != Some(path) {
+            self.save_active_video_project();
+        }
+
+        // 2. Reset all per-video state so NOTHING bleeds from the previous video
+        self.input_path.replace_text(path.to_string_lossy().into_owned());
+        self.segments.clear();
+        self.selected_index = None;
+        self.cue_editor.replace_text("");
+        self.translation_editor.replace_text("");
+        self.actor_editor.replace_text("");
+        self.source_editor.replace_text("");
+        self.source_error = None;
+        self.studio_view_mode = StudioViewMode::List;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.compare_segments.clear();
+        self.compare_label.clear();
+        self.saved_files.clear();
+        self.last_rendered_video = None;
+        self.exact_preview_pixels = None;
+        self.rendered_player = None;
+        self.rendered_player_time_s = 0.0;
+        self.rendered_player_dur_s = 0.0;
+        self.export_preview_mode = ExportPreviewMode::LiveWysiwyg;
+        self.last_rendered_video = None;
+        self.dirty = false;
+        self.status = JobStatus::Idle;
+        self.logo_pixels = None;
+        self.logo_aspect = 1.0;
+        self.settings.logo = LogoOverlayConfig::default();
+        self.settings.extra_logos.clear();
+        self.settings.blur_masks.clear();
+        self.selected_blur_mask_id = None;
+        self.settings.ass_style = AppSettings::default_subtitle_style(self.settings.target_lang);
+        self.settings.burn_track_mode = BurnTrackMode::OriginalOnly;
+        self.settings.burn_external_sub_path.clear();
+        self.episode_notes.replace_text("");
+
+        // 3. Restore ONLY this exact video's saved project (if previously edited)
+        let proj_path = video_project_file_path(path);
+        let restored = if let Ok(raw) = std::fs::read_to_string(&proj_path) {
+            if let Ok(proj) = serde_json::from_str::<VideoProjectState>(&raw) {
+                self.series = proj.series;
+                self.settings.target_lang = proj.target_lang;
+                self.settings.logo = proj.logo;
+                self.settings.extra_logos = proj.extra_logos;
+                self.settings.blur_masks = proj.blur_masks;
+                self.selected_blur_mask_id = self.settings.blur_masks.first().map(|m| m.id);
+                self.settings.ass_style = proj.ass_style;
+                self.settings.burn_track_mode = proj.burn_track_mode;
+                self.settings.burn_external_sub_path = proj.burn_external_sub_path;
+                self.episode_notes.replace_text(proj.episode_notes);
+                self.segments = proj.segments;
+                if !self.settings.logo.logo_path.trim().is_empty()
+                    && Path::new(self.settings.logo.logo_path.trim()).exists()
+                {
+                    if let Some((px, asp)) =
+                        load_pixels_from_path(Path::new(self.settings.logo.logo_path.trim()), 256)
+                    {
+                        self.logo_pixels = Some(px);
+                        self.logo_aspect = asp;
+                    }
+                }
+                if let Some(first) = self.segments.first().map(|s| s.index) {
+                    self.select_cue(first);
+                }
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        self.sync_logo_inputs_from_settings();
+        self.cache_all_extra_logo_pixels();
+        self.reload_series_memory();
+        self.sync_blur_inputs_from_selected();
+        self.sync_ass_inputs_from_settings();
+        self.refresh_recent_projects();
+        self.load_media_player(path);
+        let all_recent: Vec<PathBuf> = self
+            .recent_projects
+            .iter()
+            .map(|r| r.media_path.clone())
+            .chain(std::iter::once(path.to_path_buf()))
+            .collect();
+        self.ensure_recent_thumbnails(&all_recent);
+
+        let fname = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("media");
+        self.toast = Some(if restored {
+            format!(
+                "Restored project for {fname} ({} cues{})",
+                self.segments.len(),
+                if self.settings.logo.enabled { " · logo" } else { "" }
+            )
+        } else {
+            format!("Opened fresh workspace for {fname}")
+        });
+    }
+
+    // ─── Dynamic Zoom & Theme Helpers ──────────────────────────────────────────
+
+    pub fn zoom_percent(&self) -> i32 {
+        (self.settings.text_scale * 100.0).round() as i32
+    }
+
+    pub fn adjust_zoom(&mut self, delta_steps: i32) {
+        let next = ((self.settings.text_scale * 20.0).round() as i32 + delta_steps) as f32 / 20.0;
+        let clamped = next.clamp(0.80, 1.50);
+        if (clamped - self.settings.text_scale).abs() > 0.001 {
+            self.settings.text_scale = clamped;
+            self.settings_dirty = true;
+            let _ = self.settings.save();
+            self.toast = Some(format!("UI & text scale set to {}%", self.zoom_percent()));
+        }
+    }
+
+    pub fn set_zoom(&mut self, scale: f32) {
+        self.settings.text_scale = scale.clamp(0.80, 1.50);
+        self.settings_dirty = false;
+        let _ = self.settings.save();
+        self.toast = Some(format!("UI & text scale set to {}%", self.zoom_percent()));
+    }
+
+    pub fn set_theme(&mut self, theme: ThemeMode) {
+        self.settings.theme = theme;
+        let _ = self.settings.save();
+    }
+
+    pub fn toggle_theme(&mut self) {
+        self.settings.theme = self.settings.theme.toggle_light_dark();
+        let _ = self.settings.save();
+    }
+
+    pub fn set_accent(&mut self, accent: AccentColor) {
+        self.settings.accent = accent;
+        let _ = self.settings.save();
+    }
+
+    /// Copies live text-field buffers into `settings`. Returns `true` when any setting changed
+    /// so the Rune `poll()` can request a repaint/commit for immediate live preview updates.
+    pub fn sync_text_settings(&mut self) -> bool {
+        let mut changed = false;
+        let ep = self.api_endpoint.text.trim().to_string();
+        if self.settings.api_endpoint != ep {
+            self.settings.api_endpoint = ep;
+            self.settings_dirty = true; changed = true;
+        }
+        let md = self.api_model.text.trim().to_string();
+        if self.settings.api_model != md {
+            self.settings.api_model = md;
+            self.settings_dirty = true; changed = true;
+        }
+        let key = self.api_key.text.trim().to_string();
+        if self.settings.api_key != key {
+            self.settings.api_key = key;
+            self.settings_dirty = true; changed = true;
+        }
+        let wm = self.whisper_model_input.text.trim().to_string();
+        let vm = self.vad_model_input.text.trim().to_string();
+        let km = self.vocal_model_input.text.trim().to_string();
+        let ass_font = self.ass_font_input.text.trim().to_string();
+        if !ass_font.is_empty() && self.settings.ass_style.font_name != ass_font {
+            self.settings.ass_style.font_name = ass_font;
+            self.settings_dirty = true; changed = true;
+        }
+        let ass_hex = self.ass_custom_hex_input.text.trim().to_string();
+        if self.settings.ass_style.custom_hex != ass_hex {
+            self.settings.ass_style.custom_hex = ass_hex;
+            self.settings_dirty = true; changed = true;
+        }
+        let ass_ol_hex = self.ass_outline_hex_input.text.trim().to_string();
+        if !ass_ol_hex.is_empty() && self.settings.ass_style.outline_color_hex != ass_ol_hex {
+            self.settings.ass_style.outline_color_hex = ass_ol_hex;
+            self.settings_dirty = true; changed = true;
+        }
+        let ass_bg_hex = self.ass_back_hex_input.text.trim().to_string();
+        if !ass_bg_hex.is_empty() && self.settings.ass_style.back_color_hex != ass_bg_hex {
+            self.settings.ass_style.back_color_hex = ass_bg_hex;
+            self.settings_dirty = true; changed = true;
+        }
+        let ass_sh_hex = self.ass_shadow_hex_input.text.trim().to_string();
+        if !ass_sh_hex.is_empty() && self.settings.ass_style.shadow_color_hex != ass_sh_hex {
+            self.settings.ass_style.shadow_color_hex = ass_sh_hex;
+            self.settings_dirty = true; changed = true;
+        }
+        if let Ok(x) = self.logo_x_input.text.trim().parse::<i32>() {
+            if self.settings.logo.x_px != x {
+                self.settings.logo.x_px = x.clamp(-1920, 3840);
+                self.settings_dirty = true; changed = true;
+            }
+        }
+        if let Ok(y) = self.logo_y_input.text.trim().parse::<i32>() {
+            if self.settings.logo.y_px != y {
+                self.settings.logo.y_px = y.clamp(-1080, 2160);
+                self.settings_dirty = true; changed = true;
+            }
+        }
+        if let Ok(w) = self.logo_w_input.text.trim().parse::<u32>() {
+            let wc = w.clamp(16, 3840);
+            if self.settings.logo.width_px != wc {
+                self.settings.logo.width_px = wc;
+                self.settings_dirty = true; changed = true;
+            }
+        }
+        if let Ok(h) = self.logo_h_input.text.trim().parse::<u32>() {
+            let hc = h.clamp(16, 2160);
+            if self.settings.logo.height_px != hc {
+                self.settings.logo.height_px = hc;
+                self.settings_dirty = true; changed = true;
+            }
+        }
+        let st_opt = self.logo_start_input.text.trim().parse::<f64>().ok().filter(|v| *v >= 0.0);
+        if self.settings.logo.start_sec != st_opt {
+            self.settings.logo.start_sec = st_opt;
+            self.settings_dirty = true; changed = true;
+        }
+        let en_opt = self.logo_end_input.text.trim().parse::<f64>().ok().filter(|v| *v > 0.0);
+        if self.settings.logo.end_sec != en_opt {
+            self.settings.logo.end_sec = en_opt;
+            self.settings_dirty = true; changed = true;
+        }
+        // Sync selected Blur/Glass Mask numeric/text inputs
+        if let Some(sel_id) = self.selected_blur_mask_id {
+            let (vw, vh) = self.video_size;
+            let lbl = self.blur_label_input.text.trim().to_string();
+            let bx = self.blur_x_input.text.trim().parse::<i32>().ok();
+            let by = self.blur_y_input.text.trim().parse::<i32>().ok();
+            let bw = self.blur_w_input.text.trim().parse::<u32>().ok();
+            let bh = self.blur_h_input.text.trim().parse::<u32>().ok();
+            let bhex = self.blur_tint_hex_input.text.trim().to_string();
+            let bst = self.blur_start_input.text.trim().parse::<f64>().ok().filter(|v| *v >= 0.0);
+            let ben = self.blur_end_input.text.trim().parse::<f64>().ok().filter(|v| *v > 0.0);
+            if let Some(m) = self.settings.blur_masks.iter_mut().find(|m| m.id == sel_id) {
+                if !lbl.is_empty() && m.label != lbl {
+                    m.label = lbl;
+                    self.settings_dirty = true; changed = true;
+                }
+                if let Some(x) = bx {
+                    let xc = x.clamp(0, vw.saturating_sub(16) as i32);
+                    if m.x_px != xc {
+                        m.x_px = xc;
+                        self.settings_dirty = true; changed = true;
+                    }
+                }
+                if let Some(y) = by {
+                    let yc = y.clamp(0, vh.saturating_sub(16) as i32);
+                    if m.y_px != yc {
+                        m.y_px = yc;
+                        self.settings_dirty = true; changed = true;
+                    }
+                }
+                if let Some(w) = bw {
+                    let wc = w.clamp(16, vw.max(64));
+                    if m.width_px != wc {
+                        m.width_px = wc;
+                        self.settings_dirty = true; changed = true;
+                    }
+                }
+                if let Some(h) = bh {
+                    let hc = h.clamp(16, vh.max(64));
+                    if m.height_px != hc {
+                        m.height_px = hc;
+                        self.settings_dirty = true; changed = true;
+                    }
+                }
+                if bhex.trim_start_matches('#').len() == 6 && m.tint_hex != bhex {
+                    m.tint_hex = if bhex.starts_with('#') { bhex } else { format!("#{bhex}") };
+                    self.settings_dirty = true; changed = true;
+                }
+                if m.start_sec != bst {
+                    m.start_sec = bst;
+                    self.settings_dirty = true; changed = true;
+                }
+                if m.end_sec != ben {
+                    m.end_sec = ben;
+                    self.settings_dirty = true; changed = true;
+                }
+            }
+        }
+        let paths_changed = self.settings.whisper_model_path != wm
+            || self.settings.vad_model_path != vm
+            || self.settings.vocal_model_path != km;
+        if paths_changed {
+            self.settings.whisper_model_path = wm;
+            self.settings.vad_model_path = vm;
+            self.settings.vocal_model_path = km;
+            self.settings_dirty = true; changed = true;
+            self.refresh_sys_info();
+        }
+        changed
+    }
+
+    pub fn set_selected_speaker_tag(&mut self, tag: &str) {
+        let Some(idx) = self.selected_index else {
+            return;
+        };
+        if idx >= self.segments.len() {
+            return;
+        }
+        let cleaned = tag.trim().to_string();
+        let next_val = if cleaned.is_empty() {
+            None
+        } else {
+            Some(cleaned.clone())
+        };
+        if self.segments[idx].actor == next_val {
+            // Clicking an active preset clears it
+            self.segments[idx].actor = None;
+            self.actor_editor.replace_text(String::new());
+            self.toast = Some(format!("Cleared speaker tag on Cue #{:02}.", idx + 1));
+        } else {
+            self.segments[idx].actor = next_val;
+            self.actor_editor.replace_text(cleaned.clone());
+            self.toast = Some(format!("Cue #{:02} speaker → {cleaned} (AI gender & tone active)", idx + 1));
+        }
+        self.dirty = true;
+        self.save_active_video_project();
+    }
+
+    pub fn set_selected_speaker_gender(&mut self, gender: char) {
+        let Some(idx) = self.selected_index else {
+            return;
+        };
+        if idx >= self.segments.len() {
+            return;
+        }
+        let cur = self.actor_editor.text.trim().to_string();
+        let base = cur
+            .trim_end_matches("(M)")
+            .trim_end_matches("(F)")
+            .trim();
+        let suffix = if gender == 'F' { "(F)" } else { "(M)" };
+        let updated = if base.is_empty() {
+            if gender == 'F' {
+                "Speaker (F)".to_string()
+            } else {
+                "Speaker (M)".to_string()
+            }
+        } else {
+            format!("{base} {suffix}")
+        };
+        self.segments[idx].actor = Some(updated.clone());
+        self.actor_editor.replace_text(updated.clone());
+        self.dirty = true;
+        self.save_active_video_project();
+        self.toast = Some(format!(
+            "Cue #{:02} gender tag → {updated} (enforces Urdu/Arabic verb gender)",
+            idx + 1
+        ));
+    }
+
+    pub fn set_max_words_per_line(&mut self, n: usize) {
+        self.settings.max_words_per_line = n.clamp(3, 20);
+        cinesub_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
+        self.settings_dirty = true;
+    }
+
+    pub fn set_max_words_per_cue(&mut self, n: usize) {
+        self.settings.max_words_per_cue = if n == 0 { 0 } else { n.clamp(4, 30) };
+        self.settings_dirty = true;
+    }
+
+    pub fn set_max_wrap_chars(&mut self, n: usize) {
+        self.settings.max_wrap_chars = n.clamp(24, 84);
+        self.settings_dirty = true;
+    }
+
+    pub fn apply_word_limit_preset(
+        &mut self,
+        words_per_line: usize,
+        words_per_cue: usize,
+        chars_per_line: usize,
+        label: &str,
+    ) {
+        self.settings.max_words_per_line = words_per_line.clamp(3, 20);
+        self.settings.max_words_per_cue = if words_per_cue == 0 {
+            0
+        } else {
+            words_per_cue.clamp(4, 30)
+        };
+        self.settings.max_wrap_chars = chars_per_line.clamp(24, 84);
+        cinesub_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
+        self.settings_dirty = true;
+        self.toast = Some(format!(
+            "Subtitle line/sentence limit → {label} ({} w/line · {} w/sentence · {} CPL)",
+            self.settings.max_words_per_line,
+            self.settings.max_words_per_cue,
+            self.settings.max_wrap_chars
+        ));
+    }
+
+    pub fn refresh_sys_info(&mut self) {
+        let wm = self
+            .settings
+            .resolve_model_path(&self.project_root, &self.settings.whisper_model_path);
+        let vm = self
+            .settings
+            .resolve_model_path(&self.project_root, &self.settings.vad_model_path);
+        let km = self
+            .settings
+            .resolve_model_path(&self.project_root, &self.settings.vocal_model_path);
+        self.sys_info = SystemInfo::detect(&wm, &vm, &km);
+    }
+
+    pub fn save_settings(&mut self) {
+        self.sync_text_settings();
+        self.settings.clamp();
+        cinesub_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
+        // Save per-video logo, .ASS style & cues to this video's isolated project file
+        self.save_active_video_project();
+        // Keep global settings.json clean of per-video logo & blur masks so they never leak across videos
+        let mut global = self.settings.clone();
+        global.logo = LogoOverlayConfig::default();
+        global.blur_masks.clear();
+        match global.save() {
+            Ok(()) => {
+                self.settings_dirty = false;
+                self.toast = Some("Saved settings & active video project.".to_string());
+            }
+            Err(e) => {
+                self.toast = Some(e);
+            }
+        }
+    }
+
+    pub fn reset_settings(&mut self) {
+        self.settings = AppSettings::default();
+        cinesub_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
+        self.series = self.settings.default_series;
+        self.api_endpoint
+            .replace_text(self.settings.api_endpoint.clone());
+        self.api_model.replace_text(self.settings.api_model.clone());
+        self.api_key.replace_text(self.settings.api_key.clone());
+        self.whisper_model_input
+            .replace_text(self.settings.whisper_model_path.clone());
+        self.vad_model_input
+            .replace_text(self.settings.vad_model_path.clone());
+        self.vocal_model_input
+            .replace_text(self.settings.vocal_model_path.clone());
+        self.sync_ass_inputs_from_settings();
+        self.sync_logo_inputs_from_settings();
+        self.logo_pixels = None;
+        self.logo_aspect = 1.0;
+        self.refresh_sys_info();
+        let _ = self.settings.save();
+        self.settings_dirty = false;
+        self.toast = Some("Restored all A-to-Z settings to calibrated defaults.".to_string());
+    }
+
+    pub fn is_running(&self) -> bool {
+        matches!(self.status, JobStatus::Running { .. })
+            || self.queue_running
+            || self.video_export_picker.is_some()
+            || self.burn_running
+            || self.download_running
+            || self.url_downloading
+            || self.cue_ai_running
+    }
+
+    pub fn models_ready(&self) -> bool {
+        self.sys_info.whisper_model_ready
+            && (!self.settings.use_vad || self.sys_info.vad_model_ready)
+            && (!self.settings.separate_vocals || self.sys_info.vocal_model_ready)
+    }
+
+    pub fn ready_model_count(&self) -> usize {
+        usize::from(self.sys_info.whisper_model_ready)
+            + usize::from(self.sys_info.vad_model_ready)
+            + usize::from(self.sys_info.vocal_model_ready)
+    }
+
+    pub fn has_translations(&self) -> bool {
+        self.segments.iter().any(|s| {
+            s.translation
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+        })
+    }
+
+    pub fn open_page(&mut self, target: NavPage) {
+        self.page = target;
+        if target == NavPage::Translator
+            && self.discovered_models.is_empty()
+            && !self.models_loading
+            && self.can_auto_discover_models()
+        {
+            self.fetch_provider_models();
+        }
+    }
+
+    pub fn can_auto_discover_models(&self) -> bool {
+        let p = self.settings.provider;
+        p.protocol_kind().is_some()
+            || matches!(p, ProviderPreset::OpenRouter | ProviderPreset::OllamaLocal)
+            || !self.api_key.text.trim().is_empty()
+    }
+
+    pub fn set_provider(&mut self, p: ProviderPreset) {
+        self.settings.provider = p;
+        self.settings.api_endpoint = p.default_endpoint().to_string();
+        self.settings.api_model = p.default_model().to_string();
+        self.api_endpoint.replace_text(p.default_endpoint());
+        self.api_model.replace_text(p.default_model());
+        self.discovered_models.clear();
+        self.model_search.replace_text("");
+        self.model_discovery_error = None;
+        self.models_loading = false;
+        self.model_rx = None;
+        let env_key = match p {
+            ProviderPreset::Gemini => std::env::var("GEMINI_API_KEY").ok(),
+            ProviderPreset::OpenAI => std::env::var("OPENAI_API_KEY").ok(),
+            ProviderPreset::Groq => std::env::var("GROQ_API_KEY").ok(),
+            ProviderPreset::OpenRouter => std::env::var("OPENROUTER_API_KEY").ok(),
+            _ => None,
+        };
+        if let Some(k) = env_key {
+            self.settings.api_key = k.clone();
+            self.api_key.replace_text(k);
+        }
+        self.settings_dirty = true;
+        if self.can_auto_discover_models() {
+            self.fetch_provider_models();
+        }
+    }
+
+    pub fn select_discovered_model(&mut self, model_id: &str) {
+        self.settings.api_model = model_id.to_string();
+        self.api_model.replace_text(model_id);
+        self.settings_dirty = true;
+        let _ = self.settings.save();
+        self.toast = Some(format!("Selected model: {model_id}"));
+    }
+
+    pub fn fetch_provider_models(&mut self) {
+        let provider = self.settings.provider;
+        let ep = self.api_endpoint.text.trim().to_string();
+        let key = self.api_key.text.trim().to_string();
+        self.models_loading = true;
+        self.model_discovery_error = None;
+        let (tx, rx) = mpsc::channel();
+        self.model_rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        std::thread::spawn(move || {
+            let res = discover_provider_models(provider, &ep, &key).map_err(|e| format!("{e:#}"));
+            let _ = tx.send((provider, res));
+            if let Ok(g) = waker.lock() {
+                if let Some(ref w) = *g {
+                    w();
+                }
+            }
+        });
+    }
+
+    pub fn active_filename(&self) -> String {
+        let raw = self.input_path.text.trim();
+        if raw.is_empty() {
+            return "No media loaded".to_string();
+        }
+        Path::new(raw)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(raw)
+            .to_string()
+    }
+
+    pub fn select_cue(&mut self, index: usize) {
+        self.select_cue_inner(index, self.settings.sync_cue_on_click);
+    }
+
+    /// Selects a cue without moving the video playhead (used on Sync & Timing so users can scrub freely).
+    pub fn select_cue_no_seek(&mut self, index: usize) {
+        self.select_cue_inner(index, false);
+    }
+
+    fn select_cue_inner(&mut self, index: usize, seek_video: bool) {
+        if let Some(seg) = self.segments.iter().find(|s| s.index == index).cloned() {
+            self.selected_index = Some(index);
+            self.cue_editor.replace_text(seg.text.clone());
+            self.translation_editor
+                .replace_text(seg.translation.clone().unwrap_or_default());
+            self.actor_editor
+                .replace_text(seg.actor.clone().unwrap_or_default());
+            if seek_video {
+                self.seek_player_ms(seg.start_ms);
+            }
+            if self.waveform_zoom > 1.05 {
+                let (vs, ve) = self.waveform_window();
+                let cue_s = seg.start_ms as f64 / 1000.0;
+                if cue_s < vs || cue_s > ve {
+                    self.center_waveform_on(cue_s);
+                }
+            }
+        }
+    }
+
+    /// Syncs the cue editor text fields into the selected cue. Returns `true` when text or the
+    /// translation changed so callers (Rune `poll()`) can request an immediate repaint.
+    pub fn sync_selected_editor_to_cue(&mut self) -> bool {
+        let mut changed = false;
+        if let Some(sel) = self.selected_index {
+            if let Some(seg) = self.segments.iter_mut().find(|s| s.index == sel) {
+                let updated = self.cue_editor.text.replace('\n', " ");
+                if seg.text != updated {
+                    seg.text = updated;
+                    self.dirty = true;
+                    changed = true;
+                }
+                let tr_raw = self.translation_editor.text.replace('\n', " ");
+                let tr_opt = if tr_raw.trim().is_empty() {
+                    None
+                } else {
+                    Some(tr_raw)
+                };
+                if seg.translation != tr_opt {
+                    seg.translation = tr_opt;
+                    self.dirty = true;
+                    changed = true;
+                }
+                let act_raw = self.actor_editor.text.trim().to_string();
+                let act_opt = if act_raw.is_empty() {
+                    None
+                } else {
+                    Some(act_raw)
+                };
+                if seg.actor != act_opt {
+                    seg.actor = act_opt;
+                    self.dirty = true;
+                }
+            }
+        }
+        changed
+    }
+
+    pub fn selected_segment(&self) -> Option<&TranscriptSegment> {
+        let sel = self.selected_index?;
+        self.segments.iter().find(|s| s.index == sel)
+    }
+
+    pub fn select_adjacent(&mut self, delta: isize) {
+        if self.segments.is_empty() {
+            return;
+        }
+        let pos = self
+            .selected_index
+            .and_then(|sel| self.segments.iter().position(|s| s.index == sel))
+            .unwrap_or(0);
+        let next = (pos as isize + delta).clamp(0, (self.segments.len() - 1) as isize) as usize;
+        let next_idx = self.segments[next].index;
+        self.select_cue(next_idx);
+    }
+
+    pub fn toggle_music_for(&mut self, index: usize) {
+        self.push_undo("Toggle ♪ Music");
+        if let Some(seg) = self.segments.iter_mut().find(|s| s.index == index) {
+            seg.is_music = !seg.is_music;
+            self.dirty = true;
+        }
+    }
+
+    pub fn nudge_selected_time(&mut self, is_start: bool, delta_ms: i64) {
+        let Some(sel) = self.selected_index else {
+            return;
+        };
+        self.push_undo("Nudge Timecode");
+        if let Some(seg) = self.segments.iter_mut().find(|s| s.index == sel) {
+            if is_start {
+                seg.start_ms = (seg.start_ms + delta_ms).clamp(0, seg.end_ms - 200);
+            } else {
+                seg.end_ms = (seg.end_ms + delta_ms).max(seg.start_ms + 200);
+            }
+            self.dirty = true;
+        }
+    }
+
+    pub fn split_selected_cue(&mut self) {
+        let Some(sel) = self.selected_index else {
+            return;
+        };
+        let Some(pos) = self.segments.iter().position(|s| s.index == sel) else {
+            return;
+        };
+        let orig = self.segments[pos].clone();
+        let words: Vec<&str> = orig.text.split_whitespace().collect();
+        if words.len() < 2 {
+            self.toast = Some("Cue needs at least 2 words to split.".to_string());
+            return;
+        }
+        self.push_undo(&format!("Split Cue #{sel:02}"));
+        let mid_w = words.len() / 2;
+        let mid_ms = orig.start_ms + ((orig.end_ms - orig.start_ms) / 2).max(200);
+        let first = TranscriptSegment {
+            index: orig.index,
+            start_ms: orig.start_ms,
+            end_ms: mid_ms,
+            text: words[..mid_w].join(" "),
+            translation: orig.translation.clone(),
+            actor: orig.actor.clone(),
+            is_music: orig.is_music,
+            no_speech_prob: orig.no_speech_prob,
+        };
+        let second = TranscriptSegment {
+            index: orig.index + 1,
+            start_ms: mid_ms,
+            end_ms: orig.end_ms.max(mid_ms + 200),
+            text: words[mid_w..].join(" "),
+            translation: None,
+            actor: orig.actor.clone(),
+            is_music: orig.is_music,
+            no_speech_prob: orig.no_speech_prob,
+        };
+        self.segments[pos] = first;
+        self.segments.insert(pos + 1, second);
+        self.reindex();
+        let new_sel = self.segments[pos].index;
+        self.select_cue(new_sel);
+        self.dirty = true;
+        self.toast = Some(format!(
+            "Split cue into #{new_sel:02} and #{:02}.",
+            new_sel + 1
+        ));
+    }
+
+    pub fn delete_selected_cue(&mut self) {
+        let Some(sel) = self.selected_index else {
+            return;
+        };
+        let Some(pos) = self.segments.iter().position(|s| s.index == sel) else {
+            return;
+        };
+        self.push_undo(&format!("Delete Cue #{sel:02}"));
+        self.segments.remove(pos);
+        self.reindex();
+        self.dirty = true;
+        if self.segments.is_empty() {
+            self.selected_index = None;
+            self.cue_editor.replace_text("");
+            self.translation_editor.replace_text("");
+            self.actor_editor.replace_text("");
+        } else {
+            let next_pos = pos.min(self.segments.len() - 1);
+            let next_id = self.segments[next_pos].index;
+            self.select_cue(next_id);
+        }
+        self.toast = Some("Removed cue from timeline.".to_string());
+    }
+
+}

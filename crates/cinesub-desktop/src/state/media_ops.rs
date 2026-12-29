@@ -1,0 +1,522 @@
+use super::types::{load_pixels_from_path, pick_dialog, save_dialog};
+use super::{BgMessage, JobStatus, State};
+use crate::settings::NamedLogoPreset;
+use cinesub_core::edit::{
+    LogoPlacementMode, LogoPosition, MaskKeyframe, RenderExtraOptions,
+    burn_subtitles_and_logo_with_render_options, default_burn_mp4_path,
+};
+use cinesub_core::subtitle::{
+    AssStyleConfig, BurnTrackMode, export_ass_style_template, import_ass_style_template,
+};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, mpsc};
+
+impl State {
+    // ─── Tab 4: ASSA Commercial Presets & .ASS Template Import / Export ──────
+
+    pub fn apply_builtin_ass_preset(&mut self, name: &str, style: AssStyleConfig) {
+        self.settings.ass_style = style;
+        self.sync_ass_inputs_from_settings();
+        self.settings_dirty = true;
+        self.save_active_video_project();
+        self.toast = Some(format!("Applied commercial .ASS preset: {name}"));
+    }
+
+    pub fn pick_export_ass_template(&mut self) {
+        if self.rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        std::thread::spawn(move || {
+            let picked = save_dialog("Export .ASS Style Template", "cinesub-style.ass", &["*.ass"]);
+            let _ = tx.send(BgMessage::PickedAssExport(picked));
+            if let Ok(g) = waker.lock() {
+                if let Some(ref w) = *g {
+                    w();
+                }
+            }
+        });
+    }
+
+    pub fn pick_import_ass_template(&mut self) {
+        if self.rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        std::thread::spawn(move || {
+            let picked = pick_dialog(
+                "Import .ASS Style Template",
+                false,
+                &["ASS Subtitle / Style | *.ass *.ssa"],
+            )
+            .into_iter()
+            .next();
+            let _ = tx.send(BgMessage::PickedAssImport(picked));
+            if let Ok(g) = waker.lock() {
+                if let Some(ref w) = *g {
+                    w();
+                }
+            }
+        });
+    }
+
+    pub(super) fn finish_ass_template_export(&mut self, path: &Path) {
+        self.sync_text_settings();
+        match export_ass_style_template(&self.settings.ass_style, path) {
+            Ok(()) => self.toast = Some(format!("Exported .ASS template to {}", path.display())),
+            Err(e) => self.toast = Some(format!("Export failed: {e}")),
+        }
+    }
+
+    pub(super) fn finish_ass_template_import(&mut self, path: &Path) {
+        match import_ass_style_template(path) {
+            Ok(style) => {
+                self.settings.ass_style = style;
+                self.sync_ass_inputs_from_settings();
+                self.settings_dirty = true;
+                self.save_active_video_project();
+                self.toast = Some(format!("Imported .ASS style from {}", path.display()));
+            }
+            Err(e) => self.toast = Some(format!("Import failed: {e}")),
+        }
+    }
+
+    // ─── Tab 5: Logo Presets, Extra Watermark Layers & Mask Keyframes ────────
+
+    pub fn save_named_logo_preset(&mut self) {
+        let name = self.logo_preset_name_input.text.trim().to_string();
+        let name = if name.is_empty() {
+            format!("Channel Logo {}", self.settings.saved_logo_presets.len() + 1)
+        } else {
+            name
+        };
+        if let Some(existing) = self
+            .settings
+            .saved_logo_presets
+            .iter_mut()
+            .find(|p| p.name.eq_ignore_ascii_case(&name))
+        {
+            existing.logo = self.settings.logo.clone();
+        } else {
+            self.settings.saved_logo_presets.push(NamedLogoPreset {
+                name: name.clone(),
+                logo: self.settings.logo.clone(),
+            });
+        }
+        self.logo_preset_name_input.replace_text(String::new());
+        let _ = self.settings.save();
+        self.toast = Some(format!("Saved logo preset: {name}"));
+    }
+
+    pub fn apply_named_logo_preset(&mut self, idx: usize) {
+        if let Some(preset) = self.settings.saved_logo_presets.get(idx).cloned() {
+            self.settings.logo = preset.logo.clone();
+            if !preset.logo.logo_path.trim().is_empty() {
+                let p = PathBuf::from(preset.logo.logo_path.trim());
+                if p.is_file() {
+                    if let Some((px, asp)) = load_pixels_from_path(&p, 512) {
+                        self.logo_pixels = Some(px);
+                        self.logo_aspect = asp;
+                    }
+                }
+            }
+            self.sync_logo_inputs_from_settings();
+            self.settings_dirty = true;
+            self.save_active_video_project();
+            self.toast = Some(format!("Applied logo preset: {}", preset.name));
+        }
+    }
+
+    pub fn delete_named_logo_preset(&mut self, idx: usize) {
+        if idx < self.settings.saved_logo_presets.len() {
+            let removed = self.settings.saved_logo_presets.remove(idx);
+            let _ = self.settings.save();
+            self.toast = Some(format!("Deleted logo preset: {}", removed.name));
+        }
+    }
+
+    pub fn cache_extra_logo_pixels(&mut self, path: &str) {
+        let trimmed = path.trim();
+        if trimmed.is_empty() || self.extra_logo_pixels.contains_key(trimmed) {
+            return;
+        }
+        let p = Path::new(trimmed);
+        if p.is_file() {
+            if let Some((px, asp)) = load_pixels_from_path(p, 512) {
+                self.extra_logo_pixels.insert(trimmed.to_string(), (px, asp));
+            }
+        }
+    }
+
+    pub fn cache_all_extra_logo_pixels(&mut self) {
+        let paths: Vec<String> = self
+            .settings
+            .extra_logos
+            .iter()
+            .map(|l| l.logo_path.clone())
+            .collect();
+        for p in paths {
+            self.cache_extra_logo_pixels(&p);
+        }
+    }
+
+    pub fn add_extra_logo_slot(&mut self) {
+        let mut extra = self.settings.logo.clone();
+        extra.enabled = true;
+        extra.placement_mode = LogoPlacementMode::Anchor;
+        extra.position = match self.settings.extra_logos.len() % 4 {
+            0 => LogoPosition::BottomLeft,
+            1 => LogoPosition::TopLeft,
+            2 => LogoPosition::BottomRight,
+            _ => LogoPosition::TopCenter,
+        };
+        extra.scale_pct = 8;
+        extra.opacity_pct = 82;
+        self.cache_extra_logo_pixels(&extra.logo_path);
+        self.settings.extra_logos.push(extra);
+        self.active_logo_slot = Some(self.settings.extra_logos.len() - 1);
+        self.settings_dirty = true;
+        self.save_active_video_project();
+        self.toast = Some(format!(
+            "Added watermark layer L{} — click Img or Pos to customize!",
+            self.settings.extra_logos.len() + 1
+        ));
+    }
+
+    pub fn pick_extra_logo_image(&mut self, idx: usize) {
+        if self.rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        std::thread::spawn(move || {
+            let picked = pick_dialog(
+                "Choose Secondary Watermark Image",
+                false,
+                &["Images | *.png *.webp *.jpg *.jpeg *.svg"],
+            )
+            .into_iter()
+            .next();
+            let _ = tx.send(BgMessage::PickedExtraLogo(idx, picked));
+            if let Ok(g) = waker.lock() {
+                if let Some(ref w) = *g {
+                    w();
+                }
+            }
+        });
+    }
+
+    pub(super) fn finish_pick_extra_logo(&mut self, idx: usize, path: &Path) {
+        let raw = path.to_string_lossy().into_owned();
+        self.cache_extra_logo_pixels(&raw);
+        if let Some(lg) = self.settings.extra_logos.get_mut(idx) {
+            lg.logo_path = raw;
+            lg.enabled = true;
+            self.settings_dirty = true;
+            self.save_active_video_project();
+            self.toast = Some(format!("Updated watermark layer L{} image.", idx + 2));
+        }
+    }
+
+    pub fn toggle_extra_logo_enabled(&mut self, idx: usize) {
+        if let Some(lg) = self.settings.extra_logos.get_mut(idx) {
+            lg.enabled = !lg.enabled;
+            self.settings_dirty = true;
+            self.save_active_video_project();
+        }
+    }
+
+    pub fn cycle_extra_logo_position(&mut self, idx: usize) {
+        if let Some(lg) = self.settings.extra_logos.get_mut(idx) {
+            lg.placement_mode = LogoPlacementMode::Anchor;
+            let corners = [
+                LogoPosition::TopLeft,
+                LogoPosition::TopRight,
+                LogoPosition::BottomLeft,
+                LogoPosition::BottomRight,
+                LogoPosition::BottomCenter,
+                LogoPosition::TopCenter,
+            ];
+            let cur = corners.iter().position(|&c| c == lg.position).unwrap_or(0);
+            lg.position = corners[(cur + 1) % corners.len()];
+            self.settings_dirty = true;
+            self.save_active_video_project();
+        }
+    }
+
+    pub fn adjust_extra_logo_scale(&mut self, idx: usize, delta: i32) {
+        if let Some(lg) = self.settings.extra_logos.get_mut(idx) {
+            lg.size_mode = cinesub_core::edit::LogoSizeMode::PercentWidth;
+            lg.scale_pct = (lg.scale_pct as i32 + delta).clamp(3, 40) as u32;
+            self.settings_dirty = true;
+            self.save_active_video_project();
+        }
+    }
+
+    pub fn remove_extra_logo_slot(&mut self, idx: usize) {
+        if idx < self.settings.extra_logos.len() {
+            self.settings.extra_logos.remove(idx);
+            self.active_logo_slot = None;
+            self.settings_dirty = true;
+            self.save_active_video_project();
+        }
+    }
+
+    pub fn add_mask_keyframe_at_playhead(&mut self) {
+        let t = (self.player_time_s * 100.0).round() / 100.0;
+        if let Some(mask) = self.selected_blur_mask_mut() {
+            let kf = MaskKeyframe {
+                time_s: t,
+                x_px: mask.x_px,
+                y_px: mask.y_px,
+            };
+            if let Some(existing) = mask
+                .keyframes
+                .iter_mut()
+                .find(|k| (k.time_s - t).abs() < 0.05)
+            {
+                existing.x_px = kf.x_px;
+                existing.y_px = kf.y_px;
+            } else {
+                mask.keyframes.push(kf);
+                mask.keyframes.sort_by(|a, b| {
+                    a.time_s
+                        .partial_cmp(&b.time_s)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+            }
+            let cnt = mask.keyframes.len();
+            self.settings_dirty = true;
+            self.save_active_video_project();
+            self.toast = Some(format!(
+                "Recorded mask keyframe #{cnt} at {t:.2}s — move mask at another timestamp for corner-switching!"
+            ));
+        }
+    }
+
+    pub fn remove_mask_keyframe(&mut self, kf_idx: usize) {
+        if let Some(mask) = self.selected_blur_mask_mut() {
+            if kf_idx < mask.keyframes.len() {
+                mask.keyframes.remove(kf_idx);
+                self.settings_dirty = true;
+                self.save_active_video_project();
+            }
+        }
+    }
+
+    // ─── Tab 6: 10-Second Test Clip Render, Platform Tags & Intro/Outro ──────
+
+    pub fn suggested_platform_burn_path(&self, media: &Path, track: BurnTrackMode) -> PathBuf {
+        let base = default_burn_mp4_path(media, track);
+        let tag = self.settings.export_platform.file_tag();
+        if tag.is_empty() {
+            return base;
+        }
+        let stem = base
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("output");
+        base.with_file_name(format!("{stem}{tag}.mp4"))
+    }
+
+    pub fn pick_intro_clip(&mut self) {
+        if self.rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        std::thread::spawn(move || {
+            let picked = pick_dialog(
+                "Choose Channel Intro Clip",
+                false,
+                &["Video Files | *.mp4 *.mkv *.mov *.webm"],
+            )
+            .into_iter()
+            .next();
+            let _ = tx.send(BgMessage::PickedIntroClip(picked));
+            if let Ok(g) = waker.lock() {
+                if let Some(ref w) = *g {
+                    w();
+                }
+            }
+        });
+    }
+
+    pub fn pick_outro_clip(&mut self) {
+        if self.rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        std::thread::spawn(move || {
+            let picked = pick_dialog(
+                "Choose Channel Outro Clip",
+                false,
+                &["Video Files | *.mp4 *.mkv *.mov *.webm"],
+            )
+            .into_iter()
+            .next();
+            let _ = tx.send(BgMessage::PickedOutroClip(picked));
+            if let Ok(g) = waker.lock() {
+                if let Some(ref w) = *g {
+                    w();
+                }
+            }
+        });
+    }
+
+    pub fn render_10s_test_clip(&mut self) {
+        if self.is_running() || self.rx.is_some() {
+            self.toast = Some("Finish the active job before rendering a test clip.".into());
+            return;
+        }
+        let media = PathBuf::from(self.input_path.text.trim());
+        if !media.is_file() {
+            self.toast = Some("Load a video file first.".into());
+            return;
+        }
+        let dur = self.effective_duration_s().max(1.0);
+        let start_s = (self.player_time_s - 2.0).clamp(0.0, (dur - 1.0).max(0.0));
+        let end_s = (start_s + 10.0).min(dur);
+        let out_mp4 = std::env::temp_dir().join(format!(
+            "cinesub_test10s_{}.mp4",
+            media
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("clip")
+        ));
+        self.render_burn_mp4_direct(out_mp4, Some((start_s, end_s)));
+    }
+
+    pub(super) fn current_render_extra_options(
+        &self,
+        clip_range_s: Option<(f64, f64)>,
+    ) -> RenderExtraOptions {
+        let extra_logos = self
+            .settings
+            .extra_logos
+            .iter()
+            .filter(|l| l.enabled && !l.logo_path.trim().is_empty())
+            .map(|l| {
+                let asp = self
+                    .extra_logo_pixels
+                    .get(l.logo_path.trim())
+                    .map(|(_, a)| *a)
+                    .unwrap_or(self.logo_aspect);
+                (l.clone(), asp)
+            })
+            .collect();
+        RenderExtraOptions {
+            platform: self.settings.export_platform,
+            normalize_loudness: self.settings.normalize_loudness,
+            clip_range_s,
+            extra_logos,
+            intro_clip_path: (!self.settings.intro_clip_path.trim().is_empty())
+                .then(|| PathBuf::from(self.settings.intro_clip_path.trim())),
+            outro_clip_path: (!self.settings.outro_clip_path.trim().is_empty())
+                .then(|| PathBuf::from(self.settings.outro_clip_path.trim())),
+        }
+    }
+
+    pub(super) fn render_burn_mp4_direct(
+        &mut self,
+        output_path: PathBuf,
+        clip_range_s: Option<(f64, f64)>,
+    ) {
+        let raw = self.input_path.text.trim().to_string();
+        let track = self.settings.burn_track_mode;
+        self.sync_selected_editor_to_cue();
+        self.sync_text_settings();
+
+        let media_path = PathBuf::from(raw);
+        let segs = self.segments.clone();
+        let ext_sub = if self.settings.burn_external_sub_path.trim().is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(self.settings.burn_external_sub_path.trim()))
+        };
+        let apply_ext_style = self.settings.burn_apply_style_to_external;
+        let wrap = self.settings.max_wrap_chars;
+        let style = self.settings.ass_style.clone();
+        let logo = self.settings.logo.clone();
+        let logo_aspect = self.logo_aspect;
+        let blur_masks = self.settings.blur_masks.clone();
+        let encoder = self.settings.video_encoder;
+        let quality = self.settings.render_quality;
+        let extra = self.current_render_extra_options(clip_range_s);
+        let threads = self.settings.threads;
+
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        self.burn_cancel = Some(Arc::clone(&cancel_flag));
+        self.burn_running = true;
+        self.burn_progress = None;
+        self.toast = None;
+        self.status = JobStatus::Running {
+            stage: if clip_range_s.is_some() {
+                "Rendering 10s Test Clip...".into()
+            } else {
+                format!(
+                    "Rendering MP4 ({} · {})...",
+                    track.short_label(),
+                    extra.platform.label()
+                )
+            },
+            progress: 0.02,
+            detail: format!("Starting {} ({})...", encoder.label(), quality.label()),
+        };
+
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+
+        std::thread::spawn(move || {
+            let notify = || {
+                if let Ok(g) = waker.lock() {
+                    if let Some(ref w) = *g {
+                        w();
+                    }
+                }
+            };
+            let result = burn_subtitles_and_logo_with_render_options(
+                &media_path,
+                &output_path,
+                &segs,
+                track,
+                ext_sub.as_deref(),
+                apply_ext_style,
+                wrap,
+                &style,
+                &logo,
+                logo_aspect,
+                &blur_masks,
+                encoder,
+                quality,
+                &extra,
+                threads,
+                Some(cancel_flag.as_ref()),
+                |mut prog| {
+                    prog.output_path = output_path.clone();
+                    let _ = tx.send(BgMessage::BurnProgress(prog));
+                    notify();
+                },
+            );
+            match result {
+                Ok(out) => {
+                    let _ = tx.send(BgMessage::BurnDone(out));
+                }
+                Err(e) => {
+                    let _ = tx.send(BgMessage::BurnFailed(format!("{e:#}")));
+                }
+            }
+            notify();
+        });
+    }
+}

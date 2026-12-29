@@ -1,0 +1,918 @@
+use anyhow::{Context, Result, bail};
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum DownloadableId {
+    WhisperTurbo,
+    WhisperLargeV3,
+    SileroVad,
+    KimVocal2,
+    FontJameelNastaleeq,
+    FontNotoNastaliq,
+    FfmpegSuite,
+    OllamaModel,
+}
+
+impl DownloadableId {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::WhisperTurbo => "Whisper Large-v3-Turbo (Q5_0)",
+            Self::WhisperLargeV3 => "Whisper Large-v3 Ultra (Q5_0)",
+            Self::SileroVad => "Silero VAD v5.1.2",
+            Self::KimVocal2 => "Kim_Vocal_2 Vocal Separator",
+            Self::FontJameelNastaleeq => "Jameel Noori Nastaleeq Font",
+            Self::FontNotoNastaliq => "Noto Nastaliq Urdu Font",
+            Self::FfmpegSuite => "Portable FFmpeg + FFprobe (Static Linux)",
+            Self::OllamaModel => "Ollama Local Translator Model",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::WhisperTurbo => "Fast 5× real-time Vulkan GPU Turkish speech & lyrics model (~548 MB)",
+            Self::WhisperLargeV3 => "Maximum-accuracy full Large-v3 model for difficult audio (~1.03 GB)",
+            Self::SileroVad => "Neural voice-activity detector for clean speech chunking (~865 KB)",
+            Self::KimVocal2 => "MDX-Net vocal/music stem separator for clean ♪ lyrics & dialogue (~64 MB)",
+            Self::FontJameelNastaleeq => "Authentic Pakistani Urdu Nastaleeq calligraphy for VidTower .ASS styling",
+            Self::FontNotoNastaliq => "Google Noto Nastaliq Urdu open-source fallback font (~440 KB)",
+            Self::FfmpegSuite => "Self-contained FFmpeg + FFprobe with libass for audio, waveforms & MP4 burn-in (~95 MB)",
+            Self::OllamaModel => "100% offline free AI translator model via local Ollama server",
+        }
+    }
+
+    pub fn url(self) -> &'static str {
+        match self {
+            Self::WhisperTurbo => {
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
+            }
+            Self::WhisperLargeV3 => {
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin"
+            }
+            Self::SileroVad => {
+                "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin"
+            }
+            Self::KimVocal2 => {
+                "https://huggingface.co/seanghay/uvr_models/resolve/main/Kim_Vocal_2.onnx"
+            }
+            Self::FontJameelNastaleeq => {
+                "https://raw.githubusercontent.com/tarikrahman/jameel-noori-nastaleeq/master/Jameel%20Noori%20Nastaleeq%20Regular.ttf"
+            }
+            Self::FontNotoNastaliq => {
+                "https://raw.githubusercontent.com/google/fonts/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf"
+            }
+            Self::FfmpegSuite => {
+                "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"
+            }
+            Self::OllamaModel => "",
+        }
+    }
+
+    pub fn min_valid_bytes(self) -> u64 {
+        match self {
+            Self::WhisperTurbo => 350 * 1024 * 1024,
+            Self::WhisperLargeV3 => 700 * 1024 * 1024,
+            Self::SileroVad => 400 * 1024,
+            Self::KimVocal2 => 40 * 1024 * 1024,
+            Self::FontJameelNastaleeq => 500 * 1024,
+            Self::FontNotoNastaliq => 150 * 1024,
+            Self::FfmpegSuite => 30 * 1024 * 1024,
+            Self::OllamaModel => 0,
+        }
+    }
+
+    pub fn approx_size_label(self) -> &'static str {
+        match self {
+            Self::WhisperTurbo => "~548 MB",
+            Self::WhisperLargeV3 => "~1.03 GB",
+            Self::SileroVad => "~865 KB",
+            Self::KimVocal2 => "~64 MB",
+            Self::FontJameelNastaleeq => "~10.3 MB",
+            Self::FontNotoNastaliq => "~440 KB",
+            Self::FfmpegSuite => "~95 MB",
+            Self::OllamaModel => "~4.7 GB",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ItemHealth {
+    pub installed: bool,
+    pub size_bytes: u64,
+    pub detail: String,
+    pub path: Option<PathBuf>,
+}
+
+impl ItemHealth {
+    pub fn size_display(&self) -> String {
+        if self.size_bytes >= 1024 * 1024 * 1024 {
+            format!("{:.2} GB", self.size_bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+        } else if self.size_bytes >= 1024 * 1024 {
+            format!("{:.1} MB", self.size_bytes as f64 / (1024.0 * 1024.0))
+        } else if self.size_bytes >= 1024 {
+            format!("{} KB", self.size_bytes / 1024)
+        } else {
+            String::new()
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct DependencyHealth {
+    pub whisper_turbo: ItemHealth,
+    pub whisper_large_v3: ItemHealth,
+    pub silero_vad: ItemHealth,
+    pub kim_vocal: ItemHealth,
+    pub font_jameel: ItemHealth,
+    pub font_noto_nastaliq: ItemHealth,
+    pub ffmpeg: ItemHealth,
+    pub ffprobe: ItemHealth,
+    pub mpv: ItemHealth,
+    pub opencode_acp: ItemHealth,
+    pub antigravity_acp: ItemHealth,
+    pub codex_cli: ItemHealth,
+    pub ollama_installed: bool,
+    pub ollama_running: bool,
+    pub ollama_model_ready: bool,
+    pub ollama_model_name: String,
+}
+
+impl DependencyHealth {
+    pub fn core_models_ready(&self) -> usize {
+        usize::from(self.whisper_turbo.installed)
+            + usize::from(self.silero_vad.installed)
+            + usize::from(self.kim_vocal.installed)
+    }
+
+    pub fn missing_core_ids(&self) -> Vec<DownloadableId> {
+        let mut out = Vec::new();
+        if !self.ffmpeg.installed || !self.ffprobe.installed {
+            out.push(DownloadableId::FfmpegSuite);
+        }
+        if !self.silero_vad.installed {
+            out.push(DownloadableId::SileroVad);
+        }
+        if !self.kim_vocal.installed {
+            out.push(DownloadableId::KimVocal2);
+        }
+        if !self.whisper_turbo.installed {
+            out.push(DownloadableId::WhisperTurbo);
+        }
+        out
+    }
+
+    pub fn missing_recommended_pack_ids(&self) -> Vec<DownloadableId> {
+        let mut out = self.missing_core_ids();
+        if !self.font_jameel.installed {
+            out.push(DownloadableId::FontJameelNastaleeq);
+        }
+        if !self.font_noto_nastaliq.installed {
+            out.push(DownloadableId::FontNotoNastaliq);
+        }
+        out
+    }
+
+    pub fn is_fully_ready(&self) -> bool {
+        self.core_models_ready() == 3 && self.ffmpeg.installed && self.ffprobe.installed
+    }
+}
+
+/// Computes total disk bytes occupied by files directly inside `dir`.
+pub fn dir_total_bytes(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum()
+}
+
+/// Deletes an installed local model/font/managed binary from disk and returns freed bytes.
+pub fn delete_installed_item(
+    id: DownloadableId,
+    project_root: &Path,
+    whisper_path: &Path,
+    vad_path: &Path,
+    vocal_path: &Path,
+) -> Result<u64> {
+    let path = target_path_for(id, project_root, whisper_path, vad_path, vocal_path);
+    if path.as_os_str().is_empty() || !path.exists() {
+        bail!("Item is not installed at {}", path.display());
+    }
+    let mut freed = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    fs::remove_file(&path)
+        .with_context(|| format!("Failed deleting {}", path.display()))?;
+    if id == DownloadableId::FfmpegSuite {
+        let ffprobe = managed_tools_bin_dir().join("ffprobe");
+        if ffprobe.is_file() {
+            freed += fs::metadata(&ffprobe).map(|m| m.len()).unwrap_or(0);
+            let _ = fs::remove_file(&ffprobe);
+        }
+    }
+    Ok(freed)
+}
+
+pub fn managed_tools_bin_dir() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
+    PathBuf::from(home).join(".local/share/cinesub-studio/bin")
+}
+
+fn resolve_media_binary(name: &str) -> PathBuf {
+    // 1. Next to current executable (`bin/ffmpeg`) or sibling `tools/bin/ffmpeg`
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let direct = dir.join(name);
+            if direct.is_file() {
+                return direct;
+            }
+            if let Some(root) = dir.parent() {
+                let tools = root.join("tools/bin").join(name);
+                if tools.is_file() {
+                    return tools;
+                }
+            }
+        }
+    }
+    // 2. Managed in-app downloaded portable FFmpeg (`~/.local/share/cinesub-studio/bin/ffmpeg`)
+    let managed = managed_tools_bin_dir().join(name);
+    if managed.is_file() {
+        return managed;
+    }
+    // 3. Fallback to system PATH
+    PathBuf::from(name)
+}
+
+pub fn resolve_ffmpeg_bin() -> PathBuf {
+    resolve_media_binary("ffmpeg")
+}
+
+pub fn resolve_ffprobe_bin() -> PathBuf {
+    resolve_media_binary("ffprobe")
+}
+
+#[derive(Clone, Debug)]
+pub struct DownloadProgress {
+    pub id: DownloadableId,
+    pub label: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub percent: f32,
+    pub speed_mbps: f64,
+    pub eta_s: f64,
+    pub status_text: String,
+}
+
+pub fn user_fonts_dir() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
+    PathBuf::from(home).join(".local/share/fonts")
+}
+
+pub fn target_path_for(
+    id: DownloadableId,
+    project_root: &Path,
+    whisper_path: &Path,
+    vad_path: &Path,
+    vocal_path: &Path,
+) -> PathBuf {
+    match id {
+        DownloadableId::WhisperTurbo => whisper_path.to_path_buf(),
+        DownloadableId::WhisperLargeV3 => project_root.join("models/ggml-large-v3-q5_0.bin"),
+        DownloadableId::SileroVad => vad_path.to_path_buf(),
+        DownloadableId::KimVocal2 => vocal_path.to_path_buf(),
+        DownloadableId::FontJameelNastaleeq => {
+            user_fonts_dir().join("Jameel Noori Nastaleeq Regular.ttf")
+        }
+        DownloadableId::FontNotoNastaliq => user_fonts_dir().join("NotoNastaliqUrdu-Regular.ttf"),
+        DownloadableId::FfmpegSuite => managed_tools_bin_dir().join("ffmpeg"),
+        DownloadableId::OllamaModel => PathBuf::new(),
+    }
+}
+
+fn check_model_file(path: &Path, min_bytes: u64) -> ItemHealth {
+    match fs::metadata(path) {
+        Ok(m) if m.is_file() && m.len() >= min_bytes => ItemHealth {
+            installed: true,
+            size_bytes: m.len(),
+            detail: "Verified on disk".to_string(),
+            path: Some(path.to_path_buf()),
+        },
+        Ok(m) if m.is_file() => ItemHealth {
+            installed: false,
+            size_bytes: m.len(),
+            detail: "Incomplete file — re-download".to_string(),
+            path: Some(path.to_path_buf()),
+        },
+        _ => ItemHealth {
+            installed: false,
+            size_bytes: 0,
+            detail: "Not downloaded".to_string(),
+            path: Some(path.to_path_buf()),
+        },
+    }
+}
+
+fn check_font_installed(query: &str, fc_cache_output: &str) -> ItemHealth {
+    let q_low = query.to_lowercase();
+    for line in fc_cache_output.lines() {
+        if line.to_lowercase().contains(&q_low) {
+            let file_path = line.split(':').next().map(str::trim).map(PathBuf::from);
+            let sz = file_path
+                .as_ref()
+                .and_then(|p| fs::metadata(p).ok())
+                .map(|m| m.len())
+                .unwrap_or(0);
+            return ItemHealth {
+                installed: true,
+                size_bytes: sz,
+                detail: "Installed & active in libass".to_string(),
+                path: file_path,
+            };
+        }
+    }
+    ItemHealth {
+        installed: false,
+        size_bytes: 0,
+        detail: "Not installed".to_string(),
+        path: None,
+    }
+}
+
+fn check_cli_tool(bin: &str, version_arg: &str) -> ItemHealth {
+    match Command::new(bin).arg(version_arg).output() {
+        Ok(out) if out.status.success() => {
+            let first = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .next()
+                .unwrap_or("installed")
+                .trim()
+                .chars()
+                .take(44)
+                .collect::<String>();
+            ItemHealth {
+                installed: true,
+                size_bytes: 0,
+                detail: first,
+                path: None,
+            }
+        }
+        _ => ItemHealth {
+            installed: false,
+            size_bytes: 0,
+            detail: format!("Install `{bin}` via system package manager"),
+            path: None,
+        },
+    }
+}
+
+pub fn detect_dependency_health(
+    project_root: &Path,
+    whisper_path: &Path,
+    vad_path: &Path,
+    vocal_path: &Path,
+    ollama_endpoint: &str,
+    ollama_model: &str,
+) -> DependencyHealth {
+    let fc_out = Command::new("fc-list")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+
+    let whisper_turbo = check_model_file(whisper_path, DownloadableId::WhisperTurbo.min_valid_bytes());
+    let large_v3_path = project_root.join("models/ggml-large-v3-q5_0.bin");
+    let whisper_large_v3 =
+        check_model_file(&large_v3_path, DownloadableId::WhisperLargeV3.min_valid_bytes());
+    let silero_vad = check_model_file(vad_path, DownloadableId::SileroVad.min_valid_bytes());
+    let kim_vocal = check_model_file(vocal_path, DownloadableId::KimVocal2.min_valid_bytes());
+
+    let font_jameel = check_font_installed("Jameel Noori Nastaleeq", &fc_out);
+    let font_noto_nastaliq = check_font_installed("Noto Nastaliq Urdu", &fc_out);
+
+    let ffmpeg_bin = resolve_ffmpeg_bin();
+    let ffprobe_bin = resolve_ffprobe_bin();
+    let mut ffmpeg = check_cli_tool(ffmpeg_bin.to_string_lossy().as_ref(), "-version");
+    if ffmpeg.installed {
+        ffmpeg.path = Some(ffmpeg_bin);
+    } else {
+        ffmpeg.detail = "Click Download to install portable FFmpeg (no sudo needed)".to_string();
+    }
+    let mut ffprobe = check_cli_tool(ffprobe_bin.to_string_lossy().as_ref(), "-version");
+    if ffprobe.installed {
+        ffprobe.path = Some(ffprobe_bin);
+    } else {
+        ffprobe.detail = "Installed automatically with Portable FFmpeg".to_string();
+    }
+    let mpv = check_cli_tool("mpv", "--version");
+    let opencode_acp = match crate::translate::resolve_opencode_binary("opencode-acp") {
+        Some(bin) => {
+            let mut h = check_cli_tool(bin.to_string_lossy().as_ref(), "--version");
+            h.path = Some(bin);
+            h
+        }
+        None => ItemHealth {
+            installed: false,
+            size_bytes: 0,
+            detail: "Install OpenCode CLI (`opencode acp`)".to_string(),
+            path: None,
+        },
+    };
+    let antigravity_acp = match crate::translate::resolve_antigravity_binary("antigravity-acp") {
+        Some(bin) => {
+            let mut h = check_cli_tool(bin.to_string_lossy().as_ref(), "--version");
+            h.path = Some(bin);
+            h
+        }
+        None => ItemHealth {
+            installed: false,
+            size_bytes: 0,
+            detail: "Install Antigravity CLI (`agy acp`)".to_string(),
+            path: None,
+        },
+    };
+    let codex_cli = match crate::translate::resolve_codex_binary("codex-app-server") {
+        Some(bin) => {
+            let mut h = check_cli_tool(bin.to_string_lossy().as_ref(), "--version");
+            h.path = Some(bin);
+            h
+        }
+        None => ItemHealth {
+            installed: false,
+            size_bytes: 0,
+            detail: "Install Codex CLI (`codex app-server`)".to_string(),
+            path: None,
+        },
+    };
+
+    let ollama_installed = Command::new("ollama")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+
+    let base_url = ollama_base_url(ollama_endpoint);
+    let model_name = if ollama_model.trim().is_empty() {
+        "qwen2.5:7b".to_string()
+    } else {
+        ollama_model.trim().to_string()
+    };
+    let (ollama_running, ollama_model_ready) = probe_ollama_tags(&base_url, &model_name);
+
+    DependencyHealth {
+        whisper_turbo,
+        whisper_large_v3,
+        silero_vad,
+        kim_vocal,
+        font_jameel,
+        font_noto_nastaliq,
+        ffmpeg,
+        ffprobe,
+        mpv,
+        opencode_acp,
+        antigravity_acp,
+        codex_cli,
+        ollama_installed,
+        ollama_running,
+        ollama_model_ready,
+        ollama_model_name: model_name,
+    }
+}
+
+fn ollama_base_url(endpoint: &str) -> String {
+    let trimmed = endpoint.trim();
+    if trimmed.is_empty() || !trimmed.contains("11434") {
+        return "http://127.0.0.1:11434".to_string();
+    }
+    if let Some(idx) = trimmed.find("/v1/") {
+        trimmed[..idx].to_string()
+    } else {
+        trimmed.trim_end_matches('/').to_string()
+    }
+}
+
+fn probe_ollama_tags(base_url: &str, target_model: &str) -> (bool, bool) {
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_millis(600)))
+        .build()
+        .new_agent();
+    let url = format!("{base_url}/api/tags");
+    let Ok(mut resp) = agent.get(&url).call() else {
+        return (false, false);
+    };
+    let Ok(body) = resp.body_mut().read_to_string() else {
+        return (true, false);
+    };
+    let t_low = target_model.to_lowercase();
+    let base_name = t_low.split(':').next().unwrap_or(&t_low);
+    let has_model = body.to_lowercase().contains(&t_low) || body.to_lowercase().contains(base_name);
+    (true, has_model)
+}
+
+/// Streams a file directly over HTTPS using `ureq`, writing to `.part` with real-time progress
+/// callbacks (`%`, MB/s, ETA), instant cancellation, size validation, and atomic rename!
+pub fn download_http_with_progress<F>(
+    id: DownloadableId,
+    url: &str,
+    dest_path: &Path,
+    min_valid_bytes: u64,
+    cancel_flag: Option<&AtomicBool>,
+    mut on_progress: F,
+) -> Result<PathBuf>
+where
+    F: FnMut(DownloadProgress),
+{
+    if url.trim().is_empty() {
+        bail!("Download URL is empty for {}", id.title());
+    }
+    if let Some(parent) = dest_path.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("Cannot create directory {}", parent.display()))?;
+    }
+
+    let part_path = PathBuf::from(format!("{}.part", dest_path.display()));
+    let _ = fs::remove_file(&part_path);
+
+    let label = id.title().to_string();
+    on_progress(DownloadProgress {
+        id,
+        label: label.clone(),
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent: 0.01,
+        speed_mbps: 0.0,
+        eta_s: 0.0,
+        status_text: "Connecting...".to_string(),
+    });
+
+    let agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_global(Some(Duration::from_secs(3600)))
+        .build()
+        .new_agent();
+
+    let mut resp = agent
+        .get(url)
+        .header("User-Agent", "CineSubStudio/2.1")
+        .call()
+        .with_context(|| format!("Failed to connect to download {}", id.title()))?;
+
+    let total_bytes = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+
+    let mut reader = resp.body_mut().as_reader();
+    let mut file =
+        File::create(&part_path).with_context(|| format!("Cannot write {}", part_path.display()))?;
+
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut downloaded = 0u64;
+    let start_t = Instant::now();
+    let mut last_emit = Instant::now() - Duration::from_secs(1);
+
+    loop {
+        if cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
+            drop(file);
+            let _ = fs::remove_file(&part_path);
+            bail!("Download cancelled by user");
+        }
+        let n = reader
+            .read(&mut buf)
+            .with_context(|| format!("Network read failed while downloading {}", id.title()))?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n])
+            .with_context(|| format!("Disk write failed while saving {}", id.title()))?;
+        downloaded += n as u64;
+
+        if last_emit.elapsed() >= Duration::from_millis(120) {
+            last_emit = Instant::now();
+            let elapsed = start_t.elapsed().as_secs_f64().max(0.05);
+            let speed_mbps = (downloaded as f64 / (1024.0 * 1024.0)) / elapsed;
+            let (pct, eta_s) = if total_bytes > 0 {
+                let p = (downloaded as f64 / total_bytes as f64).clamp(0.01, 0.99) as f32;
+                let rem_mb = (total_bytes.saturating_sub(downloaded)) as f64 / (1024.0 * 1024.0);
+                let eta = if speed_mbps > 0.01 {
+                    rem_mb / speed_mbps
+                } else {
+                    0.0
+                };
+                (p, eta)
+            } else {
+                (0.5, 0.0)
+            };
+            on_progress(DownloadProgress {
+                id,
+                label: label.clone(),
+                downloaded_bytes: downloaded,
+                total_bytes,
+                percent: pct,
+                speed_mbps,
+                eta_s,
+                status_text: "Downloading...".to_string(),
+            });
+        }
+    }
+
+    file.flush()?;
+    drop(file);
+
+    if downloaded < min_valid_bytes {
+        let _ = fs::remove_file(&part_path);
+        bail!(
+            "Downloaded file for {} was unexpectedly small ({} bytes); removed partial file",
+            id.title(),
+            downloaded
+        );
+    }
+
+    fs::rename(&part_path, dest_path)
+        .with_context(|| format!("Failed to finalize {}", dest_path.display()))?;
+
+    // If this was a font, refresh fontconfig cache so libass picks it up immediately!
+    if matches!(
+        id,
+        DownloadableId::FontJameelNastaleeq | DownloadableId::FontNotoNastaliq
+    ) {
+        on_progress(DownloadProgress {
+            id,
+            label: label.clone(),
+            downloaded_bytes: downloaded,
+            total_bytes: downloaded,
+            percent: 0.99,
+            speed_mbps: 0.0,
+            eta_s: 0.0,
+            status_text: "Refreshing system font cache (fc-cache)...".to_string(),
+        });
+        let _ = Command::new("fc-cache").arg("-f").status();
+    }
+
+    on_progress(DownloadProgress {
+        id,
+        label,
+        downloaded_bytes: downloaded,
+        total_bytes: downloaded,
+        percent: 1.0,
+        speed_mbps: 0.0,
+        eta_s: 0.0,
+        status_text: "Complete — Working ✓".to_string(),
+    });
+
+    Ok(dest_path.to_path_buf())
+}
+
+/// Downloads a self-contained static Linux x86_64 FFmpeg + FFprobe build (with libass & x264)
+/// into `~/.local/share/cinesub-studio/bin/` so CineSub Studio runs on any fresh Linux PC with ZERO sudo!
+pub fn download_ffmpeg_suite_with_progress<F>(
+    cancel_flag: Option<&AtomicBool>,
+    mut on_progress: F,
+) -> Result<PathBuf>
+where
+    F: FnMut(DownloadProgress),
+{
+    let bin_dir = managed_tools_bin_dir();
+    fs::create_dir_all(&bin_dir)
+        .with_context(|| format!("Cannot create {}", bin_dir.display()))?;
+    let archive_path = std::env::temp_dir().join(format!(
+        "cinesub_ffmpeg_suite_{}.tar.xz",
+        std::process::id()
+    ));
+
+    let dl = download_http_with_progress(
+        DownloadableId::FfmpegSuite,
+        DownloadableId::FfmpegSuite.url(),
+        &archive_path,
+        DownloadableId::FfmpegSuite.min_valid_bytes(),
+        cancel_flag,
+        |mut p| {
+            p.percent = (p.percent * 0.88).clamp(0.01, 0.88);
+            on_progress(p);
+        },
+    );
+    if let Err(e) = dl {
+        let _ = fs::remove_file(&archive_path);
+        return Err(e);
+    }
+
+    on_progress(DownloadProgress {
+        id: DownloadableId::FfmpegSuite,
+        label: DownloadableId::FfmpegSuite.title().to_string(),
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent: 0.92,
+        speed_mbps: 0.0,
+        eta_s: 0.0,
+        status_text: "Extracting ffmpeg & ffprobe binaries...".to_string(),
+    });
+
+    let status = Command::new("tar")
+        .arg("-xJf")
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(&bin_dir)
+        .args(["--strip-components=2", "--wildcards", "*/bin/ffmpeg", "*/bin/ffprobe"])
+        .status()
+        .context("Failed to run `tar` to extract portable FFmpeg archive")?;
+    let _ = fs::remove_file(&archive_path);
+
+    if !status.success() {
+        bail!("Failed to extract ffmpeg/ffprobe from static archive (exit {:?})", status.code());
+    }
+
+    let ffmpeg_out = bin_dir.join("ffmpeg");
+    let ffprobe_out = bin_dir.join("ffprobe");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for p in [&ffmpeg_out, &ffprobe_out] {
+            if p.exists() {
+                let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
+            }
+        }
+    }
+
+    if !ffmpeg_out.is_file() {
+        bail!("Extracted archive did not contain ffmpeg binary at {}", ffmpeg_out.display());
+    }
+
+    on_progress(DownloadProgress {
+        id: DownloadableId::FfmpegSuite,
+        label: DownloadableId::FfmpegSuite.title().to_string(),
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent: 1.0,
+        speed_mbps: 0.0,
+        eta_s: 0.0,
+        status_text: "Installed & Working ✓".to_string(),
+    });
+
+    Ok(ffmpeg_out)
+}
+
+/// Streams `POST /api/pull` from local Ollama server with live byte-level progress!
+pub fn pull_ollama_model_with_progress<F>(
+    endpoint: &str,
+    model_name: &str,
+    cancel_flag: Option<&AtomicBool>,
+    mut on_progress: F,
+) -> Result<String>
+where
+    F: FnMut(DownloadProgress),
+{
+    let base = ollama_base_url(endpoint);
+    let url = format!("{base}/api/pull");
+    let model = if model_name.trim().is_empty() {
+        "qwen2.5:7b"
+    } else {
+        model_name.trim()
+    };
+    let label = format!("Ollama: {model}");
+
+    on_progress(DownloadProgress {
+        id: DownloadableId::OllamaModel,
+        label: label.clone(),
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent: 0.02,
+        speed_mbps: 0.0,
+        eta_s: 0.0,
+        status_text: "Connecting to local Ollama...".to_string(),
+    });
+
+    let agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_global(Some(Duration::from_secs(7200)))
+        .build()
+        .new_agent();
+
+    let payload = serde_json::json!({ "name": model, "stream": true });
+    let mut resp = agent
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .send_json(&payload)
+        .with_context(|| {
+            format!("Cannot reach Ollama at {base}. Start Ollama (`ollama serve`) first.")
+        })?;
+
+    let reader = BufReader::new(resp.body_mut().as_reader());
+    let start_t = Instant::now();
+    for line in reader.lines().map_while(Result::ok) {
+        if cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
+            bail!("Ollama pull cancelled by user");
+        }
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+            bail!("Ollama pull failed: {err}");
+        }
+        let status = v
+            .get("status")
+            .and_then(|s| s.as_str())
+            .unwrap_or("pulling...")
+            .to_string();
+        let total = v.get("total").and_then(|x| x.as_u64()).unwrap_or(0);
+        let done = v.get("completed").and_then(|x| x.as_u64()).unwrap_or(0);
+        let elapsed = start_t.elapsed().as_secs_f64().max(0.1);
+        let speed_mbps = (done as f64 / (1024.0 * 1024.0)) / elapsed;
+        let (pct, eta_s) = if status == "success" {
+            (1.0, 0.0)
+        } else if total > 0 {
+            let p = (done as f64 / total as f64).clamp(0.02, 0.99) as f32;
+            let rem_mb = total.saturating_sub(done) as f64 / (1024.0 * 1024.0);
+            let eta = if speed_mbps > 0.01 {
+                rem_mb / speed_mbps
+            } else {
+                0.0
+            };
+            (p, eta)
+        } else {
+            (0.15, 0.0)
+        };
+        on_progress(DownloadProgress {
+            id: DownloadableId::OllamaModel,
+            label: label.clone(),
+            downloaded_bytes: done,
+            total_bytes: total,
+            percent: pct,
+            speed_mbps,
+            eta_s,
+            status_text: status,
+        });
+    }
+
+    Ok(model.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn test_http_streaming_download_progress_and_atomic_rename() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let payload = vec![0xABu8; 256 * 1024]; // 256 KB
+        let payload_len = payload.len();
+
+        let srv = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut req_buf = [0u8; 512];
+                let _ = stream.read(&mut req_buf);
+                let hdr = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {payload_len}\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(hdr.as_bytes());
+                let _ = stream.write_all(&payload);
+                let _ = stream.flush();
+            }
+        });
+
+        let dest = std::env::temp_dir().join("cinesub_dl_test_model.bin");
+        let _ = fs::remove_file(&dest);
+        let url = format!("http://{addr}/test.bin");
+        let mut updates = Vec::new();
+        let out = download_http_with_progress(
+            DownloadableId::SileroVad,
+            &url,
+            &dest,
+            100 * 1024,
+            None,
+            |p| updates.push(p),
+        )
+        .unwrap();
+        let _ = srv.join();
+
+        assert_eq!(out, dest);
+        assert_eq!(fs::metadata(&dest).unwrap().len(), payload_len as u64);
+        assert!(!updates.is_empty());
+        assert!((updates.last().unwrap().percent - 1.0).abs() < 0.01);
+        let _ = fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn test_detect_dependency_health_on_host() {
+        let root = Path::new("/home/saad/Projects/cinesub-studio");
+        let h = detect_dependency_health(
+            root,
+            &root.join("models/ggml-large-v3-turbo-q5_0.bin"),
+            &root.join("models/ggml-silero-v5.1.2.bin"),
+            &root.join("models/Kim_Vocal_2.onnx"),
+            "http://127.0.0.1:11434/v1/chat/completions",
+            "qwen2.5:7b",
+        );
+        assert!(h.ffmpeg.installed, "ffmpeg should be detected");
+        assert!(h.ffprobe.installed, "ffprobe should be detected");
+        assert!(h.font_jameel.installed, "Jameel Noori Nastaleeq should be detected");
+    }
+}

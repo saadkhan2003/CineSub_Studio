@@ -1,0 +1,834 @@
+use cinesub_core::downloads::DownloadProgress;
+use cinesub_core::edit::{BurnProgress, LogoOverlayConfig, VideoBlurMask, decode_image_rgba};
+use cinesub_core::glossary::SeriesPreset;
+use cinesub_core::speaker::VoiceGenderReport;
+use cinesub_core::subtitle::{AssStyleConfig, BurnTrackMode, TranscriptSegment};
+use cinesub_core::translate::{ProofreadScope, TargetLanguage};
+use cinesub_core::ytdl::UrlDownloadProgress;
+use cinesub_core::ProgressEvent;
+use rune::Pixels;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::mpsc::{self, Receiver};
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum NavPage {
+    Dashboard,
+    Studio,
+    BatchQueue,
+    AssaDesigner,
+    LogoStudio,
+    ExportBurn,
+    SyncTiming,
+    EditQc,
+    CompareMerge,
+    Translator,
+    Glossaries,
+    Downloads,
+    Settings,
+}
+
+impl NavPage {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Dashboard => "Dashboard",
+            Self::Studio => "Studio",
+            Self::BatchQueue => "Batch Queue",
+            Self::AssaDesigner => "ASSA Designer",
+            Self::LogoStudio => "Logo & Mosaic",
+            Self::ExportBurn => "Export & Burn",
+            Self::SyncTiming => "Sync & Timing",
+            Self::EditQc => "Edit & QC",
+            Self::CompareMerge => "Compare & Merge",
+            Self::Translator => "AI Fix & Translate",
+            Self::Glossaries => "Glossaries",
+            Self::Downloads => "Downloads & Setup",
+            Self::Settings => "Settings",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum StudioViewMode {
+    List,
+    Source,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum CompareFilter {
+    All,
+    DiffsOnly,
+    TimingOnly,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum CueDragMode {
+    Move,
+    ResizeStart,
+    ResizeEnd,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ActiveSplitter {
+    None,
+    Sidebar,
+    RightDock,
+    Monitor,
+    Timeline,
+    EditorBar,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum StudioDockTab {
+    Cue,
+    Tools,
+    Style,
+    Pipeline,
+    Display,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ToolsSubTab {
+    Edit,
+    Sync,
+    Qc,
+    Stats,
+}
+
+#[allow(dead_code)]
+impl ToolsSubTab {
+    pub const ALL: &'static [ToolsSubTab] = &[Self::Edit, Self::Sync, Self::Qc, Self::Stats];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Edit => "Edit",
+            Self::Sync => "Sync",
+            Self::Qc => "QC",
+            Self::Stats => "Export",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum StyleSubTab {
+    Logo,
+    Assa,
+}
+
+#[allow(dead_code)]
+impl StyleSubTab {
+    pub const ALL: &'static [StyleSubTab] = &[Self::Logo, Self::Assa];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Logo => "Logo",
+            Self::Assa => "ASSA",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum AssaBgMode {
+    Video,
+    DarkNight,
+    BrightSnow,
+    SplitDay,
+}
+
+impl AssaBgMode {
+    pub const ALL: &'static [Self] = &[Self::Video, Self::DarkNight, Self::BrightSnow, Self::SplitDay];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Video => "Video",
+            Self::DarkNight => "Night",
+            Self::BrightSnow => "Snow",
+            Self::SplitDay => "Split",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ExportPreviewMode {
+    LiveWysiwyg,
+    ExactFfmpegFrame,
+    CompletedVideo,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum OverlayStudioTab {
+    Logo,
+    BlurMasks,
+}
+
+#[derive(Clone, Debug)]
+pub struct HistoryEntry {
+    pub label: String,
+    pub segments: Vec<TranscriptSegment>,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum SettingsTab {
+    Appearance,
+    Engine,
+    AudioVad,
+    WhisperMusic,
+    Translation,
+    Paths,
+}
+
+impl SettingsTab {
+    pub const ALL: &'static [SettingsTab] = &[
+        Self::Appearance,
+        Self::Engine,
+        Self::AudioVad,
+        Self::WhisperMusic,
+        Self::Translation,
+        Self::Paths,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Appearance => "UI",
+            Self::Engine => "GPU",
+            Self::AudioVad => "Audio",
+            Self::WhisperMusic => "Whisper",
+            Self::Translation => "Translate",
+            Self::Paths => "Paths",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum SegmentFilter {
+    All,
+    Dialogue,
+    Music,
+    Issues,
+}
+
+#[derive(Clone, Debug)]
+pub enum JobStatus {
+    Idle,
+    Running {
+        stage: String,
+        progress: f32,
+        detail: String,
+    },
+    Done {
+        summary: String,
+    },
+    Error(String),
+}
+
+#[derive(Clone, Debug)]
+pub enum QueueItemStatus {
+    Pending,
+    Running { progress: f32, stage: String },
+    Done { cues: usize, music: usize },
+    Failed(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct QueueItem {
+    pub id: u64,
+    pub path: PathBuf,
+    pub series: SeriesPreset,
+    pub status: QueueItemStatus,
+}
+
+pub enum BgMessage {
+    Pipeline(ProgressEvent),
+    QueueItemStart {
+        id: u64,
+        path: PathBuf,
+    },
+    QueueItemProgress {
+        id: u64,
+        progress: f32,
+        stage: String,
+    },
+    QueueItemDone {
+        id: u64,
+        segments: Vec<TranscriptSegment>,
+        music: usize,
+        saved: Vec<PathBuf>,
+    },
+    QueueItemFailed {
+        id: u64,
+        error: String,
+    },
+    QueueFinished {
+        completed: usize,
+        failed: usize,
+    },
+    TranslateBatch {
+        done: usize,
+        total: usize,
+        pairs: Vec<(usize, String)>,
+    },
+    TranslateFinished {
+        lang: TargetLanguage,
+        count: usize,
+        saved: Option<PathBuf>,
+    },
+    TranslateFailed(String),
+    ProofreadOriginalBatch {
+        done: usize,
+        total: usize,
+        pairs: Vec<(usize, String)>,
+        two_stage: bool,
+    },
+    ProofreadCombinedBatch {
+        done: usize,
+        total: usize,
+        triples: Vec<(usize, String, String)>,
+    },
+    AiStreamStatus(String),
+    ProofreadFinished {
+        scope: ProofreadScope,
+        original_changed: usize,
+        translated_count: usize,
+        saved: Vec<PathBuf>,
+    },
+    ProofreadFailed(String),
+    SingleCueAiDone {
+        index: usize,
+        translation: String,
+        model: String,
+        prompt_tokens: u64,
+        completion_tokens: u64,
+    },
+    SingleCueAiFailed(String),
+    PickedMedia(Vec<PathBuf>),
+    PickedSrt(Option<PathBuf>),
+    PickedAppendSub(Option<PathBuf>),
+    PickedBurnSub(Option<PathBuf>),
+    PickedCompareSub(Option<PathBuf>),
+    PickedLogo(Option<PathBuf>),
+    PickedExtraLogo(usize, Option<PathBuf>),
+    PickedIntroClip(Option<PathBuf>),
+    PickedOutroClip(Option<PathBuf>),
+    PickedAssImport(Option<PathBuf>),
+    PickedAssExport(Option<PathBuf>),
+    PickedBibleImport(Option<PathBuf>),
+    PickedBibleExport(Option<PathBuf>),
+    PickedProfileImport(Option<PathBuf>),
+    PickedProfileExport(Option<PathBuf>),
+    EntityScoutDone(Vec<cinesub_core::series_memory::LearnedEntity>),
+    EntityScoutFailed(String),
+    WaveformReady {
+        path: PathBuf,
+        peaks: Vec<f32>,
+        duration_s: f64,
+        video_size: (u32, u32),
+    },
+    ShotChangesReady {
+        path: PathBuf,
+        shots_ms: Vec<i64>,
+    },
+    ShotChangesFailed(String),
+    ExtractedSubs(Vec<TranscriptSegment>),
+    ExtractedSubsFailed(String),
+    BurnProgress(BurnProgress),
+    BurnDone(PathBuf),
+    BurnFailed(String),
+    DownloadProgress(DownloadProgress),
+    DownloadDone {
+        label: String,
+    },
+    DownloadFailed(String),
+    UrlDownloadProgress(UrlDownloadProgress),
+    UrlDownloadDone(PathBuf),
+    UrlDownloadFailed(String),
+    VoiceGenderDone {
+        updates: Vec<(usize, String)>,
+        report: VoiceGenderReport,
+    },
+    VoiceGenderFailed(String),
+    RescueProgress {
+        done: usize,
+        total: usize,
+        detail: String,
+    },
+    RescueDone {
+        rescued: Vec<TranscriptSegment>,
+        regions_count: usize,
+    },
+    RescueFailed(String),
+}
+
+/// Per-video isolated workspace state saved under `~/.config/cinesub-studio/projects/<hash>.json`.
+/// Ensures every video/episode keeps its own independent logo, .ASS style, series preset,
+/// burn track selection, and transcribed/translated subtitles with zero bleed between videos.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(super) struct VideoProjectState {
+    pub(super) media_path: String,
+    pub(super) series: SeriesPreset,
+    pub(super) target_lang: TargetLanguage,
+    pub(super) logo: LogoOverlayConfig,
+    #[serde(default)]
+    pub(super) extra_logos: Vec<LogoOverlayConfig>,
+    #[serde(default)]
+    pub(super) blur_masks: Vec<VideoBlurMask>,
+    pub(super) ass_style: AssStyleConfig,
+    pub(super) burn_track_mode: BurnTrackMode,
+    pub(super) burn_external_sub_path: String,
+    pub(super) episode_notes: String,
+    pub(super) segments: Vec<TranscriptSegment>,
+    #[serde(default)]
+    pub(super) qc_pass_pct: u8,
+    #[serde(default)]
+    pub(super) rendered_mp4: Option<String>,
+}
+
+impl Default for VideoProjectState {
+    fn default() -> Self {
+        Self {
+            media_path: String::new(),
+            series: SeriesPreset::Mehmed,
+            target_lang: TargetLanguage::Urdu,
+            logo: LogoOverlayConfig::default(),
+            extra_logos: Vec::new(),
+            blur_masks: Vec::new(),
+            ass_style: AssStyleConfig::default(),
+            burn_track_mode: BurnTrackMode::OriginalOnly,
+            burn_external_sub_path: String::new(),
+            episode_notes: String::new(),
+            segments: Vec::new(),
+            qc_pass_pct: 100,
+            rendered_mp4: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct RecoverySession {
+    pub media_path: PathBuf,
+    pub filename: String,
+    pub cues: usize,
+    pub translated: usize,
+}
+
+pub(super) fn recovery_session_path() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home).join(".config/cinesub-studio/active_session.json")
+}
+
+pub(super) fn load_recovery_session() -> Option<RecoverySession> {
+    let raw = std::fs::read_to_string(recovery_session_path()).ok()?;
+    let sess: RecoverySession = serde_json::from_str(&raw).ok()?;
+    if sess.media_path.exists() {
+        Some(sess)
+    } else {
+        None
+    }
+}
+
+pub(super) fn save_recovery_session(sess: &RecoverySession) {
+    let p = recovery_session_path();
+    if let Some(parent) = p.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(sess) {
+        let _ = std::fs::write(p, json);
+    }
+}
+
+pub(super) fn clear_recovery_session() {
+    let _ = std::fs::remove_file(recovery_session_path());
+}
+
+pub(super) fn video_project_file_path(media_path: &Path) -> PathBuf {
+    let canonical = std::fs::canonicalize(media_path).unwrap_or_else(|_| media_path.to_path_buf());
+    let key = canonical.to_string_lossy();
+    // Deterministic 64-bit FNV-1a hash of canonical media path
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in key.as_bytes() {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home)
+        .join(".config/cinesub-studio/projects")
+        .join(format!("{hash:016x}.json"))
+}
+
+pub(super) fn video_thumb_file_path(media_path: &Path) -> PathBuf {
+    let canonical = std::fs::canonicalize(media_path).unwrap_or_else(|_| media_path.to_path_buf());
+    let key = canonical.to_string_lossy();
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in key.as_bytes() {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home)
+        .join(".config/cinesub-studio/thumbs")
+        .join(format!("{hash:016x}.png"))
+}
+
+pub(super) fn delete_video_project_file(media_path: &Path) {
+    let _ = std::fs::remove_file(video_project_file_path(media_path));
+    let _ = std::fs::remove_file(video_thumb_file_path(media_path));
+}
+
+#[derive(Clone, Debug)]
+pub struct RecentProjectSummary {
+    pub media_path: PathBuf,
+    pub filename: String,
+    pub series: SeriesPreset,
+    pub cues: usize,
+    pub translated: usize,
+    pub has_logo: bool,
+    pub blur_mask_count: usize,
+    pub qc_pass_pct: u8,
+    pub has_rendered_mp4: bool,
+    pub exists_on_disk: bool,
+    pub file_size_mb: u64,
+}
+
+pub(super) fn scan_recent_projects() -> Vec<RecentProjectSummary> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    let dir = PathBuf::from(home).join(".config/cinesub-studio/projects");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut items: Vec<(std::time::SystemTime, RecentProjectSummary)> = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let mtime = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        let Ok(raw) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let Ok(proj) = serde_json::from_str::<VideoProjectState>(&raw) else {
+            continue;
+        };
+        if proj.media_path.trim().is_empty() {
+            continue;
+        }
+        let mp = PathBuf::from(&proj.media_path);
+        let filename = mp
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("video")
+            .to_string();
+        let translated = proj
+            .segments
+            .iter()
+            .filter(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
+            .count();
+        let exists_on_disk = mp.exists();
+        let file_size_mb = std::fs::metadata(&mp)
+            .map(|m| m.len() / (1024 * 1024))
+            .unwrap_or(0);
+        let has_rendered_mp4 = proj
+            .rendered_mp4
+            .as_deref()
+            .is_some_and(|rp| !rp.trim().is_empty() && Path::new(rp).exists());
+        let blur_mask_count = proj.blur_masks.iter().filter(|m| m.enabled).count();
+        let qc_pass_pct = if proj.segments.is_empty() {
+            0
+        } else if proj.qc_pass_pct > 0 {
+            proj.qc_pass_pct
+        } else {
+            let rep = cinesub_core::edit::analyze_qc(&proj.segments, 42);
+            let clean = proj.segments.len().saturating_sub(rep.cue_issues.len());
+            ((clean * 100) / proj.segments.len().max(1)).min(100) as u8
+        };
+        items.push((
+            mtime,
+            RecentProjectSummary {
+                media_path: mp,
+                filename,
+                series: proj.series,
+                cues: proj.segments.len(),
+                translated,
+                has_logo: proj.logo.enabled && !proj.logo.logo_path.trim().is_empty(),
+                blur_mask_count,
+                qc_pass_pct,
+                has_rendered_mp4,
+                exists_on_disk,
+                file_size_mb,
+            },
+        ));
+    }
+    items.sort_by(|a, b| b.0.cmp(&a.0));
+    items.into_iter().take(8).map(|(_, s)| s).collect()
+}
+
+pub fn shorten_gpu(name: &str) -> String {
+    name.replace("AMD Radeon Graphics ", "Radeon ")
+        .replace("(RADV RENOIR)", "Vulkan")
+        .replace("(radv)", "")
+        .trim()
+        .to_string()
+}
+
+pub(super) fn detect_project_root() -> PathBuf {
+    if Path::new("models/ggml-large-v3-turbo-q5_0.bin").exists() {
+        return std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent().and_then(|p| p.parent()) {
+            if parent.join("models/ggml-large-v3-turbo-q5_0.bin").exists() {
+                return parent.to_path_buf();
+            }
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/saad".to_string());
+    PathBuf::from(home).join("Projects/cinesub-studio")
+}
+
+pub(super) fn toggle_html_wrap(s: &str, tag: &str) -> String {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    if let Some(inner) = s.strip_prefix(&open).and_then(|x| x.strip_suffix(&close)) {
+        inner.to_string()
+    } else {
+        format!("{open}{s}{close}")
+    }
+}
+
+#[derive(Copy, Clone)]
+pub(super) enum DialogKind {
+    MediaSingle,
+    MediaMulti,
+    Subtitle,
+    LogoImage,
+}
+
+pub fn load_pixels_from_path(path: &Path, max_dim: u32) -> Option<(Pixels, f32)> {
+    let (w, h, rgba) = decode_image_rgba(path, max_dim).ok()?;
+    let aspect = (w as f32) / (h.max(1) as f32);
+    Some((Pixels::from_rgba(w, h, rgba), aspect))
+}
+
+pub(super) fn run_native_file_dialog(kind: DialogKind) -> Vec<PathBuf> {
+    let multi = matches!(kind, DialogKind::MediaMulti);
+    let (title, filter_z, filter_k) = match kind {
+        DialogKind::Subtitle => (
+            "--title=Open Subtitle File (.srt / .ass / .vtt / .sbv / .sub / .ttml / .csv / .txt)",
+            "--file-filter=Subtitles | *.srt *.ass *.ssa *.vtt *.sbv *.sub *.ttml *.xml *.csv *.txt",
+            "*.srt *.ass *.ssa *.vtt *.sbv *.sub *.ttml *.xml *.csv *.txt|Subtitles",
+        ),
+        DialogKind::LogoImage => (
+            "--title=Select Logo / Watermark Image",
+            "--file-filter=Images | *.png *.webp *.jpg *.jpeg *.svg",
+            "*.png *.webp *.jpg *.jpeg *.svg|Images",
+        ),
+        DialogKind::MediaMulti => (
+            "--title=Select Episodes to Add to Batch Queue",
+            "--file-filter=Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
+            "*.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus|Media files",
+        ),
+        DialogKind::MediaSingle => (
+            "--title=Select Episode Video or Audio",
+            "--file-filter=Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
+            "*.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus|Media files",
+        ),
+    };
+
+    let mut args = vec![
+        "--file-selection",
+        title,
+        filter_z,
+        "--file-filter=All files | *",
+    ];
+    if multi {
+        args.push("--multiple");
+        args.push("--separator=\n");
+    }
+
+    if let Ok(out) = Command::new("zenity").args(&args).output() {
+        if out.status.success() {
+            return String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .collect();
+        }
+        return Vec::new();
+    }
+
+    let mut kargs = vec!["--getopenfilename", ".", filter_k];
+    if multi {
+        kargs.push("--multiple");
+        kargs.push("--separate-output");
+    }
+    if let Ok(out) = Command::new("kdialog").args(&kargs).output() {
+        if out.status.success() {
+            return String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
+pub(super) fn pick_dialog(title: &str, multi: bool, filters: &[&str]) -> Vec<PathBuf> {
+    let mut args = vec!["--file-selection".to_string(), format!("--title={title}")];
+    for f in filters {
+        args.push(format!("--file-filter={f}"));
+    }
+    args.push("--file-filter=All files | *".to_string());
+    if multi {
+        args.push("--multiple".to_string());
+        args.push("--separator=\n".to_string());
+    }
+    if let Ok(out) = Command::new("zenity").args(&args).output() {
+        if out.status.success() {
+            return String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .collect();
+        }
+        return Vec::new();
+    }
+    let mut kargs = vec!["--getopenfilename", "."];
+    if multi {
+        kargs.push("--multiple");
+        kargs.push("--separate-output");
+    }
+    if let Ok(out) = Command::new("kdialog").args(&kargs).output() {
+        if out.status.success() {
+            return String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
+pub(super) fn save_dialog(title: &str, suggested_name: &str, filters: &[&str]) -> Option<PathBuf> {
+    let mut args = vec![
+        "--file-selection".to_string(),
+        "--save".to_string(),
+        "--confirm-overwrite".to_string(),
+        format!("--title={title}"),
+        format!("--filename={suggested_name}"),
+    ];
+    for f in filters {
+        args.push(format!("--file-filter={f}"));
+    }
+    if let Ok(out) = Command::new("zenity").args(&args).output() {
+        if out.status.success() {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !p.is_empty() {
+                return Some(PathBuf::from(p));
+            }
+        }
+        return None;
+    }
+    if let Ok(out) = Command::new("kdialog")
+        .args(["--getsavefilename", suggested_name])
+        .output()
+    {
+        if out.status.success() {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !p.is_empty() {
+                return Some(PathBuf::from(p));
+            }
+        }
+    }
+    None
+}
+
+/// Discovers installed subtitle-ready font families on Linux via `fc-list` with curated fallbacks.
+pub(super) fn discover_installed_fonts() -> Vec<String> {
+    let curated = [
+        "Jameel Noori Nastaleeq",
+        "Jameel Noori Nastaleeq Kasheeda",
+        "Noto Nastaliq Urdu",
+        "DejaVu Sans",
+        "DejaVu Serif",
+        "Noto Sans",
+        "Noto Serif",
+        "Noto Naskh Arabic",
+        "Ubuntu",
+        "Liberation Sans",
+        "Inter",
+        "Roboto",
+    ];
+    let mut found = Vec::new();
+    if let Ok(out) = Command::new("fc-list").args([":", "family"]).output() {
+        if out.status.success() {
+            let raw = String::from_utf8_lossy(&out.stdout);
+            let mut set = std::collections::BTreeSet::new();
+            for line in raw.lines() {
+                for fam in line.split(',') {
+                    let f = fam.trim();
+                    if !f.is_empty() && f.len() <= 32 {
+                        set.insert(f.to_string());
+                    }
+                }
+            }
+            // Prioritize curated cinema & Turkish/Urdu/Arabic fonts first if installed
+            for &c in &curated {
+                if set.contains(c) {
+                    found.push(c.to_string());
+                }
+            }
+            for f in set {
+                if found.len() >= 18 {
+                    break;
+                }
+                if !found.iter().any(|x| x == &f) {
+                    found.push(f);
+                }
+            }
+        }
+    }
+    if found.is_empty() {
+        found = curated.iter().take(8).map(|s| s.to_string()).collect();
+    }
+    found
+}
+
+/// Loads user-installed Urdu Nastaleeq fonts (e.g. Jameel Noori Nastaleeq, Noto Nastaliq Urdu)
+/// off the UI thread so Rune can render true Nastaleeq calligraphy in Live .ASS & Video previews.
+pub(super) fn spawn_user_urdu_font_loader() -> Receiver<Vec<Vec<u8>>> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        // Resolve the Regular face with fontconfig, as FFmpeg/libass does for ASS.
+        // Regular and Kasheeda can share a family name in their font metadata.
+        let blobs = [cinesub_core::subtitle::JAMEEL_NOORI_NASTALEEQ, "Noto Nastaliq Urdu"]
+            .into_iter()
+            .filter_map(|family| {
+                let output = Command::new("fc-match")
+                    .args(["-f", "%{family}\n%{file}", &format!("{family}:style=Regular")])
+                    .output()
+                    .ok()?;
+                if !output.status.success() {
+                    return None;
+                }
+                let text = String::from_utf8(output.stdout).ok()?;
+                let (matched, path) = text.split_once('\n')?;
+                if !matched.split(',').any(|name| name.trim().eq_ignore_ascii_case(family)) {
+                    return None;
+                }
+                let path = Path::new(path);
+                if path.metadata().ok()?.len() > 32 * 1024 * 1024 {
+                    return None;
+                }
+                std::fs::read(path).ok()
+            })
+            .collect();
+        let _ = tx.send(blobs);
+    });
+    rx
+}

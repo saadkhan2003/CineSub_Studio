@@ -1,0 +1,15 @@
+mod batch_queue;
+mod cue_ai_modal;
+mod cue_list;
+mod dashboard;
+mod glossaries;
+mod glossary_scout;
+mod inspector;
+mod monitor;
+mod shell;
+mod studio_layouts;
+mod translator;
+mod waveform;
+
+pub use monitor::video_scrubber_bar;
+pub use shell::view;

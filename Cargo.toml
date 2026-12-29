@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/cinesub-core",
+    "crates/cinesub-cli",
+    "crates/cinesub-desktop",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+hound = "3.5"
+ort = "2.0.0-rc.15"
+regex = "1.13"
+rustfft = "6.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ureq = { version = "3.6", default-features = false, features = ["native-tls", "json"] }
+whisper-rs = { version = "0.16", features = ["vulkan"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["tooling"] }
+
+[profile.release]
+# Workspace crates compile incrementally in parallel with rust-lld (~2-4s per edit),
+# while ALL performance-critical dependencies (Rune GPU, Whisper Vulkan, ONNX, RustFFT)
+# remain compiled at full -O3 speed.
+opt-level = 2
+lto = false
+codegen-units = 128
+incremental = true
+debug = 0
+strip = "none"
+
+[profile.release.package."*"]
+opt-level = 3
+
+[profile.dist]
+inherits = "release"
+opt-level = 3
+codegen-units = 16
+incremental = false
+strip = "symbols"

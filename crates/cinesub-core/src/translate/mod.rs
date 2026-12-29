@@ -1,0 +1,24 @@
+mod cache;
+mod config;
+mod entity_scout;
+mod pipeline;
+mod transport;
+#[cfg(test)]
+mod tests;
+
+pub use cache::{
+    AiTokenEstimate, TmEntry, TranslationMemory, estimate_ai_job_tokens, estimate_bpe_tokens,
+    normalize_urdu_subtitle, split_into_scene_batches,
+};
+pub use config::{
+    ProofreadScope, ProviderPreset, TargetLanguage, TranslateConfig, detect_agent_protocol,
+    discover_provider_models, is_codex_cli_endpoint, resolve_antigravity_binary,
+    resolve_codex_binary, resolve_opencode_binary,
+};
+pub use entity_scout::resolve_entities_with_ai;
+pub use pipeline::{
+    clean_single_cue_ai_output, fix_single_cue_with_ai, polish_translated_segments,
+    polish_translated_segments_with_status, proofread_and_translate_segments,
+    proofread_original_segments, proofread_original_segments_with_status, translate_segments,
+    translate_segments_cancellable, translate_segments_with_status,
+};

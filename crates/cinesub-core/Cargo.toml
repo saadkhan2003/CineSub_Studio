@@ -1,0 +1,18 @@
+[package]
+name = "cinesub-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure Rust media & AI transcription engine for Turkish historical series (Vulkan Whisper + Kim_Vocal_2 ONNX + Silero VAD + ♪ DSP)"
+
+[dependencies]
+anyhow.workspace = true
+hound.workspace = true
+libloading = "0.8.9"
+ort.workspace = true
+regex.workspace = true
+rustfft.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+whisper-rs.workspace = true

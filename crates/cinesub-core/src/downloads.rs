@@ -66,7 +66,18 @@ impl DownloadableId {
                 "https://raw.githubusercontent.com/google/fonts/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf"
             }
             Self::FfmpegSuite => {
-                "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"
+                #[cfg(target_os = "windows")]
+                {
+                    "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+                }
+                #[cfg(target_os = "macos")]
+                {
+                    "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip"
+                }
+                #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+                {
+                    "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"
+                }
             }
             Self::OllamaModel => "",
         }
@@ -80,7 +91,16 @@ impl DownloadableId {
             Self::KimVocal2 => 40 * 1024 * 1024,
             Self::FontJameelNastaleeq => 500 * 1024,
             Self::FontNotoNastaliq => 150 * 1024,
-            Self::FfmpegSuite => 30 * 1024 * 1024,
+            Self::FfmpegSuite => {
+                #[cfg(target_os = "macos")]
+                {
+                    15 * 1024 * 1024
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    30 * 1024 * 1024
+                }
+            }
             Self::OllamaModel => 0,
         }
     }
@@ -231,28 +251,43 @@ pub fn managed_tools_bin_dir() -> PathBuf {
 }
 
 fn resolve_media_binary(name: &str) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    let bin_name = format!("{name}.exe");
+    #[cfg(not(target_os = "windows"))]
+    let bin_name = name.to_string();
+
     // 1. Next to current executable (`bin/ffmpeg`) or sibling `tools/bin/ffmpeg`
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let direct = dir.join(name);
+            let direct = dir.join(&bin_name);
             if direct.is_file() {
                 return direct;
             }
             if let Some(root) = dir.parent() {
-                let tools = root.join("tools/bin").join(name);
+                let tools = root.join("tools/bin").join(&bin_name);
                 if tools.is_file() {
                     return tools;
                 }
             }
         }
     }
-    // 2. Managed in-app downloaded portable FFmpeg (`~/.local/share/cinesub-studio/bin/ffmpeg`)
-    let managed = managed_tools_bin_dir().join(name);
+    // 2. Managed in-app downloaded portable FFmpeg
+    let managed = managed_tools_bin_dir().join(&bin_name);
     if managed.is_file() {
         return managed;
     }
-    // 3. Fallback to system PATH
-    PathBuf::from(name)
+    // 3. Common macOS Homebrew locations (GUI apps on macOS don't inherit brew PATH)
+    #[cfg(target_os = "macos")]
+    {
+        for dir in ["/opt/homebrew/bin", "/usr/local/bin"] {
+            let p = Path::new(dir).join(&bin_name);
+            if p.is_file() {
+                return p;
+            }
+        }
+    }
+    // 4. Fallback to system PATH
+    PathBuf::from(bin_name)
 }
 
 pub fn resolve_ffmpeg_bin() -> PathBuf {
@@ -355,6 +390,42 @@ fn check_font_installed(query: &str, fc_cache_output: &str) -> ItemHealth {
                 detail: "Installed & active in libass".to_string(),
                 path: file_path,
             };
+        }
+    }
+    // Cross-platform filesystem fallback (Windows & macOS don't ship fc-list by default)
+    let compact_query: String = q_low.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let mut search_dirs = vec![user_fonts_dir()];
+    #[cfg(target_os = "windows")]
+    search_dirs.push(PathBuf::from(r"C:\Windows\Fonts"));
+    #[cfg(target_os = "macos")]
+    {
+        search_dirs.push(PathBuf::from("/Library/Fonts"));
+        search_dirs.push(PathBuf::from("/System/Library/Fonts"));
+    }
+    for dir in search_dirs {
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let fname = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+                let compact_name: String =
+                    fname.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+                if fname.contains(&q_low) || (!compact_query.is_empty() && compact_name.contains(&compact_query)) {
+                    let sz = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                    return ItemHealth {
+                        installed: true,
+                        size_bytes: sz,
+                        detail: "Installed & ready for rendering".to_string(),
+                        path: Some(p),
+                    };
+                }
+            }
         }
     }
     ItemHealth {
@@ -672,9 +743,32 @@ where
             percent: 0.99,
             speed_mbps: 0.0,
             eta_s: 0.0,
-            status_text: "Refreshing system font cache (fc-cache)...".to_string(),
+            status_text: "Registering installed font with OS...".to_string(),
         });
-        let _ = Command::new("fc-cache").arg("-f").status();
+        #[cfg(target_os = "windows")]
+        {
+            let value_name = match id {
+                DownloadableId::FontJameelNastaleeq => "Jameel Noori Nastaleeq (TrueType)",
+                _ => "Noto Nastaliq Urdu (TrueType)",
+            };
+            let _ = Command::new("reg")
+                .args([
+                    "add",
+                    r"HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts",
+                    "/v",
+                    value_name,
+                    "/t",
+                    "REG_SZ",
+                    "/d",
+                    &dest_path.to_string_lossy(),
+                    "/f",
+                ])
+                .status();
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        {
+            let _ = Command::new("fc-cache").arg("-f").status();
+        }
     }
 
     on_progress(DownloadProgress {
@@ -691,8 +785,8 @@ where
     Ok(dest_path.to_path_buf())
 }
 
-/// Downloads a self-contained static Linux x86_64 FFmpeg + FFprobe build (with libass & x264)
-/// into `~/.local/share/cinesub-studio/bin/` so CineSub Studio runs on any fresh Linux PC with ZERO sudo!
+/// Downloads a self-contained portable FFmpeg + FFprobe build (with libass & x264)
+/// into CineSub Studio's managed user bin folder across Linux, Windows, and macOS with ZERO admin/sudo!
 pub fn download_ffmpeg_suite_with_progress<F>(
     cancel_flag: Option<&AtomicBool>,
     mut on_progress: F,
@@ -703,80 +797,264 @@ where
     let bin_dir = managed_tools_bin_dir();
     fs::create_dir_all(&bin_dir)
         .with_context(|| format!("Cannot create {}", bin_dir.display()))?;
-    let archive_path = std::env::temp_dir().join(format!(
-        "cinesub_ffmpeg_suite_{}.tar.xz",
-        std::process::id()
-    ));
 
-    let dl = download_http_with_progress(
-        DownloadableId::FfmpegSuite,
-        DownloadableId::FfmpegSuite.url(),
-        &archive_path,
-        DownloadableId::FfmpegSuite.min_valid_bytes(),
-        cancel_flag,
-        |mut p| {
-            p.percent = (p.percent * 0.88).clamp(0.01, 0.88);
-            on_progress(p);
-        },
-    );
-    if let Err(e) = dl {
-        let _ = fs::remove_file(&archive_path);
-        return Err(e);
-    }
-
-    on_progress(DownloadProgress {
-        id: DownloadableId::FfmpegSuite,
-        label: DownloadableId::FfmpegSuite.title().to_string(),
-        downloaded_bytes: 0,
-        total_bytes: 0,
-        percent: 0.92,
-        speed_mbps: 0.0,
-        eta_s: 0.0,
-        status_text: "Extracting ffmpeg & ffprobe binaries...".to_string(),
-    });
-
-    let status = Command::new("tar")
-        .arg("-xJf")
-        .arg(&archive_path)
-        .arg("-C")
-        .arg(&bin_dir)
-        .args(["--strip-components=2", "--wildcards", "*/bin/ffmpeg", "*/bin/ffprobe"])
-        .status()
-        .context("Failed to run `tar` to extract portable FFmpeg archive")?;
-    let _ = fs::remove_file(&archive_path);
-
-    if !status.success() {
-        bail!("Failed to extract ffmpeg/ffprobe from static archive (exit {:?})", status.code());
-    }
-
-    let ffmpeg_out = bin_dir.join("ffmpeg");
-    #[cfg(unix)]
+    #[cfg(target_os = "windows")]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let ffprobe_out = bin_dir.join("ffprobe");
-        for p in [&ffmpeg_out, &ffprobe_out] {
-            if p.exists() {
-                let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
+        let archive_path = std::env::temp_dir().join(format!(
+            "cinesub_ffmpeg_suite_{}.zip",
+            std::process::id()
+        ));
+        let dl = download_http_with_progress(
+            DownloadableId::FfmpegSuite,
+            DownloadableId::FfmpegSuite.url(),
+            &archive_path,
+            DownloadableId::FfmpegSuite.min_valid_bytes(),
+            cancel_flag,
+            |mut p| {
+                p.percent = (p.percent * 0.85).clamp(0.01, 0.85);
+                on_progress(p);
+            },
+        );
+        if let Err(e) = dl {
+            let _ = fs::remove_file(&archive_path);
+            return Err(e);
+        }
+
+        on_progress(DownloadProgress {
+            id: DownloadableId::FfmpegSuite,
+            label: DownloadableId::FfmpegSuite.title().to_string(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 0.90,
+            speed_mbps: 0.0,
+            eta_s: 0.0,
+            status_text: "Extracting ffmpeg.exe & ffprobe.exe...".to_string(),
+        });
+
+        let unpack_dir = std::env::temp_dir().join(format!(
+            "cinesub_ffmpeg_unpack_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&unpack_dir);
+        fs::create_dir_all(&unpack_dir)?;
+
+        let ps = format!(
+            "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+            archive_path.to_string_lossy().replace('\'', "''"),
+            unpack_dir.to_string_lossy().replace('\'', "''"),
+        );
+        let status = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &ps])
+            .status()
+            .context("Failed to run PowerShell Expand-Archive for portable FFmpeg")?;
+        let _ = fs::remove_file(&archive_path);
+        if !status.success() {
+            let _ = fs::remove_dir_all(&unpack_dir);
+            bail!("Failed to extract Windows FFmpeg zip (exit {:?})", status.code());
+        }
+
+        // Locate extracted */bin/ffmpeg.exe and */bin/ffprobe.exe
+        let mut found_ffmpeg = false;
+        if let Ok(top) = fs::read_dir(&unpack_dir) {
+            for entry in top.flatten() {
+                let candidate_bin = entry.path().join("bin");
+                let src_ff = candidate_bin.join("ffmpeg.exe");
+                let src_fp = candidate_bin.join("ffprobe.exe");
+                if src_ff.is_file() {
+                    fs::copy(&src_ff, bin_dir.join("ffmpeg.exe"))?;
+                    found_ffmpeg = true;
+                }
+                if src_fp.is_file() {
+                    let _ = fs::copy(&src_fp, bin_dir.join("ffprobe.exe"));
+                }
             }
         }
+        let _ = fs::remove_dir_all(&unpack_dir);
+        let ffmpeg_out = bin_dir.join("ffmpeg.exe");
+        if !found_ffmpeg || !ffmpeg_out.is_file() {
+            bail!("Extracted zip did not contain ffmpeg.exe at {}", ffmpeg_out.display());
+        }
+
+        on_progress(DownloadProgress {
+            id: DownloadableId::FfmpegSuite,
+            label: DownloadableId::FfmpegSuite.title().to_string(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 1.0,
+            speed_mbps: 0.0,
+            eta_s: 0.0,
+            status_text: "Installed & Working ✓".to_string(),
+        });
+        return Ok(ffmpeg_out);
     }
 
-    if !ffmpeg_out.is_file() {
-        bail!("Extracted archive did not contain ffmpeg binary at {}", ffmpeg_out.display());
+    #[cfg(target_os = "macos")]
+    {
+        let ff_zip = std::env::temp_dir().join(format!("cinesub_ffmpeg_{}.zip", std::process::id()));
+        let fp_zip = std::env::temp_dir().join(format!("cinesub_ffprobe_{}.zip", std::process::id()));
+        let dl1 = download_http_with_progress(
+            DownloadableId::FfmpegSuite,
+            DownloadableId::FfmpegSuite.url(),
+            &ff_zip,
+            DownloadableId::FfmpegSuite.min_valid_bytes(),
+            cancel_flag,
+            |mut p| {
+                p.percent = (p.percent * 0.55).clamp(0.01, 0.55);
+                on_progress(p);
+            },
+        );
+        if let Err(e) = dl1 {
+            let _ = fs::remove_file(&ff_zip);
+            return Err(e);
+        }
+        let dl2 = download_http_with_progress(
+            DownloadableId::FfmpegSuite,
+            "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/snapshot/ffprobe.zip",
+            &fp_zip,
+            5 * 1024 * 1024,
+            cancel_flag,
+            |mut p| {
+                p.percent = (0.55 + p.percent * 0.35).clamp(0.55, 0.90);
+                p.status_text = "Downloading portable ffprobe (macOS arm64)...".to_string();
+                on_progress(p);
+            },
+        );
+        if let Err(e) = dl2 {
+            let _ = fs::remove_file(&ff_zip);
+            let _ = fs::remove_file(&fp_zip);
+            return Err(e);
+        }
+
+        on_progress(DownloadProgress {
+            id: DownloadableId::FfmpegSuite,
+            label: DownloadableId::FfmpegSuite.title().to_string(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 0.94,
+            speed_mbps: 0.0,
+            eta_s: 0.0,
+            status_text: "Extracting macOS ffmpeg & ffprobe binaries...".to_string(),
+        });
+        for z in [&ff_zip, &fp_zip] {
+            let st = Command::new("unzip")
+                .args(["-o", "-q"])
+                .arg(z)
+                .arg("-d")
+                .arg(&bin_dir)
+                .status()
+                .context("Failed to run `unzip` for portable macOS FFmpeg")?;
+            let _ = fs::remove_file(z);
+            if !st.success() {
+                bail!("Failed to unzip macOS FFmpeg archive (exit {:?})", st.code());
+            }
+        }
+        let ffmpeg_out = bin_dir.join("ffmpeg");
+        let ffprobe_out = bin_dir.join("ffprobe");
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for p in [&ffmpeg_out, &ffprobe_out] {
+                if p.exists() {
+                    let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
+                    let _ = Command::new("xattr")
+                        .args(["-dr", "com.apple.quarantine"])
+                        .arg(p)
+                        .status();
+                }
+            }
+        }
+        if !ffmpeg_out.is_file() {
+            bail!("Extracted archive did not contain ffmpeg at {}", ffmpeg_out.display());
+        }
+        on_progress(DownloadProgress {
+            id: DownloadableId::FfmpegSuite,
+            label: DownloadableId::FfmpegSuite.title().to_string(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 1.0,
+            speed_mbps: 0.0,
+            eta_s: 0.0,
+            status_text: "Installed & Working ✓".to_string(),
+        });
+        return Ok(ffmpeg_out);
     }
 
-    on_progress(DownloadProgress {
-        id: DownloadableId::FfmpegSuite,
-        label: DownloadableId::FfmpegSuite.title().to_string(),
-        downloaded_bytes: 0,
-        total_bytes: 0,
-        percent: 1.0,
-        speed_mbps: 0.0,
-        eta_s: 0.0,
-        status_text: "Installed & Working ✓".to_string(),
-    });
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let archive_path = std::env::temp_dir().join(format!(
+            "cinesub_ffmpeg_suite_{}.tar.xz",
+            std::process::id()
+        ));
 
-    Ok(ffmpeg_out)
+        let dl = download_http_with_progress(
+            DownloadableId::FfmpegSuite,
+            DownloadableId::FfmpegSuite.url(),
+            &archive_path,
+            DownloadableId::FfmpegSuite.min_valid_bytes(),
+            cancel_flag,
+            |mut p| {
+                p.percent = (p.percent * 0.88).clamp(0.01, 0.88);
+                on_progress(p);
+            },
+        );
+        if let Err(e) = dl {
+            let _ = fs::remove_file(&archive_path);
+            return Err(e);
+        }
+
+        on_progress(DownloadProgress {
+            id: DownloadableId::FfmpegSuite,
+            label: DownloadableId::FfmpegSuite.title().to_string(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 0.92,
+            speed_mbps: 0.0,
+            eta_s: 0.0,
+            status_text: "Extracting ffmpeg & ffprobe binaries...".to_string(),
+        });
+
+        let status = Command::new("tar")
+            .arg("-xJf")
+            .arg(&archive_path)
+            .arg("-C")
+            .arg(&bin_dir)
+            .args(["--strip-components=2", "--wildcards", "*/bin/ffmpeg", "*/bin/ffprobe"])
+            .status()
+            .context("Failed to run `tar` to extract portable FFmpeg archive")?;
+        let _ = fs::remove_file(&archive_path);
+
+        if !status.success() {
+            bail!("Failed to extract ffmpeg/ffprobe from static archive (exit {:?})", status.code());
+        }
+
+        let ffmpeg_out = bin_dir.join("ffmpeg");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let ffprobe_out = bin_dir.join("ffprobe");
+            for p in [&ffmpeg_out, &ffprobe_out] {
+                if p.exists() {
+                    let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
+                }
+            }
+        }
+
+        if !ffmpeg_out.is_file() {
+            bail!("Extracted archive did not contain ffmpeg binary at {}", ffmpeg_out.display());
+        }
+
+        on_progress(DownloadProgress {
+            id: DownloadableId::FfmpegSuite,
+            label: DownloadableId::FfmpegSuite.title().to_string(),
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            percent: 1.0,
+            speed_mbps: 0.0,
+            eta_s: 0.0,
+            status_text: "Installed & Working ✓".to_string(),
+        });
+
+        Ok(ffmpeg_out)
+    }
 }
 
 /// Streams `POST /api/pull` from local Ollama server with live byte-level progress!

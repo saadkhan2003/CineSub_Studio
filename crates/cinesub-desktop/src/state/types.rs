@@ -662,7 +662,7 @@ pub(super) fn save_dialog(title: &str, suggested_name: &str, filters: &[&str]) -
     cinesub_core::platform::save_file(title, suggested_name, filters)
 }
 
-/// Discovers installed subtitle-ready font families on Linux via `fc-list` with curated fallbacks.
+/// Discovers installed subtitle-ready font families across Linux (`fc-list`), Windows, and macOS.
 pub(super) fn discover_installed_fonts() -> Vec<String> {
     let curated = [
         "Jameel Noori Nastaleeq",
@@ -673,16 +673,18 @@ pub(super) fn discover_installed_fonts() -> Vec<String> {
         "Noto Sans",
         "Noto Serif",
         "Noto Naskh Arabic",
+        "Segoe UI",
+        "Arial",
+        "Helvetica Neue",
         "Ubuntu",
         "Liberation Sans",
         "Inter",
         "Roboto",
     ];
-    let mut found = Vec::new();
+    let mut set = std::collections::BTreeSet::new();
     if let Ok(out) = Command::new("fc-list").args([":", "family"]).output() {
         if out.status.success() {
             let raw = String::from_utf8_lossy(&out.stdout);
-            let mut set = std::collections::BTreeSet::new();
             for line in raw.lines() {
                 for fam in line.split(',') {
                     let f = fam.trim();
@@ -691,20 +693,56 @@ pub(super) fn discover_installed_fonts() -> Vec<String> {
                     }
                 }
             }
-            // Prioritize curated cinema & Turkish/Urdu/Arabic fonts first if installed
-            for &c in &curated {
-                if set.contains(c) {
-                    found.push(c.to_string());
+        }
+    }
+    if set.is_empty() {
+        let mut dirs = vec![cinesub_core::downloads::user_fonts_dir()];
+        #[cfg(target_os = "windows")]
+        dirs.push(PathBuf::from(r"C:\Windows\Fonts"));
+        #[cfg(target_os = "macos")]
+        {
+            dirs.push(PathBuf::from("/Library/Fonts"));
+            dirs.push(PathBuf::from("/System/Library/Fonts"));
+        }
+        for dir in dirs {
+            if let Ok(entries) = std::fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    let ext = p
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    if !matches!(ext.as_str(), "ttf" | "otf" | "ttc") {
+                        continue;
+                    }
+                    if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                        let clean = stem
+                            .replace(" Regular", "")
+                            .replace("-Regular", "")
+                            .replace("[wght]", "")
+                            .trim()
+                            .to_string();
+                        if !clean.is_empty() && clean.len() <= 32 {
+                            set.insert(clean);
+                        }
+                    }
                 }
             }
-            for f in set {
-                if found.len() >= 18 {
-                    break;
-                }
-                if !found.iter().any(|x| x == &f) {
-                    found.push(f);
-                }
-            }
+        }
+    }
+    let mut found = Vec::new();
+    for &c in &curated {
+        if set.contains(c) {
+            found.push(c.to_string());
+        }
+    }
+    for f in set {
+        if found.len() >= 18 {
+            break;
+        }
+        if !found.iter().any(|x| x == &f) {
+            found.push(f);
         }
     }
     if found.is_empty() {
@@ -714,34 +752,87 @@ pub(super) fn discover_installed_fonts() -> Vec<String> {
 }
 
 /// Loads user-installed Urdu Nastaleeq fonts (e.g. Jameel Noori Nastaleeq, Noto Nastaliq Urdu)
-/// off the UI thread so Rune can render true Nastaleeq calligraphy in Live .ASS & Video previews.
+/// off the UI thread across Linux (`fc-match`), Windows, and macOS so Rune renders true
+/// Nastaleeq calligraphy in Live .ASS & Video previews on every OS.
 pub(super) fn spawn_user_urdu_font_loader() -> Receiver<Vec<Vec<u8>>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        // Resolve the Regular face with fontconfig, as FFmpeg/libass does for ASS.
-        // Regular and Kasheeda can share a family name in their font metadata.
-        let blobs = [cinesub_core::subtitle::JAMEEL_NOORI_NASTALEEQ, "Noto Nastaliq Urdu"]
-            .into_iter()
-            .filter_map(|family| {
-                let output = Command::new("fc-match")
-                    .args(["-f", "%{family}\n%{file}", &format!("{family}:style=Regular")])
-                    .output()
-                    .ok()?;
-                if !output.status.success() {
-                    return None;
+        let mut blobs = Vec::new();
+        let mut found_families = Vec::new();
+
+        // 1. Fontconfig lookup (Linux / systems with fc-match)
+        for family in [cinesub_core::subtitle::JAMEEL_NOORI_NASTALEEQ, "Noto Nastaliq Urdu"] {
+            if let Ok(output) = Command::new("fc-match")
+                .args(["-f", "%{family}\n%{file}", &format!("{family}:style=Regular")])
+                .output()
+            {
+                if output.status.success() {
+                    if let Ok(text) = String::from_utf8(output.stdout) {
+                        if let Some((matched, path)) = text.split_once('\n') {
+                            if matched
+                                .split(',')
+                                .any(|name| name.trim().eq_ignore_ascii_case(family))
+                            {
+                                let path = Path::new(path);
+                                if path.metadata().is_ok_and(|m| m.len() <= 32 * 1024 * 1024) {
+                                    if let Ok(bytes) = std::fs::read(path) {
+                                        blobs.push(bytes);
+                                        found_families.push(family);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                let text = String::from_utf8(output.stdout).ok()?;
-                let (matched, path) = text.split_once('\n')?;
-                if !matched.split(',').any(|name| name.trim().eq_ignore_ascii_case(family)) {
-                    return None;
+            }
+        }
+
+        // 2. Native OS font-directory fallback (Windows & macOS)
+        let mut search_dirs = vec![cinesub_core::downloads::user_fonts_dir()];
+        #[cfg(target_os = "windows")]
+        search_dirs.push(PathBuf::from(r"C:\Windows\Fonts"));
+        #[cfg(target_os = "macos")]
+        {
+            search_dirs.push(PathBuf::from("/Library/Fonts"));
+            search_dirs.push(PathBuf::from("/System/Library/Fonts"));
+        }
+        for family in [cinesub_core::subtitle::JAMEEL_NOORI_NASTALEEQ, "Noto Nastaliq Urdu"] {
+            if found_families.contains(&family) {
+                continue;
+            }
+            let needle: String = family
+                .to_lowercase()
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect();
+            'dirs: for dir in &search_dirs {
+                if let Ok(entries) = std::fs::read_dir(dir) {
+                    for entry in entries.flatten() {
+                        let p = entry.path();
+                        if !p.is_file() {
+                            continue;
+                        }
+                        let fname = p
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        let compact: String =
+                            fname.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+                        if compact.contains(&needle)
+                            && !compact.contains("kasheeda")
+                            && p.metadata().is_ok_and(|m| m.len() <= 32 * 1024 * 1024)
+                        {
+                            if let Ok(bytes) = std::fs::read(&p) {
+                                blobs.push(bytes);
+                                break 'dirs;
+                            }
+                        }
+                    }
                 }
-                let path = Path::new(path);
-                if path.metadata().ok()?.len() > 32 * 1024 * 1024 {
-                    return None;
-                }
-                std::fs::read(path).ok()
-            })
-            .collect();
+            }
+        }
+
         let _ = tx.send(blobs);
     });
     rx

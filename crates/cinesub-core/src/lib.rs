@@ -18,9 +18,39 @@ pub mod ytdl;
 use anyhow::Result;
 use glossary::{SeriesPreset, build_initial_prompt};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Instant;
 use subtitle::{OutputFormat, TranscriptSegment, write_outputs_with_wrap};
 use transcribe::{TranscribeConfig, transcribe_samples};
+
+/// Safely probes whether the host GPU acceleration runtime is loadable
+/// (`vulkan-1.dll` on Windows, `libvulkan.so.1` on Linux, native Metal on macOS).
+/// Combined with `/DELAYLOAD:vulkan-1.dll` on Windows, this guarantees zero startup
+/// crashes on bare VMs or PCs without Vulkan drivers (clean automatic CPU fallback).
+pub fn gpu_runtime_available() -> bool {
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        #[cfg(target_os = "macos")]
+        {
+            true
+        }
+        #[cfg(target_os = "windows")]
+        {
+            unsafe { libloading::Library::new("vulkan-1.dll").is_ok() }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            unsafe {
+                libloading::Library::new("libvulkan.so.1").is_ok()
+                    || libloading::Library::new("libvulkan.so").is_ok()
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        {
+            false
+        }
+    })
+}
 
 #[derive(Clone, Debug)]
 pub struct GpuDeviceSummary {
@@ -46,15 +76,19 @@ impl SystemInfo {
             .map(usize::from)
             .unwrap_or(1);
         #[cfg(any(target_os = "linux", target_os = "windows"))]
-        let gpus = whisper_rs::vulkan::list_devices()
-            .into_iter()
-            .map(|d| GpuDeviceSummary {
-                id: d.id,
-                name: d.name,
-                free_mb: d.vram.free / (1024 * 1024),
-                total_mb: d.vram.total / (1024 * 1024),
-            })
-            .collect();
+        let gpus = if gpu_runtime_available() {
+            whisper_rs::vulkan::list_devices()
+                .into_iter()
+                .map(|d| GpuDeviceSummary {
+                    id: d.id,
+                    name: d.name,
+                    free_mb: d.vram.free / (1024 * 1024),
+                    total_mb: d.vram.total / (1024 * 1024),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         #[cfg(target_os = "macos")]
         let gpus = vec![GpuDeviceSummary {
             id: 0,

@@ -66,7 +66,8 @@ where
     }
 
     let mut ctx_params = WhisperContextParameters::default();
-    ctx_params.use_gpu(cfg.use_gpu);
+    let effective_gpu = cfg.use_gpu && crate::gpu_runtime_available();
+    ctx_params.use_gpu(effective_gpu);
     ctx_params.gpu_device(cfg.gpu_device);
     ctx_params.flash_attn(true);
 
@@ -723,7 +724,8 @@ where
     let audio_src = stem_path.as_deref().unwrap_or(media_path);
 
     let mut ctx_params = WhisperContextParameters::default();
-    ctx_params.use_gpu(cfg.use_gpu);
+    let effective_gpu = cfg.use_gpu && crate::gpu_runtime_available();
+    ctx_params.use_gpu(effective_gpu);
     ctx_params.gpu_device(cfg.gpu_device);
     ctx_params.flash_attn(true);
 

@@ -8,3 +8,11 @@ incremental = true
 rustflags = [
     "-C", "link-arg=-Wl,-rpath,$ORIGIN",
 ]
+
+[target.x86_64-pc-windows-msvc]
+# Delay-load vulkan-1.dll so CineSub Studio launches cleanly even on bare Windows
+# VMs or older PCs without GPU Vulkan drivers, falling back automatically to CPU.
+rustflags = [
+    "-C", "link-arg=/DELAYLOAD:vulkan-1.dll",
+    "-C", "link-arg=delayimp.lib",
+]

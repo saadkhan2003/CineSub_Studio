@@ -11,8 +11,15 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # Commercial portability: never bake in GitHub runner-only AVX-512 (-march=native)
+  # 100% Universal CPU portability across ALL 64-bit Intel/AMD PCs (including budget
+  # Celeron/Pentium laptops & VMs without AVX/AVX2) while Vulkan/Metal GPU runs full speed.
   GGML_NATIVE: "OFF"
+  GGML_SSE42: "ON"
+  GGML_AVX: "OFF"
+  GGML_AVX2: "OFF"
+  GGML_BMI2: "OFF"
+  GGML_FMA: "OFF"
+  GGML_F16C: "OFF"
 
 jobs:
   build-linux:
@@ -24,7 +31,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: linux-dist
+          key: linux-dist-sse42
       - name: Install native Linux build deps (Vulkan, libass, FFmpeg, appimagetool)
         run: |
           sudo apt-get update
@@ -32,10 +39,16 @@ jobs:
             build-essential cmake pkg-config clang libclang-dev lld \
             libvulkan-dev glslc glslang-tools libass-dev libasound2-dev \
             libxkbcommon-dev libwayland-dev libgtk-3-dev \
-            libssl-dev fuse libfuse2 dpkg-dev ffmpeg
+            libssl-dev fuse libfuse2 dpkg-dev ffmpeg gnupg
           curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /tmp/appimagetool
           sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+      - name: Import optional GPG signing key
+        if: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          echo "$GPG_PRIVATE_KEY" | base64 -d | gpg --batch --import
       - name: Build optimized dist binaries
         run: |
           cargo build --profile dist --workspace
@@ -48,6 +61,7 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           SKIP_BUILD: "1"
+          GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
         run: |
           chmod +x scripts/package-deb.sh scripts/package-appimage.sh scripts/package-release.sh
           ./scripts/package-deb.sh
@@ -59,6 +73,7 @@ jobs:
           name: release-linux
           path: |
             dist/*.deb
+            dist/*.deb.asc
             dist/*.AppImage
             dist/*.tar.gz
 
@@ -113,7 +128,6 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"
-          # Ensure whisper-rs-sys rebuilds shaders fresh with Vulkan SDK 1.4.304.1 while keeping rune cached
           cargo clean --profile dist -p whisper-rs-sys 2>$null
           cargo build --profile dist --workspace 2>&1 | Tee-Object -FilePath build.log
           $code = $LASTEXITCODE
@@ -130,8 +144,11 @@ jobs:
         shell: pwsh
         run: |
           cargo test --profile dist --workspace
-      - name: Generate Windows .ico, NSIS setup .exe & Portable .zip
+      - name: Generate Windows .ico, sign (if configured), NSIS setup .exe & Portable .zip
         shell: pwsh
+        env:
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           $env:PATH = "C:\Program Files (x86)\NSIS;$env:PATH"
           $root = (Get-Location).Path
@@ -143,6 +160,16 @@ jobs:
           Copy-Item "$env:CARGO_TARGET_DIR\dist\cinesub-cli.exe" "$stage\"
           Copy-Item -Recurse assets\* "$stage\assets\"
 
+          # Optional commercial Authenticode code signing (activates automatically when secrets are set)
+          $pfxPath = $null
+          if ($env:WINDOWS_CERT_BASE64 -and $env:WINDOWS_CERT_PASSWORD) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "cinesub-codesign.pfx"
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+            foreach ($bin in @("$stage\cinesub-studio.exe", "$stage\cinesub-cli.exe")) {
+              signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $bin
+            }
+          }
+
           # Convert 256px PNG icon to Windows .ico
           $icoPath = Join-Path $root "dist\cinesub-studio.ico"
           python -c "import struct; png=open('assets/cinesub-studio-256.png','rb').read(); hdr=struct.pack('<HHH',0,1,1); ent=struct.pack('<BBBBHHII',0,0,0,0,1,32,len(png),22); open('dist/cinesub-studio.ico','wb').write(hdr+ent+png)"
@@ -150,6 +177,11 @@ jobs:
           # Build commercial NSIS .exe installer (absolute paths so makensis resolves cleanly)
           $nsisOut = Join-Path $root "dist\CineSub_Studio-$ver-windows-x86_64-setup.exe"
           makensis "/DAPP_VERSION=$ver" "/DSTAGE_DIR=$stage" "/DICON_FILE=$icoPath" "/DOUT_FILE=$nsisOut" scripts\windows-installer.nsi
+
+          if ($pfxPath) {
+            signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $nsisOut
+            Remove-Item -Force $pfxPath
+          }
 
           # Build portable .zip archive
           $zipOut = Join-Path $root "dist\CineSub_Studio-$ver-windows-x86_64-portable.zip"
@@ -179,6 +211,13 @@ jobs:
       - name: Run full workspace unit tests
         run: cargo test --profile dist --workspace
       - name: Package signed macOS .app bundle & drag-to-Applications .dmg
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           VER="$(grep '^version' Cargo.toml | head -n1 | cut -d'"' -f2)"
           APP="dist/dmg-root/CineSub Studio.app"
@@ -223,15 +262,34 @@ jobs:
           </plist>
           EOF
 
-          # Ad-hoc sign for Apple Silicon launch compatibility
-          codesign --force --deep --sign - "$APP"
-          ln -s /Applications dist/dmg-root/Applications
-          hdiutil create \
-            -volname "CineSub Studio ${VER}" \
-            -srcfolder dist/dmg-root \
-            -ov -format UDZO \
-            "dist/CineSub_Studio-${VER}-macos-arm64.dmg"
-          ls -lh dist/*.dmg
+          DMG="dist/CineSub_Studio-${VER}-macos-arm64.dmg"
+          if [ -n "$APPLE_CERTIFICATE_BASE64" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "Signing with Apple Developer ID certificate..."
+            KC="$RUNNER_TEMP/cinesub-build.keychain-db"
+            P12="$RUNNER_TEMP/cinesub-cert.p12"
+            echo "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$P12"
+            security create-keychain -p "temp-pass" "$KC"
+            security set-keychain-settings -lut 21600 "$KC"
+            security unlock-keychain -p "temp-pass" "$KC"
+            security import "$P12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "temp-pass" "$KC"
+            security list-keychain -d user -s "$KC"
+            codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$APP"
+            ln -s /Applications dist/dmg-root/Applications
+            hdiutil create -volname "CineSub Studio ${VER}" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
+            codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG"
+            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+              xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+              xcrun stapler staple "$DMG"
+            fi
+            rm -f "$P12"
+          else
+            # Ad-hoc sign for Apple Silicon launch compatibility when Developer ID secrets are not set
+            codesign --force --deep --sign - "$APP"
+            ln -s /Applications dist/dmg-root/Applications
+            hdiutil create -volname "CineSub Studio ${VER}" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
+          fi
+          ls -lh "$DMG"
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
@@ -249,9 +307,16 @@ jobs:
           path: artifacts
           merge-multiple: true
       - name: Generate unified SHA256SUMS & multi-platform latest.json
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
         run: |
           VER="$(grep '^version' Cargo.toml | head -n1 | cut -d'"' -f2)"
           python3 scripts/generate-latest-json.py artifacts "$VER"
+          if [ -n "$GPG_PRIVATE_KEY" ] && [ -n "$GPG_KEY_ID" ]; then
+            echo "$GPG_PRIVATE_KEY" | base64 -d | gpg --batch --import
+            gpg --batch --yes --armor --detach-sign -u "$GPG_KEY_ID" artifacts/SHA256SUMS
+          fi
           cat artifacts/SHA256SUMS
           cat artifacts/latest.json
       - name: Publish to GitHub Releases
@@ -261,10 +326,12 @@ jobs:
           generate_release_notes: true
           files: |
             artifacts/*.deb
+            artifacts/*.deb.asc
             artifacts/*.AppImage
             artifacts/*.tar.gz
             artifacts/*.exe
             artifacts/*.zip
             artifacts/*.dmg
             artifacts/SHA256SUMS
+            artifacts/SHA256SUMS.asc
             artifacts/latest.json

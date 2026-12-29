@@ -363,6 +363,7 @@ pub struct State {
     // Global Studio: Onboarding, Interactive Walkthrough Tour, Dropdowns, Multi-Language & HW Encoders
     pub onboarding_open: bool,
     pub onboarding_step: usize,
+    pub sidebar_notifs_open: bool,
     pub onboarding_profile: u8,
     pub walkthrough_active: bool,
     pub walkthrough_step: usize,
@@ -755,6 +756,7 @@ impl State {
             update_rx: None,
             onboarding_open,
             onboarding_step: 0,
+            sidebar_notifs_open: false,
             onboarding_profile: 0,
             walkthrough_active: false,
             walkthrough_step: 0,

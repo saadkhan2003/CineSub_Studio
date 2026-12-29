@@ -487,34 +487,45 @@ pub enum BadgeVariant {
     Accent,
 }
 
-/// Decorate Studio controls without changing toolbar widths when Ctrl is held.
+/// Decorate controls with hover shortcut tooltips and reveal floating keycaps ONLY while holding Ctrl.
 pub fn studio_control(p: &Palette, button: El, key: &str) -> El {
-    if !p.studio_controls {
-        return button;
-    }
     let Some((title, default_key, action)) = studio_button_shortcut(key) else {
         return button;
     };
-    let shortcut = p.studio_key_overrides.get(action).map_or(default_key, String::as_str);
+    let shortcut = p
+        .studio_key_overrides
+        .get(action)
+        .map_or(default_key, String::as_str);
     studio_control_hint(p, button, key, title, shortcut)
 }
 
 fn studio_control_hint(p: &Palette, button: El, key: &str, title: &str, shortcut: &str) -> El {
-    let button = button.help(title).help_keys([shortcut]).help_above();
+    let button = if title.is_empty() {
+        button.help_keys([shortcut]).help_above()
+    } else {
+        button.help(title).help_keys([shortcut]).help_above()
+    };
     if !p.reveal_shortcuts {
         return button;
     }
 
-    let compact = shortcut.replace("Ctrl+", "⌃").replace("Alt+", "⎇").replace("Shift+", "⇧");
+    let compact = shortcut
+        .replace("Ctrl+", "⌃")
+        .replace("Alt+", "⌥")
+        .replace("Shift+", "⇧");
     button.child(
         el().key("shortcut-hint")
             .anchored(key, rune::Side::Top, rune::Align::Center, -3.0)
-            .px(3.0)
+            .px(4.0)
             .py(1.0)
             .radius(3.0)
             .fill(p.popover)
             .border(1.0, p.accent_border)
-            .child(text(compact).font(rune::tok::TextStyle::new(10.0, 600.0)).color(p.fg)),
+            .child(
+                text(compact)
+                    .font(rune::tok::TextStyle::new(10.0, 600.0).mono())
+                    .color(p.fg),
+            ),
     )
 }
 
@@ -526,7 +537,8 @@ pub fn button_sm(p: &Palette, key: impl Into<String>, label: impl Into<String>, 
     button_sized(p, key, label, variant, p.sz(29.0), 10.0, p.font_small())
 }
 
-/// Primary/standard button with an integrated sleek keyboard shortcut keycap hint.
+/// Primary/standard button whose shortcut keycap is hidden by default and
+/// revealed cleanly as a floating badge ONLY while holding Ctrl.
 pub fn button_kbd(
     p: &Palette,
     key: impl Into<String>,
@@ -534,14 +546,13 @@ pub fn button_kbd(
     shortcut: &str,
     variant: BtnVariant,
 ) -> El {
-    if p.studio_controls || shortcut.is_empty() || p.scale >= 1.38 {
-        return button(p, key, label, variant);
-    }
-    button_sized_kbd(p, key, label, shortcut, variant, p.sz(34.0), 12.0, p.font_label())
+    let key_str = key.into();
+    let btn = button(p, key_str.clone(), label, variant);
+    attach_ctrl_only_shortcut(p, btn, &key_str, shortcut)
 }
 
-/// Compact toolbar/action button with an integrated sleek keyboard shortcut hint
-/// (automatically hides the keycap at high UI zoom `>= 125%` so toolbars never crowd).
+/// Compact toolbar/action button whose shortcut keycap is hidden by default
+/// and revealed cleanly as a floating badge ONLY while holding Ctrl.
 pub fn button_sm_kbd(
     p: &Palette,
     key: impl Into<String>,
@@ -549,116 +560,21 @@ pub fn button_sm_kbd(
     shortcut: &str,
     variant: BtnVariant,
 ) -> El {
-    if p.studio_controls || shortcut.is_empty() || p.scale >= 1.25 {
-        return button_sm(p, key, label, variant);
-    }
-    button_sized_kbd(p, key, label, shortcut, variant, p.sz(29.0), 8.0, p.font_small())
+    let key_str = key.into();
+    let btn = button_sm(p, key_str.clone(), label, variant);
+    attach_ctrl_only_shortcut(p, btn, &key_str, shortcut)
 }
 
-fn button_sized_kbd(
-    p: &Palette,
-    key: impl Into<String>,
-    label: impl Into<String>,
-    shortcut: &str,
-    variant: BtnVariant,
-    height: f32,
-    pad_x: f32,
-    font: rune::tok::TextStyle,
-) -> El {
-    let (fill, hover, border, fg, cursor) = match variant {
-        BtnVariant::Primary => (
-            p.primary,
-            p.primary_hover,
-            None,
-            p.primary_fg,
-            Cursor::Pointer,
-        ),
-        BtnVariant::Secondary => (
-            p.muted,
-            p.hover,
-            Some(p.border),
-            p.fg,
-            Cursor::Pointer,
-        ),
-        BtnVariant::Outline => (
-            p.card,
-            p.hover,
-            Some(p.border),
-            p.fg,
-            Cursor::Pointer,
-        ),
-        BtnVariant::Ghost => (
-            Color::TRANSPARENT,
-            p.hover,
-            None,
-            p.fg_secondary,
-            Cursor::Pointer,
-        ),
-        BtnVariant::Destructive => (
-            p.destructive_soft,
-            p.destructive_soft,
-            Some(p.destructive_border),
-            p.destructive,
-            Cursor::Pointer,
-        ),
-        BtnVariant::AccentSoft => (
-            p.accent_soft,
-            p.accent_soft,
-            Some(p.accent_border),
-            p.accent,
-            Cursor::Pointer,
-        ),
-        BtnVariant::Disabled => (
-            p.muted,
-            p.muted,
-            Some(p.border),
-            p.fg_muted,
-            Cursor::NotAllowed,
-        ),
-    };
-
-    let (cap_bg, cap_fg) = if variant == BtnVariant::Primary {
-        (rgba(255, 255, 255, 0.16), p.primary_fg)
-    } else if variant == BtnVariant::AccentSoft {
-        (rgba(99, 102, 241, 0.14), p.accent)
-    } else if variant == BtnVariant::Destructive {
-        (rgba(239, 68, 68, 0.14), p.destructive)
-    } else {
-        (
-            if p.is_light {
-                rgba(15, 23, 42, 0.06)
-            } else {
-                rgba(255, 255, 255, 0.06)
-            },
-            p.fg_muted,
-        )
-    };
-
-    let mut out = row()
-        .key(key.into())
-        .h(height)
-        .px(pad_x)
-        .gap(5.0)
-        .radius(p.r_sm)
-        .center()
-        .cursor(cursor)
-        .fill(fill)
-        .hover_fill(hover)
-        .press_scale(if variant == BtnVariant::Disabled { 1.0 } else { 0.98 })
-        .motion(motion::SNAPPY)
-        .child(text(label.into()).font(font).color(fg))
-        .child(
-            el().px(4.0)
-                .py(1.0)
-                .radius(2.0)
-                .fill(cap_bg)
-                .child(text(shortcut).font(p.font_micro()).color(cap_fg)),
-        );
-
-    if let Some(bc) = border {
-        out = out.border(1.0, bc);
+fn attach_ctrl_only_shortcut(p: &Palette, btn: El, key: &str, shortcut: &str) -> El {
+    if shortcut.is_empty() || studio_button_shortcut(key).is_some() {
+        return btn;
     }
-    out
+    let chord = shortcut
+        .replace('⌃', "Ctrl+")
+        .replace('⌥', "Alt+")
+        .replace('⇧', "Shift+")
+        .replace('↵', "Enter");
+    studio_control_hint(p, btn, key, "", &chord)
 }
 
 pub fn kbd_sm(p: &Palette, label: &str) -> El {

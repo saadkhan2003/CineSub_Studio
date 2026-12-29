@@ -4,34 +4,35 @@ use super::dashboard::page_dashboard;
 use super::dropdown::dropdown_overlay;
 use super::glossaries::page_glossaries;
 use super::onboarding::onboarding_overlay;
+use super::sidebar::left_sidebar;
 use super::studio_layouts::{page_studio, studio_layout_picker_overlay};
 use super::translator::page_translator;
 use super::walkthrough::walkthrough_coachmark;
-use crate::i18n::t;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::shortcuts::{handle_global_key, shortcuts_modal_overlay};
-use crate::state::{ActiveSplitter, JobStatus, NavPage, State, shorten_gpu};
+use crate::state::{ActiveSplitter, JobStatus, NavPage, State};
 use crate::ui_pages::{
     page_assa_designer, page_compare_merge, page_downloads, page_edit_qc, page_export_burn,
     page_logo_studio, page_sync_timing,
 };
 use crate::ui_settings::page_settings;
 use cinesub_core::glossary::SeriesPreset;
-use rune::tok::motion;
 use rune::{
-    Color, Cursor, Cx, Drag, El, Phase, ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, row,
-    spacer, text,
+    Color, Cursor, Cx, Drag, El, Phase, Tx, WheelEvent, col, el, row, spacer, text,
 };
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let win_size = cx.window_size();
     let mut p = Palette::from_settings(&s.settings);
     p.studio_controls = s.page == NavPage::Studio;
-    p.reveal_shortcuts = p.studio_controls && s.shortcut_hints_held
-        && !s.shortcuts_modal_open && !s.cue_ai_open && !s.layout_picker_open;
-    if p.studio_controls {
-        p.studio_key_overrides.clone_from(&s.settings.custom_shortcuts);
-    }
+    p.reveal_shortcuts = s.shortcut_hints_held
+        && !s.shortcuts_modal_open
+        && !s.cue_ai_open
+        && !s.layout_picker_open
+        && !s.onboarding_open
+        && s.open_dropdown.is_none();
+    p.studio_key_overrides
+        .clone_from(&s.settings.custom_shortcuts);
 
 
     let main_content = match s.page {
@@ -76,7 +77,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
             Phase::Down => {
                 if d.clicks == 2 {
-                    s.settings.sidebar_width = 196.0;
+                    s.settings.sidebar_width = 216.0;
                     let _ = s.settings.save();
                     return;
                 }
@@ -84,7 +85,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 s.active_splitter = ActiveSplitter::Sidebar;
             }
             Phase::Move => {
-                s.settings.sidebar_width = (d.data + d.dx).clamp(148.0, 320.0);
+                s.settings.sidebar_width = (d.data + d.dx).clamp(164.0, 320.0);
             }
             Phase::Up => {
                 if d.cancelled {
@@ -150,334 +151,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     root
-}
-
-// ─── Left Sidebar ─────────────────────────────────────────────────────────────
-
-fn left_sidebar(s: &State, p: &Palette) -> El {
-    let icon_box = if let Some(ref px) = s.brand_icon {
-        el().w(p.sz(24.0))
-            .h(p.sz(24.0))
-            .radius(p.r_sm)
-            .clip_rounded(p.r_sm)
-            .pixels_fit(px, SurfaceFit::Fit)
-    } else {
-        el().w(p.sz(24.0))
-            .h(p.sz(24.0))
-            .radius(p.r_sm)
-            .center()
-            .fill(p.primary)
-            .child(text("D").font(p.font_label()).color(p.primary_fg))
-    };
-
-    let brand = row()
-        .key("sidebar-brand")
-        .w_full()
-        .h(p.sz(48.0))
-        .px(12.0)
-        .gap(9.0)
-        .center_y()
-        .child(icon_box)
-        .child(text("CineSub Studio").font(p.font_brand()).color(p.fg));
-
-    let cue_badge = if s.segments.is_empty() {
-        None
-    } else {
-        Some(format!("{}", s.segments.len()))
-    };
-    let q_badge = if s.queue.is_empty() {
-        None
-    } else {
-        Some(format!("{}", s.queue.len()))
-    };
-    let active_blurs = s.settings.blur_masks.iter().filter(|m| m.enabled).count();
-    let logo_on = s.settings.logo.enabled && !s.settings.logo.logo_path.trim().is_empty();
-    let logo_badge = if logo_on && active_blurs > 0 {
-        Some(format!("+{active_blurs}"))
-    } else if active_blurs > 0 {
-        Some(format!("{active_blurs}"))
-    } else if logo_on {
-        Some("ON".to_string())
-    } else {
-        None
-    };
-    let qc_issues = s.qc_report().total_issues;
-    let qc_badge = if qc_issues > 0 {
-        Some(format!("{qc_issues}"))
-    } else {
-        None
-    };
-    let shot_badge = if s.shot_changes_ms.is_empty() {
-        None
-    } else {
-        Some(format!("{}", s.shot_changes_ms.len()))
-    };
-    let dl_badge = if s.download_running {
-        Some("↓".to_string())
-    } else if s.deps.core_models_ready() < 3 {
-        Some(format!("{}/3", s.deps.core_models_ready()))
-    } else {
-        Some("✓".to_string())
-    };
-    let settings_badge = if s.settings_dirty {
-        Some("•".to_string())
-    } else {
-        None
-    };
-
-    let loc = s.settings.ui_locale;
-    let nav_items = col()
-        .key("sidebar-nav")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .padding(8.0)
-        .gap(2.0)
-        .scroll(ScrollSpec { stick_bottom: false })
-        .child(sidebar_group_label(p, t(loc, "grp.workspace")))
-        .child(sidebar_item(
-            p,
-            "nav-dashboard",
-            t(loc, "nav.dashboard"),
-            NavPage::Dashboard,
-            s.page == NavPage::Dashboard,
-            None,
-            "⌥1",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-studio",
-            t(loc, "nav.studio"),
-            NavPage::Studio,
-            s.page == NavPage::Studio,
-            cue_badge,
-            "⌥2",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-queue",
-            t(loc, "nav.batch"),
-            NavPage::BatchQueue,
-            s.page == NavPage::BatchQueue,
-            q_badge,
-            "⌥3",
-        ))
-        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, t(loc, "grp.design"))))
-        .child(sidebar_item(
-            p,
-            "nav-assa",
-            t(loc, "nav.assa"),
-            NavPage::AssaDesigner,
-            s.page == NavPage::AssaDesigner,
-            None,
-            "⌥4",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-logo",
-            t(loc, "nav.logo"),
-            NavPage::LogoStudio,
-            s.page == NavPage::LogoStudio,
-            logo_badge,
-            "⌥5",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-export-burn",
-            t(loc, "nav.export"),
-            NavPage::ExportBurn,
-            s.page == NavPage::ExportBurn,
-            None,
-            "⌥6",
-        ))
-        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, t(loc, "grp.tools"))))
-        .child(sidebar_item(
-            p,
-            "nav-sync",
-            t(loc, "nav.sync"),
-            NavPage::SyncTiming,
-            s.page == NavPage::SyncTiming,
-            shot_badge,
-            "⌥7",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-edit-qc",
-            t(loc, "nav.qc"),
-            NavPage::EditQc,
-            s.page == NavPage::EditQc,
-            qc_badge,
-            "⌥8",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-compare-merge",
-            t(loc, "nav.compare"),
-            NavPage::CompareMerge,
-            s.page == NavPage::CompareMerge,
-            if s.compare_segments.is_empty() {
-                None
-            } else {
-                Some(format!("{}", s.compare_segments.len()))
-            },
-            "⌥9",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-translator",
-            t(loc, "nav.translator"),
-            NavPage::Translator,
-            s.page == NavPage::Translator,
-            None,
-            "⌥T",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-glossaries",
-            t(loc, "nav.glossaries"),
-            NavPage::Glossaries,
-            s.page == NavPage::Glossaries,
-            None,
-            "⌥G",
-        ))
-        .child(el().pt(8.0).pb(2.0).child(sidebar_group_label(p, t(loc, "grp.system"))))
-        .child(sidebar_item(
-            p,
-            "nav-downloads",
-            t(loc, "nav.downloads"),
-            NavPage::Downloads,
-            s.page == NavPage::Downloads,
-            dl_badge,
-            "⌥D",
-        ))
-        .child(sidebar_item(
-            p,
-            "nav-settings",
-            t(loc, "nav.settings"),
-            NavPage::Settings,
-            s.page == NavPage::Settings,
-            settings_badge,
-            "⌃,",
-        ));
-
-    let gpu_line = s
-        .sys_info
-        .gpus
-        .first()
-        .map(|g| {
-            let short = shorten_gpu(&g.name)
-                .replace("Radeon Vulkan", "Vulkan")
-                .replace("GeForce ", "")
-                .replace("NVIDIA ", "");
-            format!("{} · {:.1}G", short, g.free_mb as f32 / 1024.0)
-        })
-        .unwrap_or_else(|| format!("CPU · {}T", s.sys_info.cpu_threads));
-    let models_ok = s.ready_model_count();
-
-    let footer = row()
-        .key("sidebar-footer")
-        .w_full()
-        .px(12.0)
-        .py(9.0)
-        .gap(8.0)
-        .center_y()
-        .justify_between()
-        .clip_x()
-        .child(
-            el().grow(1.0).min_w(0.0).clip_x().child(
-                text(gpu_line).font(p.font_mono_sm()).color(p.fg_secondary),
-            ),
-        )
-        .child(
-            text(format!("{models_ok}/3"))
-                .font(p.font_mono_sm())
-                .color(if models_ok == 3 {
-                    p.success
-                } else {
-                    p.warning
-                }),
-        );
-
-    col()
-        .key("left-sidebar")
-        .w(s.settings.sidebar_width)
-        .h_full()
-        .fill(p.sidebar)
-        .child(brand)
-        .child(ui::separator(p))
-        .child(nav_items)
-        .child(ui::separator(p))
-        .child(footer)
-}
-
-fn sidebar_group_label(p: &Palette, label: &str) -> El {
-    el().w_full()
-        .px(10.0)
-        .py(3.0)
-        .child(text(label).font(p.font_micro()).color(p.fg_muted))
-}
-
-fn sidebar_item(
-    p: &Palette,
-    key: &str,
-    label: &str,
-    target: NavPage,
-    active: bool,
-    count_text: Option<String>,
-    shortcut: &str,
-) -> El {
-    let mut item = row()
-        .key(key)
-        .w_full()
-        .h(p.sz(31.0))
-        .px(9.0)
-        .gap(6.0)
-        .center_y()
-        .radius(p.r_sm)
-        .cursor(Cursor::Pointer)
-        .fill(if active {
-            p.selected
-        } else {
-            Color::TRANSPARENT
-        })
-        .hover_fill(if active { p.selected } else { p.hover })
-        .border(1.0, if active { p.border } else { Color::TRANSPARENT })
-        .motion(motion::SNAPPY)
-        .on_press(move |s: &mut State| s.open_page(target))
-        .child(
-            el().w(2.0)
-                .h(p.sz(14.0))
-                .fill(if active { p.accent } else { Color::TRANSPARENT }),
-        )
-        .child(
-            el().grow(1.0).min_w(0.0).clip_x().child(
-                text(label)
-                    .font(p.font_label())
-                    .color(if active { p.fg } else { p.fg_secondary }),
-            ),
-        );
-
-    if let Some(c) = count_text {
-        item = item.child(
-            text(c)
-                .font(p.font_mono_sm())
-                .color(if active { p.accent } else { p.fg_muted }),
-        );
-    } else if !p.studio_controls && !shortcut.is_empty() && p.scale < 1.25 {
-        item = item.child(
-            text(shortcut)
-                .font(p.font_micro())
-                .color(ui::rgba(113, 122, 140, if p.is_light { 0.65 } else { 0.55 })),
-        );
-    }
-    if p.studio_controls && !shortcut.is_empty() {
-        let chord = shortcut.replace('⌥', "Alt+").replace('⌃', "Ctrl+");
-        if p.reveal_shortcuts {
-            item = item.child(ui::kbd_sm(p, shortcut));
-        }
-        item = item.help(label).help_keys([chord]);
-    }
-    item
 }
 
 // ─── Top Header ───────────────────────────────────────────────────────────────
@@ -892,8 +565,7 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
         .cursor(Cursor::Pointer)
         .hover_fill(p.hover)
         .on_press(|s: &mut State| s.shortcuts_modal_open = !s.shortcuts_modal_open)
-        .child(text("Shortcuts").font(p.font_mono_sm()).color(p.fg_secondary))
-        .child(ui::kbd_sm(p, "?")), "st-shortcuts");
+        .child(text("Shortcuts").font(p.font_mono_sm()).color(p.fg_secondary)), "st-shortcuts");
 
     row()
         .key("bottom-bar")

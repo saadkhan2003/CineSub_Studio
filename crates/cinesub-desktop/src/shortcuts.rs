@@ -107,7 +107,7 @@ pub(crate) fn studio_button_shortcut(id: &str) -> Option<(&'static str, &'static
         "st-zm-in" => ("Increase Studio UI zoom", "Ctrl++", ""),
         "st-zm-rst" => ("Reset Studio UI zoom", "Ctrl+0", ""),
         "st-theme" => ("Toggle light or dark appearance", "Ctrl+T", "toggle_theme"),
-        "st-shortcuts" => ("Open Keyboard Shortcuts · hold Ctrl to reveal hints in Studio", "F1", ""),
+        "st-shortcuts" => ("Open Keyboard Shortcuts · hold Ctrl anywhere to reveal hints", "F1", ""),
         _ => return None,
     })
 }

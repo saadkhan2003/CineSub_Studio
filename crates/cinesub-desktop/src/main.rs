@@ -649,6 +649,35 @@ fn scene_walkthrough(s: &mut State) {
     s.walkthrough_step = 1;
 }
 
+fn scene_sidebar_notifs(s: &mut State) {
+    scene_page_edit_qc(s);
+    s.settings.text_scale = 1.2;
+    s.settings.logo.enabled = true;
+    s.settings.logo.logo_path = "/tmp/logo.png".to_string();
+    s.update_available = Some(cinesub_core::updater::ReleaseInfo {
+        version: "1.2.0".to_string(),
+        tag_name: "v1.2.0".to_string(),
+        notes: "New commercial sidebar & timeline".to_string(),
+        published_at: "2026-12-30".to_string(),
+        html_url: "https://github.com/saadkhan2003/CineSub_Studio/releases/tag/v1.2.0".to_string(),
+        asset_name: "cinesub-studio.deb".to_string(),
+        asset_url: String::new(),
+        asset_size: 0,
+        expected_sha256: None,
+    });
+}
+
+fn scene_sidebar_ctrl(s: &mut State) {
+    scene_sidebar_notifs(s);
+    s.shortcut_hints_held = true;
+}
+
+fn scene_sidebar_drawer(s: &mut State) {
+    scene_sidebar_notifs(s);
+    s.page = NavPage::Studio;
+    s.sidebar_notifs_open = true;
+}
+
 fn main() {
     rune::set_app_id("cinesub-studio");
     rune::App::new(AppSpec::<State> {
@@ -699,6 +728,9 @@ fn main() {
             ("walkthrough", scene_walkthrough),
             ("export_9x16", scene_export_9x16),
             ("translator_dd", scene_translator_dd),
+            ("sidebar_notifs", scene_sidebar_notifs),
+            ("sidebar_ctrl", scene_sidebar_ctrl),
+            ("sidebar_drawer", scene_sidebar_drawer),
         ],
         setup: Some(|s: &mut State, waker| {
             if let Ok(mut g) = s.waker.lock() {

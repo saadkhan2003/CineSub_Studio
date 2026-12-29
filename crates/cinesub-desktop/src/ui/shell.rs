@@ -77,7 +77,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
             Phase::Down => {
                 if d.clicks == 2 {
-                    s.settings.sidebar_width = 232.0;
+                    s.settings.sidebar_width = 236.0;
                     let _ = s.settings.save();
                     return;
                 }

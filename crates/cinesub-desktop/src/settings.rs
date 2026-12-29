@@ -391,7 +391,7 @@ impl Default for AppSettings {
             corner_radius: 10.0,
             row_density: RowDensity::Normal,
             show_sidebar: true,
-            sidebar_width: 232.0,
+            sidebar_width: 236.0,
             show_right_panel: true,
             right_panel_width: 348.0,
             show_studio_toolbar: true,

@@ -6,20 +6,16 @@ use crate::state::{JobStatus, NavPage, QueueItemStatus, State, shorten_gpu};
 use rune::tok::motion;
 use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
 
-/// Distinct visual categories for sidebar indicators so real notifications
-/// have an unmistakable elevated alert style separate from passive counts.
+/// Material Design 3 trailing indicator styles:
+/// - `Notification` uses a vivid M3 alert capsule + warm tonal row tint so alerts stand out.
+/// - `Live` shows a subtle green/blue active indicator dot + label.
+/// - `Count` uses clean Gmail/Drive-style borderless tabular numerals (zero pill clutter).
 #[derive(Clone)]
 enum SidebarBadge {
-    /// Actionable notification (QC issues, missing models, failed queue items,
-    /// unknown episode names, or available app update).
     Notification { label: String, urgent: bool },
-    /// Live running job or active overlay/feature (Logo/Mosaic ON, downloading, burning, AI).
     Live { label: String, emerald: bool },
-    /// Quiet passive metadata count (cues, shot cuts, compare cues, queued items).
     Count(String),
-    /// Subtle green readiness badge (3/3 models ready).
     Ready,
-    /// Unsaved settings indicator dot.
     UnsavedDot,
 }
 
@@ -36,7 +32,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
     let has_urgent = alerts.iter().any(|a| a.urgent);
 
     let brand = sidebar_brand_header(s, p, alert_count, has_urgent);
-    let project_card = sidebar_project_card(s, p);
+    let fab_and_media = sidebar_google_fab_section(s, p);
 
     // ── Semantic Badges & Notifications ──────────────────────────────────────
     let transcribing = matches!(s.status, JobStatus::Running { .. })
@@ -180,8 +176,8 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .px(9.0)
-        .py(6.0)
+        .px(12.0)
+        .py(4.0)
         .gap(2.0)
         .scroll(ScrollSpec { stick_bottom: false });
 
@@ -190,7 +186,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
     }
 
     nav_items = nav_items
-        .child(sidebar_group_label(p, t(loc, "grp.workspace"), false))
+        .child(sidebar_section_header(p, "Workspace", false))
         .child(sidebar_item(
             p,
             "nav-dashboard",
@@ -221,7 +217,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             q_badge,
             "⌥3",
         ))
-        .child(sidebar_group_label(p, t(loc, "grp.design"), true))
+        .child(sidebar_section_header(p, "Mastering", true))
         .child(sidebar_item(
             p,
             "nav-assa",
@@ -242,7 +238,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             export_badge,
             "⌥5",
         ))
-        .child(sidebar_group_label(p, t(loc, "grp.tools"), true))
+        .child(sidebar_section_header(p, "Subtitle tools", true))
         .child(sidebar_item(
             p,
             "nav-sync",
@@ -293,7 +289,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             glossary_badge,
             "⌥G",
         ))
-        .child(sidebar_group_label(p, t(loc, "grp.system"), true))
+        .child(sidebar_section_header(p, "System", true))
         .child(sidebar_item(
             p,
             "nav-downloads",
@@ -315,12 +311,12 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
             "⌃,",
         ));
 
-    let footer = sidebar_footer_card(s, p);
-    let base_w = s.settings.sidebar_width.max(228.0);
+    let footer = sidebar_google_system_footer(s, p);
+    let base_w = s.settings.sidebar_width.max(232.0);
     let effective_width = if p.scale > 1.0 {
-        (base_w * (1.0 + (p.scale - 1.0) * 0.55)).clamp(176.0, 340.0)
+        (base_w * (1.0 + (p.scale - 1.0) * 0.45)).clamp(200.0, 340.0)
     } else {
-        s.settings.sidebar_width
+        base_w
     };
 
     col()
@@ -329,9 +325,8 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         .h_full()
         .fill(p.sidebar)
         .child(brand)
-        .child(project_card)
+        .child(fab_and_media)
         .child(nav_items)
-        .child(ui::separator(p))
         .child(footer)
 }
 
@@ -340,7 +335,10 @@ fn collect_sidebar_alerts(s: &State) -> Vec<SidebarAlert> {
     let qc = s.qc_report().total_issues;
     if qc > 0 {
         alerts.push(SidebarAlert {
-            title: format!("{qc} Broadcast QC {}", if qc == 1 { "issue" } else { "issues" }),
+            title: format!(
+                "{qc} Broadcast QC {}",
+                if qc == 1 { "issue" } else { "issues" }
+            ),
             subtitle: "Overlaps, CPS or duration violations".to_string(),
             target: NavPage::EditQc,
             urgent: qc >= 5,
@@ -353,7 +351,10 @@ fn collect_sidebar_alerts(s: &State) -> Vec<SidebarAlert> {
         .count();
     if failed_q > 0 {
         alerts.push(SidebarAlert {
-            title: format!("{failed_q} failed batch {}", if failed_q == 1 { "job" } else { "jobs" }),
+            title: format!(
+                "{failed_q} failed batch {}",
+                if failed_q == 1 { "job" } else { "jobs" }
+            ),
             subtitle: "Inspect or retry in Batch Queue".to_string(),
             target: NavPage::BatchQueue,
             urgent: true,
@@ -388,18 +389,17 @@ fn collect_sidebar_alerts(s: &State) -> Vec<SidebarAlert> {
     alerts
 }
 
+/// Clean Google Workspace / Google AI Studio top lockup with circular M3 icon buttons.
 fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: bool) -> El {
     let icon_box = if let Some(ref px) = s.brand_icon {
-        el().w(p.sz(28.0))
-            .h(p.sz(28.0))
+        el().w(p.sz(26.0))
+            .h(p.sz(26.0))
             .radius(7.0)
             .clip_rounded(7.0)
-            .fill(p.card)
-            .border(1.0, p.border_strong)
             .pixels_fit(px, SurfaceFit::Fit)
     } else {
-        el().w(p.sz(28.0))
-            .h(p.sz(28.0))
+        el().w(p.sz(26.0))
+            .h(p.sz(26.0))
             .radius(7.0)
             .center()
             .fill(p.primary)
@@ -427,15 +427,15 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
             p.warning
         }
     } else {
-        p.fg_muted
+        p.fg_secondary
     };
 
     let mut bell_btn = row()
         .key("sb-bell")
-        .h(p.sz(28.0))
-        .px(if alert_count > 0 { 8.0 } else { 6.0 })
+        .h(p.sz(30.0))
+        .px(if alert_count > 0 { 8.0 } else { 7.0 })
         .gap(4.0)
-        .radius(14.0)
+        .radius(15.0)
         .center_y()
         .cursor(Cursor::Pointer)
         .fill(bell_bg)
@@ -449,7 +449,7 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
         .on_press(|s: &mut State| {
             s.sidebar_notifs_open = !s.sidebar_notifs_open;
         })
-        .child(icon_el(Icon::Bell, p.sz(14.5), bell_fg));
+        .child(icon_el(Icon::Bell, p.sz(15.5), bell_fg));
 
     if alert_count > 0 {
         bell_btn = bell_btn.child(
@@ -461,140 +461,136 @@ fn sidebar_brand_header(s: &State, p: &Palette, alert_count: usize, has_urgent: 
 
     let collapse_btn = el()
         .key("sb-collapse")
-        .w(p.sz(28.0))
-        .h(p.sz(28.0))
-        .radius(14.0)
+        .w(p.sz(30.0))
+        .h(p.sz(30.0))
+        .radius(15.0)
         .center()
         .cursor(Cursor::Pointer)
         .hover_fill(p.hover)
         .motion(motion::SNAPPY)
-        .help("Hide sidebar")
+        .help("Hide navigation drawer")
         .help_keys(["Ctrl+B"])
         .on_press(|s: &mut State| {
             s.settings.show_sidebar = false;
             let _ = s.settings.save();
         })
-        .child(icon_el(Icon::PanelLeftClose, p.sz(15.5), p.fg_muted));
+        .child(icon_el(Icon::PanelLeftClose, p.sz(16.0), p.fg_secondary));
 
     row()
         .key("sidebar-brand")
         .w_full()
         .h(p.sz(54.0))
-        .px(10.0)
-        .gap(7.0)
+        .pl(16.0)
+        .pr(10.0)
+        .gap(9.0)
         .center_y()
         .child(icon_box)
         .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .clip_x()
-                .gap(1.0)
-                .child(text("CineSub").font(p.font_brand()).color(p.fg))
-                .child(
-                    row()
-                        .gap(4.0)
-                        .center_y()
-                        .child(
-                            el().px(4.0)
-                                .py(0.5)
-                                .radius(3.0)
-                                .fill(p.accent_soft)
-                                .child(
-                                    text("PRO")
-                                        .font(rune::tok::TextStyle::new(p.fs(8.0), 700.0).mono())
-                                        .color(p.accent),
-                                ),
-                        )
-                        .child(
-                            text(format!("v{}", env!("CARGO_PKG_VERSION")))
-                                .font(rune::tok::TextStyle::new(p.fs(9.0), 500.0).mono())
-                                .color(p.fg_muted),
-                        ),
-                ),
+            el().grow(1.0).min_w(0.0).clip_x().child(
+                text("CineSub")
+                    .font(rune::tok::TextStyle::new(p.fs(15.5), 600.0))
+                    .color(p.fg),
+            ),
         )
         .child(bell_btn)
         .child(collapse_btn)
 }
 
-fn sidebar_project_card(s: &State, p: &Palette) -> El {
+/// Iconic Google Drive / Google AI Studio Extended FAB (`+ Open media`)
+/// paired with a subtle borderless active-episode context line.
+fn sidebar_google_fab_section(s: &State, p: &Palette) -> El {
     let has_media = !s.input_path.text.trim().is_empty();
-    let media_title = if has_media {
-        truncate_middle(&s.active_filename(), 19)
-    } else {
-        "Open Video / Episode…".to_string()
-    };
+    let media_title = truncate_middle(&s.active_filename(), 24);
     let series_name = short_preset_name(s.series);
     let src_code = s.settings.source_lang.short_code();
     let tgt_code = s.settings.target_lang.code().to_uppercase();
 
-    el().key("sb-project-wrap")
-        .w_full()
-        .px(9.0)
-        .pb(6.0)
+    // Elevated M3 Extended FAB (squircle 16px radius, surface-container-high in dark / crisp white in light)
+    let fab_fill = if p.is_light {
+        ui::rgb(255, 255, 255)
+    } else {
+        p.popover
+    };
+    let fab_hover = if p.is_light {
+        ui::rgb(232, 240, 254)
+    } else {
+        p.hover
+    };
+    let fab_border = if p.is_light {
+        ui::rgba(11, 87, 208, 0.14)
+    } else {
+        ui::rgba(255, 255, 255, 0.08)
+    };
+
+    let fab = row()
+        .key("sb-google-fab")
+        .h(p.sz(38.0))
+        .px(15.0)
+        .gap(9.0)
+        .center_y()
+        .radius(14.0)
+        .cursor(Cursor::Pointer)
+        .fill(fab_fill)
+        .hover_fill(fab_hover)
+        .border(1.0, fab_border)
+        .press_scale(0.98)
+        .motion(motion::SNAPPY)
+        .help("Open a new video or audio episode (Ctrl+O)")
+        .help_keys(["Ctrl+O"])
+        .on_press(|s: &mut State| s.start_file_picker(false, false))
+        .child(icon_el(Icon::Plus, p.sz(18.0), p.accent))
         .child(
+            text("Open media")
+                .font(rune::tok::TextStyle::new(p.fs(13.0), 600.0))
+                .color(p.fg),
+        );
+
+    let mut wrap = col()
+        .key("sb-fab-section")
+        .w_full()
+        .px(12.0)
+        .pt(0.0)
+        .pb(6.0)
+        .gap(5.0)
+        .child(row().w_full().child(fab));
+
+    if has_media {
+        wrap = wrap.child(
             row()
-                .key("sb-project-card")
+                .key("sb-active-media")
                 .w_full()
-                .px(10.0)
-                .py(8.0)
-                .gap(9.0)
+                .px(8.0)
+                .py(5.0)
+                .gap(7.0)
                 .center_y()
-                .radius(14.0)
+                .radius(10.0)
                 .cursor(Cursor::Pointer)
-                .fill(p.card)
                 .hover_fill(p.hover)
-                .border(1.0, p.border)
                 .motion(motion::SNAPPY)
-                .help("Active episode · click to open Studio or load media")
-                .on_press(|s: &mut State| {
-                    if s.input_path.text.trim().is_empty() {
-                        s.start_file_picker(false, false);
-                    } else {
-                        s.open_page(NavPage::Studio);
-                    }
-                })
-                .child(
-                    el().w(p.sz(28.0))
-                        .h(p.sz(28.0))
-                        .radius(14.0)
-                        .center()
-                        .fill(if has_media { p.accent_soft } else { p.muted })
-                        .child(icon_el(
-                            Icon::Film,
-                            p.sz(14.5),
-                            if has_media { p.accent } else { p.fg_muted },
-                        )),
-                )
+                .help("Active episode · click to jump to Studio")
+                .on_press(|s: &mut State| s.open_page(NavPage::Studio))
+                .child(el().w(6.0).h(6.0).radius(3.0).fill(p.success))
                 .child(
                     col()
                         .grow(1.0)
                         .min_w(0.0)
                         .clip_x()
-                        .gap(2.0)
+                        .gap(1.0)
                         .child(
                             text(media_title)
-                                .font(rune::tok::TextStyle::new(p.fs(11.0), 600.0))
-                                .color(if has_media { p.fg } else { p.fg_secondary }),
+                                .font(rune::tok::TextStyle::new(p.fs(11.0), 500.0))
+                                .color(p.fg),
                         )
                         .child(
-                            row()
-                                .gap(5.0)
-                                .center_y()
-                                .child(
-                                    el().w(5.0)
-                                        .h(5.0)
-                                        .radius(2.5)
-                                        .fill(if has_media { p.success } else { p.fg_muted }),
-                                )
-                                .child(
-                                    text(format!("{series_name} · {src_code}→{tgt_code}"))
-                                        .font(rune::tok::TextStyle::new(p.fs(9.3), 500.0))
-                                        .color(p.fg_muted),
-                                ),
+                            text(format!("{series_name} · {src_code}→{tgt_code}"))
+                                .font(rune::tok::TextStyle::new(p.fs(9.6), 400.0))
+                                .color(p.fg_muted),
                         ),
                 ),
-        )
+        );
+    }
+
+    wrap
 }
 
 fn sidebar_alerts_drawer(p: &Palette, alerts: &[SidebarAlert]) -> El {
@@ -602,22 +598,15 @@ fn sidebar_alerts_drawer(p: &Palette, alerts: &[SidebarAlert]) -> El {
         .key("sb-alerts-drawer")
         .w_full()
         .mb(8.0)
-        .padding(8.0)
-        .gap(5.0)
-        .radius(8.0)
+        .padding(10.0)
+        .gap(6.0)
+        .radius(16.0)
         .fill(if p.is_light {
-            ui::rgb(255, 251, 235)
+            ui::rgb(254, 247, 224)
         } else {
-            ui::rgba(245, 158, 11, 0.08)
+            ui::rgba(253, 214, 99, 0.10)
         })
-        .border(
-            1.0,
-            if p.is_light {
-                ui::rgba(217, 119, 6, 0.30)
-            } else {
-                ui::rgba(251, 191, 36, 0.28)
-            },
-        )
+        .border(1.0, p.warning_border)
         .child(
             row()
                 .w_full()
@@ -625,70 +614,62 @@ fn sidebar_alerts_drawer(p: &Palette, alerts: &[SidebarAlert]) -> El {
                 .justify_between()
                 .child(
                     row()
-                        .gap(5.0)
+                        .gap(6.0)
                         .center_y()
-                        .child(icon_el(Icon::Bell, p.sz(12.0), p.warning))
+                        .child(icon_el(Icon::Bell, p.sz(13.0), p.warning))
                         .child(
                             text(if alerts.is_empty() {
-                                "NOTIFICATIONS".to_string()
+                                "Notifications".to_string()
                             } else {
-                                format!("NOTIFICATIONS ({})", alerts.len())
+                                format!("Notifications ({})", alerts.len())
                             })
-                            .font(rune::tok::TextStyle::new(p.fs(9.2), 700.0).mono())
+                            .font(rune::tok::TextStyle::new(p.fs(11.0), 600.0))
                             .color(p.warning),
                         ),
                 )
                 .child(
                     el().key("sb-alerts-close")
-                        .px(4.0)
-                        .py(1.0)
-                        .radius(3.0)
+                        .w(p.sz(22.0))
+                        .h(p.sz(22.0))
+                        .radius(11.0)
+                        .center()
                         .cursor(Cursor::Pointer)
                         .hover_fill(p.hover)
                         .on_press(|s: &mut State| s.sidebar_notifs_open = false)
-                        .child(
-                            text("×")
-                                .font(rune::tok::TextStyle::new(p.fs(11.0), 700.0))
-                                .color(p.fg_muted),
-                        ),
+                        .child(icon_el(Icon::Close, p.sz(12.0), p.fg_muted)),
                 ),
         );
 
     if alerts.is_empty() {
         box_col = box_col.child(
             text("All clear — no active warnings or updates.")
-                .font(rune::tok::TextStyle::new(p.fs(10.5), 500.0))
+                .font(rune::tok::TextStyle::new(p.fs(10.8), 400.0))
                 .color(p.fg_muted),
         );
         return box_col;
     }
 
     for (idx, a) in alerts.iter().enumerate() {
-        let dot_col = if a.urgent {
-            ui::rgb(239, 68, 68)
-        } else {
-            ui::rgb(245, 158, 11)
-        };
+        let dot_col = if a.urgent { p.destructive } else { p.warning };
         let target = a.target;
         box_col = box_col.child(
             row()
                 .key(format!("sb-alert-row-{idx}"))
                 .w_full()
-                .px(7.0)
-                .py(5.0)
-                .gap(7.0)
+                .px(9.0)
+                .py(7.0)
+                .gap(8.0)
                 .center_y()
-                .radius(6.0)
+                .radius(12.0)
                 .cursor(Cursor::Pointer)
                 .fill(p.card)
                 .hover_fill(p.hover)
-                .border(1.0, p.border)
                 .motion(motion::SNAPPY)
                 .on_press(move |s: &mut State| {
                     s.sidebar_notifs_open = false;
                     s.open_page(target);
                 })
-                .child(el().w(6.0).h(6.0).radius(3.0).fill(dot_col))
+                .child(el().w(7.0).h(7.0).radius(3.5).fill(dot_col))
                 .child(
                     col()
                         .grow(1.0)
@@ -697,18 +678,18 @@ fn sidebar_alerts_drawer(p: &Palette, alerts: &[SidebarAlert]) -> El {
                         .gap(1.0)
                         .child(
                             text(a.title.clone())
-                                .font(rune::tok::TextStyle::new(p.fs(10.5), 600.0))
+                                .font(rune::tok::TextStyle::new(p.fs(11.0), 600.0))
                                 .color(p.fg),
                         )
                         .child(
                             text(a.subtitle.clone())
-                                .font(rune::tok::TextStyle::new(p.fs(9.2), 400.0))
+                                .font(rune::tok::TextStyle::new(p.fs(9.6), 400.0))
                                 .color(p.fg_muted),
                         ),
                 )
                 .child(
                     text("›")
-                        .font(rune::tok::TextStyle::new(p.fs(12.0), 700.0))
+                        .font(rune::tok::TextStyle::new(p.fs(13.0), 600.0))
                         .color(p.fg_muted),
                 ),
         );
@@ -717,24 +698,26 @@ fn sidebar_alerts_drawer(p: &Palette, alerts: &[SidebarAlert]) -> El {
     box_col
 }
 
-fn sidebar_group_label(p: &Palette, label: &str, with_divider: bool) -> El {
-    let mut wrap = col().w_full().gap(6.0);
+/// Official Material Design 3 Navigation Drawer section header (Title Small, sentence case)
+/// separated by a subtle M3 `outline-variant` horizontal rule.
+fn sidebar_section_header(p: &Palette, label: &str, with_divider: bool) -> El {
+    let mut wrap = col().w_full().gap(4.0);
     if with_divider {
-        wrap = wrap.pt(7.0).child(
+        wrap = wrap.pt(4.0).child(
             el().w_full()
                 .h(1.0)
-                .mx(6.0)
+                .mx(10.0)
                 .fill(if p.is_light {
-                    ui::rgba(15, 23, 42, 0.07)
+                    ui::rgba(15, 23, 42, 0.08)
                 } else {
-                    ui::rgba(255, 255, 255, 0.06)
+                    ui::rgba(255, 255, 255, 0.08)
                 }),
         );
     }
     wrap.child(
-        el().w_full().px(8.0).pt(2.0).pb(2.0).child(
+        el().w_full().px(14.0).pt(2.0).pb(1.0).child(
             text(label)
-                .font(rune::tok::TextStyle::new(p.fs(9.3), 700.0))
+                .font(rune::tok::TextStyle::new(p.fs(10.6), 600.0))
                 .color(p.fg_muted),
         ),
     )
@@ -756,72 +739,58 @@ fn sidebar_item(
         _ => None,
     };
 
-    // Authentic Google Material Design 3 Navigation Drawer stadium pill rows:
-    // 1. Active item -> full stadium pill with M3 tonal container fill (Google Blue / Drive / AI Studio)
-    // 2. Notification item (when inactive) -> distinct warm amber/rose M3 tonal alert pill
-    // 3. Regular item -> transparent stadium pill with M3 state-layer hover
+    // Official Google Material Design 3 Navigation Drawer states:
+    // - Active: Secondary Container full stadium pill (`#004a77`/`#c2e7ff` dark, `#c2e7ff`/`#041e49` light)
+    // - Notification (inactive): Subtle M3 tonal warning/error tint so alerts stand out cleanly
+    // - Default: Transparent stadium pill with M3 state-layer hover
     let active_on_container = if p.is_light {
-        ui::rgb(4, 30, 73) // M3 on-primary-container light (#041e49)
+        ui::rgb(4, 30, 73)
     } else {
-        ui::rgb(194, 231, 255) // M3 on-primary-container dark (#c2e7ff)
+        ui::rgb(194, 231, 255)
     };
-    let (row_fill, row_hover, row_border, icon_color, label_color) = if active {
-        (
-            p.accent_soft,
-            p.accent_soft,
-            Color::TRANSPARENT,
-            if p.is_light { p.accent } else { active_on_container },
-            if p.is_light { active_on_container } else { active_on_container },
-        )
+    let active_fill = if p.is_light {
+        ui::rgb(194, 231, 255) // Google Drive / Gmail exact light active pill (#c2e7ff)
+    } else {
+        p.accent_soft // Google Drive / AI Studio dark active pill (#004a77)
+    };
+
+    let (row_fill, row_hover, icon_color, label_color) = if active {
+        (active_fill, active_fill, active_on_container, active_on_container)
     } else if let Some(urgent) = notif_meta {
         if urgent {
             (
                 p.destructive_soft,
                 p.destructive_soft,
-                p.destructive_border,
                 p.destructive,
                 p.fg,
             )
         } else {
-            (
-                p.warning_soft,
-                p.warning_soft,
-                p.warning_border,
-                p.warning,
-                p.fg,
-            )
+            (p.warning_soft, p.warning_soft, p.warning, p.fg)
         }
     } else {
-        (
-            Color::TRANSPARENT,
-            p.hover,
-            Color::TRANSPARENT,
-            p.fg_muted,
-            p.fg_secondary,
-        )
+        (Color::TRANSPARENT, p.hover, p.fg_secondary, p.fg_secondary)
     };
 
     let mut item = row()
         .key(key)
         .w_full()
-        .h(p.sz(35.0))
-        .pl(10.0)
-        .pr(9.0)
-        .gap(9.0)
+        .h(p.sz(33.5))
+        .pl(13.0)
+        .pr(11.0)
+        .gap(11.0)
         .center_y()
-        .radius(18.0)
+        .radius(17.0)
         .cursor(Cursor::Pointer)
         .fill(row_fill)
         .hover_fill(row_hover)
-        .border(1.0, row_border)
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.open_page(target))
-        .child(icon_el(icon, p.sz(16.0), icon_color))
+        .child(icon_el(icon, p.sz(17.5), icon_color))
         .child(
             el().grow(1.0).min_w(0.0).clip_x().child(
                 text(label)
                     .font(rune::tok::TextStyle::new(
-                        p.fs(12.4),
+                        p.fs(12.8),
                         if active || notif_meta.is_some() {
                             600.0
                         } else {
@@ -847,115 +816,96 @@ fn sidebar_item(
 }
 
 fn shortcut_keycap_pill(p: &Palette, shortcut: &str) -> El {
-    el().h(p.sz(18.0))
-        .px(5.0)
-        .radius(4.0)
+    el().h(p.sz(19.0))
+        .px(6.0)
+        .radius(6.0)
         .center()
         .fill(p.popover)
         .border(1.0, p.accent_border)
         .child(
             text(shortcut)
-                .font(rune::tok::TextStyle::new(p.fs(9.5), 600.0).mono())
+                .font(rune::tok::TextStyle::new(p.fs(9.6), 600.0).mono())
                 .color(p.fg),
         )
 }
 
 fn render_sidebar_badge(p: &Palette, badge: SidebarBadge, active: bool) -> El {
     match badge {
+        // Distinct M3 Notification Pill (vivid high-contrast capsule)
         SidebarBadge::Notification { label, urgent } => {
-            let (fill, border, fg, dot) = if urgent {
-                (
-                    ui::rgb(220, 38, 38),
-                    ui::rgba(252, 165, 165, 0.55),
-                    ui::rgb(255, 255, 255),
-                    ui::rgb(254, 226, 226),
-                )
+            let (fill, fg) = if urgent {
+                (ui::rgb(217, 48, 37), ui::rgb(255, 255, 255)) // Google Red 600
             } else {
-                (
-                    ui::rgb(245, 158, 11),
-                    ui::rgba(253, 224, 71, 0.55),
-                    ui::rgb(20, 16, 10),
-                    ui::rgb(20, 16, 10),
-                )
+                (ui::rgb(249, 171, 0), ui::rgb(28, 22, 10)) // Google Yellow 600
             };
             row()
-                .h(p.sz(19.0))
-                .px(6.0)
+                .h(p.sz(20.0))
+                .px(7.0)
                 .gap(4.0)
-                .radius(9.5)
+                .radius(10.0)
                 .center_y()
                 .fill(fill)
-                .border(1.0, border)
-                .child(el().w(4.5).h(4.5).radius(2.25).fill(dot))
+                .child(el().w(4.5).h(4.5).radius(2.25).fill(fg))
                 .child(
                     text(label)
-                        .font(rune::tok::TextStyle::new(p.fs(9.8), 700.0).mono())
+                        .font(rune::tok::TextStyle::new(p.fs(10.0), 700.0).mono())
                         .color(fg),
                 )
         }
+        // Subtle M3 Live Feature / Active Process Chip
         SidebarBadge::Live { label, emerald } => {
-            let (fill, border, fg, dot) = if emerald {
-                (p.success_soft, p.success_border, p.success, p.success)
+            let (fill, fg) = if emerald {
+                (p.success_soft, p.success)
             } else {
-                (p.accent_soft, p.accent_border, p.accent, p.accent)
+                (
+                    if active {
+                        ui::rgba(255, 255, 255, if p.is_light { 0.55 } else { 0.14 })
+                    } else {
+                        p.accent_soft
+                    },
+                    if active && p.is_light {
+                        ui::rgb(4, 30, 73)
+                    } else {
+                        p.accent
+                    },
+                )
             };
             row()
-                .h(p.sz(18.0))
-                .px(6.0)
+                .h(p.sz(20.0))
+                .px(7.0)
                 .gap(4.0)
-                .radius(9.0)
+                .radius(10.0)
                 .center_y()
                 .fill(fill)
-                .border(1.0, border)
-                .child(el().w(5.0).h(5.0).radius(2.5).fill(dot))
+                .child(el().w(5.0).h(5.0).radius(2.5).fill(fg))
                 .child(
                     text(label)
-                        .font(rune::tok::TextStyle::new(p.fs(9.5), 700.0).mono())
+                        .font(rune::tok::TextStyle::new(p.fs(9.6), 700.0).mono())
                         .color(fg),
                 )
         }
+        // Authentic Gmail / Google Drive clean borderless tabular trailing numeral
         SidebarBadge::Count(label) => {
-            let fill = if active {
-                p.accent_soft
+            let fg = if active {
+                if p.is_light {
+                    ui::rgb(4, 30, 73)
+                } else {
+                    ui::rgb(194, 231, 255)
+                }
             } else {
-                p.muted
+                p.fg_muted
             };
-            el().h(p.sz(18.0))
-                .px(6.0)
-                .radius(9.0)
-                .center()
-                .fill(fill)
-                .border(1.0, if active { p.accent_border } else { p.border })
-                .child(
-                    text(label)
-                        .font(rune::tok::TextStyle::new(p.fs(9.6), 600.0).mono())
-                        .color(if active { p.accent } else { p.fg_muted }),
-                )
+            text(label)
+                .font(rune::tok::TextStyle::new(p.fs(11.2), 600.0).mono())
+                .color(fg)
         }
-        SidebarBadge::Ready => el()
-            .w(p.sz(18.0))
-            .h(p.sz(18.0))
-            .radius(9.0)
-            .center()
-            .fill(p.success_soft)
-            .border(1.0, p.success_border)
-            .child(
-                text("✓")
-                    .font(rune::tok::TextStyle::new(p.fs(10.0), 700.0))
-                    .color(p.success),
-            ),
-        SidebarBadge::UnsavedDot => el()
-            .w(p.sz(14.0))
-            .h(p.sz(14.0))
-            .radius(7.0)
-            .center()
-            .fill(p.warning_soft)
-            .border(1.0, p.warning_border)
-            .child(el().w(6.0).h(6.0).radius(3.0).fill(p.warning)),
+        SidebarBadge::Ready => icon_el(Icon::Check, p.sz(14.5), p.success),
+        SidebarBadge::UnsavedDot => el().w(8.0).h(8.0).radius(4.0).fill(p.warning),
     }
 }
 
-fn sidebar_footer_card(s: &State, p: &Palette) -> El {
+/// Seamless Google Drive–style System & AI Models meter footer (zero clunky nested borders).
+fn sidebar_google_system_footer(s: &State, p: &Palette) -> El {
     let gpu_line = s
         .sys_info
         .gpus
@@ -965,132 +915,130 @@ fn sidebar_footer_card(s: &State, p: &Palette) -> El {
                 .replace("Radeon Vulkan", "Vulkan")
                 .replace("GeForce ", "")
                 .replace("NVIDIA ", "");
-            format!("{} · {:.1}G", short, g.free_mb as f32 / 1024.0)
+            format!("{} · {:.1} GB", short, g.free_mb as f32 / 1024.0)
         })
-        .unwrap_or_else(|| format!("CPU · {}T", s.sys_info.cpu_threads));
+        .unwrap_or_else(|| format!("CPU · {} threads", s.sys_info.cpu_threads));
     let models_ok = s.ready_model_count();
+    let models_frac = (models_ok as f32 / 3.0).clamp(0.0, 1.0);
     let models_all_ok = models_ok == 3;
     let src_code = s.settings.source_lang.short_code();
     let tgt_code = s.settings.target_lang.code().to_uppercase();
     let watch_on = s.settings.watch_config.enabled;
 
-    let hardware_row = row()
+    let meter_color = if models_all_ok { p.success } else { p.warning };
+
+    let hw_block = col()
         .key("sb-footer-hw")
         .w_full()
+        .px(8.0)
+        .py(6.0)
         .gap(6.0)
-        .center_y()
+        .radius(12.0)
         .cursor(Cursor::Pointer)
+        .hover_fill(p.hover)
+        .motion(motion::SNAPPY)
+        .help("Hardware acceleration & local AI model status")
         .on_press(|s: &mut State| s.open_page(NavPage::Downloads))
-        .child(icon_el(
-            Icon::Cpu,
-            p.sz(13.5),
-            if models_all_ok { p.success } else { p.warning },
-        ))
         .child(
-            el().grow(1.0).min_w(0.0).clip_x().child(
-                text(gpu_line)
-                    .font(rune::tok::TextStyle::new(p.fs(10.4), 600.0).mono())
-                    .color(p.fg_secondary),
-            ),
-        )
-        .child(
-            el().h(p.sz(17.0))
-                .px(5.0)
-                .radius(8.0)
-                .center()
-                .fill(if models_all_ok {
-                    p.success_soft
-                } else {
-                    p.warning_soft
-                })
-                .border(
-                    1.0,
-                    if models_all_ok {
-                        p.success_border
-                    } else {
-                        p.warning_border
-                    },
+            row()
+                .w_full()
+                .gap(7.0)
+                .center_y()
+                .child(icon_el(Icon::Cpu, p.sz(14.5), meter_color))
+                .child(
+                    el().grow(1.0).min_w(0.0).clip_x().child(
+                        text(gpu_line)
+                            .font(rune::tok::TextStyle::new(p.fs(11.0), 500.0))
+                            .color(p.fg_secondary),
+                    ),
                 )
                 .child(
                     text(format!("{models_ok}/3"))
-                        .font(rune::tok::TextStyle::new(p.fs(9.4), 700.0).mono())
-                        .color(if models_all_ok { p.success } else { p.warning }),
+                        .font(rune::tok::TextStyle::new(p.fs(10.5), 600.0).mono())
+                        .color(meter_color),
                 ),
-        );
+        )
+        .child(ui::progress_bar(p, models_frac, meter_color, 4.0));
 
-    let right_pill = if watch_on {
+    let right_ctrl = if watch_on {
         row()
             .key("sb-footer-watch")
-            .h(p.sz(17.0))
-            .px(5.0)
+            .h(p.sz(22.0))
+            .px(8.0)
             .gap(4.0)
-            .radius(8.0)
+            .radius(11.0)
             .center_y()
             .cursor(Cursor::Pointer)
             .fill(p.success_soft)
-            .border(1.0, p.success_border)
             .on_press(|s: &mut State| s.open_page(NavPage::BatchQueue))
             .child(el().w(5.0).h(5.0).radius(2.5).fill(p.success))
             .child(
                 text("Watch")
-                    .font(rune::tok::TextStyle::new(p.fs(9.2), 600.0))
+                    .font(rune::tok::TextStyle::new(p.fs(10.0), 600.0))
                     .color(p.success),
             )
     } else {
         row()
             .key("sb-footer-ctrl")
-            .h(p.sz(17.0))
-            .px(5.0)
-            .radius(4.0)
+            .h(p.sz(22.0))
+            .px(8.0)
+            .radius(11.0)
             .center_y()
             .cursor(Cursor::Pointer)
             .hover_fill(p.hover)
             .on_press(|s: &mut State| s.shortcuts_modal_open = !s.shortcuts_modal_open)
             .child(
                 text(if p.reveal_shortcuts { "Ctrl ON" } else { "Hold Ctrl" })
-                    .font(rune::tok::TextStyle::new(p.fs(9.2), 600.0).mono())
+                    .font(rune::tok::TextStyle::new(p.fs(10.0), 500.0))
                     .color(if p.reveal_shortcuts { p.accent } else { p.fg_muted }),
             )
     };
 
-    let lang_row = row()
+    let bottom_row = row()
         .w_full()
+        .px(8.0)
         .gap(6.0)
         .center_y()
         .child(
             el().key("sb-footer-lang")
-                .h(p.sz(17.0))
-                .px(6.0)
-                .radius(4.0)
+                .h(p.sz(22.0))
+                .px(9.0)
+                .radius(11.0)
                 .center()
                 .cursor(Cursor::Pointer)
                 .fill(p.accent_soft)
-                .border(1.0, p.accent_border)
                 .hover_fill(p.hover)
                 .on_press(|s: &mut State| s.open_page(NavPage::Translator))
                 .child(
                     text(format!("{src_code} → {tgt_code}"))
-                        .font(rune::tok::TextStyle::new(p.fs(9.3), 700.0).mono())
-                        .color(p.accent),
+                        .font(rune::tok::TextStyle::new(p.fs(10.0), 600.0).mono())
+                        .color(if p.is_light {
+                            ui::rgb(4, 30, 73)
+                        } else {
+                            ui::rgb(194, 231, 255)
+                        }),
                 ),
         )
         .child(spacer())
-        .child(right_pill);
+        .child(right_ctrl);
 
-    el().key("sidebar-footer")
+    col()
+        .key("sidebar-footer")
         .w_full()
-        .px(9.0)
-        .py(8.0)
+        .px(10.0)
+        .pt(6.0)
+        .pb(10.0)
+        .gap(6.0)
         .child(
-            col()
-                .w_full()
-                .px(10.0)
-                .py(8.0)
-                .gap(7.0)
-                .radius(14.0)
-                .fill(p.card)
-                .border(1.0, p.border)
-                .child(hardware_row)
-                .child(lang_row),
+            el().w_full()
+                .h(1.0)
+                .mx(6.0)
+                .fill(if p.is_light {
+                    ui::rgba(15, 23, 42, 0.08)
+                } else {
+                    ui::rgba(255, 255, 255, 0.08)
+                }),
         )
+        .child(hw_block)
+        .child(bottom_row)
 }

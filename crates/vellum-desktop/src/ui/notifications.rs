@@ -413,7 +413,9 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                     .child(
                         text(a.subtitle)
                             .font(rune::tok::TextStyle::new(p.fs(10.3), 400.0))
-                            .color(p.fg_muted),
+                            .color(p.fg_muted)
+                            .w_full()
+                            .wrap(),
                     );
                 if let Some(pct) = progress {
                     text_col = text_col.child(ui::progress_bar(p, pct, p.accent, 5.0));

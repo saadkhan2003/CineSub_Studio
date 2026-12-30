@@ -2,20 +2,20 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="1.0.0"
-PKG_NAME="cinesub-studio-${VERSION}-linux-x86_64"
+VERSION="$(grep '^version' "$ROOT/Cargo.toml" | head -n1 | cut -d'"' -f2)"
+PKG_NAME="vellum-${VERSION}-linux-x86_64"
 STAGE="/tmp/${PKG_NAME}"
 OUT_DIR="${ROOT}/dist"
 OUT_TAR="${OUT_DIR}/${PKG_NAME}.tar.gz"
 
-echo "=== Building CineSub Studio portable package (${PKG_NAME}) ==="
+echo "=== Building Vellum portable package (${PKG_NAME}) ==="
 "${ROOT}/scripts/build.sh" --all
 
 rm -rf "${STAGE}"
 mkdir -p "${STAGE}/bin" "${STAGE}/assets" "${OUT_DIR}"
 
-cp "${ROOT}/bin/cinesub-studio" "${STAGE}/bin/"
-cp "${ROOT}/bin/cinesub-cli" "${STAGE}/bin/"
+cp "${ROOT}/bin/vellum" "${STAGE}/bin/"
+cp "${ROOT}/bin/vellum-cli" "${STAGE}/bin/"
 if [ -f "${ROOT}/bin/libwebgpu_dawn.so" ]; then
   cp "${ROOT}/bin/libwebgpu_dawn.so" "${STAGE}/bin/"
 fi
@@ -27,26 +27,27 @@ cat > "${STAGE}/install.sh" <<'INSTALL_EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEST="${HOME}/Projects/cinesub-studio"
+DEST="${HOME}/.local/share/vellum-app"
 mkdir -p "${DEST}/bin" "${DEST}/assets" "${HOME}/.local/share/applications"
 cp -f "${HERE}/bin/"* "${DEST}/bin/"
 cp -rf "${HERE}/assets/." "${DEST}/assets/"
-chmod +x "${DEST}/bin/cinesub-studio" "${DEST}/bin/cinesub-cli"
+chmod +x "${DEST}/bin/vellum" "${DEST}/bin/vellum-cli"
 
-cat > "${HOME}/.local/share/applications/cinesub-studio.desktop" <<DESKTOP_EOF
+cat > "${HOME}/.local/share/applications/vellum.desktop" <<DESKTOP_EOF
 [Desktop Entry]
 Type=Application
-Name=CineSub Studio
-Comment=GPU Turkish Subtitle & Urdu Mastering Studio
-Exec=${DEST}/bin/cinesub-studio
-Icon=${DEST}/assets/icon.png
+Name=Vellum
+Comment=Enterprise Subtitle & AI Localization Suite
+Exec=${DEST}/bin/vellum %F
+Icon=${DEST}/assets/vellum-256.png
 Terminal=false
-Categories=AudioVideo;Video;
+Categories=AudioVideo;Video;AudioVideoEditing;
+StartupWMClass=vellum
 DESKTOP_EOF
 
-echo "Installed CineSub Studio to ${DEST}"
-echo "Launch with: ${DEST}/bin/cinesub-studio"
-echo "Note: Open 'Downloads & Setup' inside CineSub Studio on a new PC to download AI models in 1 click."
+echo "Installed Vellum to ${DEST}"
+echo "Launch with: ${DEST}/bin/vellum"
+echo "Note: Open 'Downloads & Setup' inside Vellum on a new PC to download AI models in 1 click."
 INSTALL_EOF
 chmod +x "${STAGE}/install.sh"
 

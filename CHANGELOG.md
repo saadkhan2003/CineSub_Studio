@@ -1,7 +1,26 @@
 # Changelog
 
-All notable changes to **CineSub Studio** are documented in this file.
+All notable changes to **Vellum** (formerly CineSub Studio) are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
+
+---
+
+## [2.0.0] - 2026-12-30
+
+### Enterprise Rebrand — Vellum
+- **Unified Brand Identity:** Rebranded CineSub Studio to **Vellum** across the desktop app, CLI (`vellum`, `vellum-cli`), Rust workspace crates (`vellum-core`, `vellum-desktop`, `vellum-cli`), desktop launchers, `.deb` (with `Replaces/Conflicts: cinesub-studio`), `.AppImage`, Windows NSIS Modern UI 2 installer, macOS `.app`/`.dmg` (`com.vellum.app`), and `.vellumprofile` exports.
+- **Zero-Data-Loss Auto-Migration:** On first launch, Vellum automatically migrates existing `cinesub-studio` config, saved projects, glossaries, Living Series Memory, AI models, Translation Memory, and managed FFmpeg binaries into `~/.config/vellum` & `~/.local/share/vellum`, and maintains backward-compatible import of `.cinesubprofile`, `.diziprofile`, and `; CINESUB_STYLE_JSON:` templates.
+- **4× HiDPI In-App UI Icon Kit:** Upgraded the custom SDF vector icon rasterizer in `ui/icons.rs` from `32×32` to `64×64` Retina resolution with optical `1.75` stroke weight and 36-segment arc precision.
+- **Enterprise Asset Pipeline:** Added multi-size icon pipeline (`16–1024px` PNG, multi-res `vellum.ico`, `vellum.svg`), README hero banner, and NSIS installer sidebar/header artwork hooks.
+
+### Added — Enterprise Pro ASSA Designer Controls
+- **Typography & Opacity:** Live searchable installed-font filtering, independent **Text Opacity % (`\1a`)**, **Outline Opacity % (`\3a`)**, and independent **Box Border Color** with contextual inline HSV color pickers.
+- **Box & Shadow Mastery:** **Full-Width Cinema Bar** (broadcast lower-third box spanning `MarginL..MarginR`), **Text Stroke in Box** (crisp text outline & shadow inside translucent boxes), **1-click Shadow Direction Presets** (`Off`, `Soft`, `Classic Drop`, `Hard 3D`, `Halo`), and **Exact Numeric Offset X / Y** controls synchronized with canvas drag.
+- **3D Perspective, Slant & Case Transform:** Full ASSA V4+ **3D Tilt X/Y (`\frx`/`\fry`)**, **Faux-Italic Slant & Shear (`\fax`/`\fay`)** (enables crisp italic slant even on Regular-only Nastaleeq/Arabic fonts), non-destructive **Text Case Transform** (`Normal`, `UPPER`, `Title`, `lower`), and 1-click **Reset 3D**.
+- **Bilingual, Music & Speaker Track Controls:** Dedicated **Translation Track Color**, **Translation Size Scale (50–130%)**, **Bilingual Track Gap (`-40..+160 px`)**, **Translation Above/Below toggle**, **Music Track Color**, **Wrap `♪` Notes toggle**, and **Speaker Color-Coding toggle**.
+- **Pro Motion Effects & Karaoke:** Added **Slide Up (`\move`)** and **Typewriter (word alpha reveal)** effects alongside `Fade`, `Glow`, `Pop-In`, and `Karaoke`; configurable **Fade-In / Fade-Out (ms)**, **Edge Anti-Alias Softness (`\be`)**, **Karaoke Sweep Mode (`\kf` smooth vs `\k` jump)**, and customizable **Karaoke Upcoming Color**.
+- **Broadcast Canvas Tooling & 8 Commercial Presets:** Added **Broadcast Safe Guides** overlay (Action-Safe 90%, Title-Safe 80%, Center Crosshair), **Custom Live Preview Test Text** bar, collapsible **Generated `[V4+ Styles]` `.ASS` Inspector + Copy**, and expanded built-in presets to 8 (`Cinema Gold`, `Cinema Box`, `Netflix Clean`, `Apple Glass`, `YouTube Bold`, `BBC Bar`, `Anime Classic`, `Ivory Glow`).
+- **UI & Layout Refinements:** Redesigned **Edit & QC** into a unified 4-section structured grid with a top KPI telemetry strip, and eliminated empty vertical gaps in the `Provider & Model` card.
 
 ---
 

@@ -1,4 +1,4 @@
-name: Release CineSub Studio (Linux .deb / AppImage · Windows .exe / .zip · macOS .dmg)
+name: Release Vellum (Linux .deb / AppImage · Windows .exe / .zip · macOS .dmg)
 
 on:
   push:
@@ -54,8 +54,8 @@ jobs:
         run: |
           cargo build --profile dist --workspace
           mkdir -p bin
-          cp target/dist/cinesub-studio bin/cinesub-studio
-          cp target/dist/cinesub-cli bin/cinesub-cli
+          cp target/dist/vellum bin/vellum
+          cp target/dist/vellum-cli bin/vellum-cli
       - name: Run full workspace unit tests
         run: cargo test --profile dist --workspace
       - name: Package .deb, .AppImage & portable .tar.gz
@@ -172,27 +172,28 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $stage = Join-Path $root "dist\win-stage"
           New-Item -ItemType Directory -Force "$stage\assets" | Out-Null
-          Copy-Item "$env:CARGO_TARGET_DIR\dist\cinesub-studio.exe" "$stage\"
-          Copy-Item "$env:CARGO_TARGET_DIR\dist\cinesub-cli.exe" "$stage\"
+          Copy-Item "$env:CARGO_TARGET_DIR\dist\vellum.exe" "$stage\"
+          Copy-Item "$env:CARGO_TARGET_DIR\dist\vellum-cli.exe" "$stage\"
           Copy-Item -Recurse assets\* "$stage\assets\"
 
           # Optional commercial Authenticode code signing (activates automatically when secrets are set)
           $pfxPath = $null
           if ($env:WINDOWS_CERT_BASE64 -and $env:WINDOWS_CERT_PASSWORD) {
-            $pfxPath = Join-Path $env:RUNNER_TEMP "cinesub-codesign.pfx"
+            $pfxPath = Join-Path $env:RUNNER_TEMP "vellum-codesign.pfx"
             [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
-            foreach ($bin in @("$stage\cinesub-studio.exe", "$stage\cinesub-cli.exe")) {
+            foreach ($bin in @("$stage\vellum.exe", "$stage\vellum-cli.exe")) {
               signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $bin
             }
           }
 
-          # Convert 256px PNG icon to Windows .ico
-          $icoPath = Join-Path $root "dist\cinesub-studio.ico"
-          python -c "import struct; png=open('assets/cinesub-studio-256.png','rb').read(); hdr=struct.pack('<HHH',0,1,1); ent=struct.pack('<BBBBHHII',0,0,0,0,1,32,len(png),22); open('dist/cinesub-studio.ico','wb').write(hdr+ent+png)"
+          # Use multi-resolution Vellum .ico + branded NSIS Modern UI 2 installer graphics
+          $icoPath = Join-Path $root "assets\vellum.ico"
+          $sidebarBmp = Join-Path $root "assets\installer-sidebar.bmp"
+          $headerBmp = Join-Path $root "assets\installer-header.bmp"
 
           # Build commercial NSIS .exe installer (absolute paths so makensis resolves cleanly)
-          $nsisOut = Join-Path $root "dist\CineSub_Studio-$ver-windows-x86_64-setup.exe"
-          makensis "/DAPP_VERSION=$ver" "/DSTAGE_DIR=$stage" "/DICON_FILE=$icoPath" "/DOUT_FILE=$nsisOut" scripts\windows-installer.nsi
+          $nsisOut = Join-Path $root "dist\Vellum-$ver-windows-x86_64-setup.exe"
+          makensis "/DAPP_VERSION=$ver" "/DSTAGE_DIR=$stage" "/DICON_FILE=$icoPath" "/DSIDEBAR_BMP=$sidebarBmp" "/DHEADER_BMP=$headerBmp" "/DOUT_FILE=$nsisOut" scripts\windows-installer.nsi
 
           if ($pfxPath) {
             signtool sign /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $nsisOut
@@ -200,7 +201,7 @@ jobs:
           }
 
           # Build portable .zip archive
-          $zipOut = Join-Path $root "dist\CineSub_Studio-$ver-windows-x86_64-portable.zip"
+          $zipOut = Join-Path $root "dist\Vellum-$ver-windows-x86_64-portable.zip"
           Compress-Archive -Path "$stage\*" -DestinationPath $zipOut -Force
           Get-ChildItem dist\*.exe, dist\*.zip
       - uses: actions/upload-artifact@v4
@@ -236,25 +237,25 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           VER="$(grep '^version' Cargo.toml | head -n1 | cut -d'"' -f2)"
-          APP="dist/dmg-root/CineSub Studio.app"
+          APP="dist/dmg-root/Vellum.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/assets"
 
-          cp target/dist/cinesub-studio "$APP/Contents/MacOS/cinesub-studio"
-          cp target/dist/cinesub-cli "$APP/Contents/MacOS/cinesub-cli"
-          chmod +x "$APP/Contents/MacOS/cinesub-studio" "$APP/Contents/MacOS/cinesub-cli"
+          cp target/dist/vellum "$APP/Contents/MacOS/vellum"
+          cp target/dist/vellum-cli "$APP/Contents/MacOS/vellum-cli"
+          chmod +x "$APP/Contents/MacOS/vellum" "$APP/Contents/MacOS/vellum-cli"
           cp -r assets/* "$APP/Contents/Resources/assets/"
 
-          # Build crisp Apple .icns bundle from 512px PNG
+          # Build crisp Apple .icns bundle from 1024px master PNG
           ICONSET="$(mktemp -d)/AppIcon.iconset"
           mkdir -p "$ICONSET"
           for sz in 16 32 64 128 256 512; do
-            sips -z "$sz" "$sz" assets/cinesub-studio-512.png --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+            sips -z "$sz" "$sz" assets/vellum-1024.png --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
           done
           cp "$ICONSET/icon_32x32.png" "$ICONSET/icon_16x16@2x.png"
           cp "$ICONSET/icon_64x64.png" "$ICONSET/icon_32x32@2x.png"
           cp "$ICONSET/icon_256x256.png" "$ICONSET/icon_128x128@2x.png"
           cp "$ICONSET/icon_512x512.png" "$ICONSET/icon_256x256@2x.png"
-          cp assets/cinesub-studio-512.png "$ICONSET/icon_512x512@2x.png"
+          cp assets/vellum-1024.png "$ICONSET/icon_512x512@2x.png"
           iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
           cat > "$APP/Contents/Info.plist" <<EOF
@@ -263,12 +264,12 @@ jobs:
           <plist version="1.0">
           <dict>
             <key>CFBundleDevelopmentRegion</key><string>en</string>
-            <key>CFBundleDisplayName</key><string>CineSub Studio</string>
-            <key>CFBundleExecutable</key><string>cinesub-studio</string>
+            <key>CFBundleDisplayName</key><string>Vellum</string>
+            <key>CFBundleExecutable</key><string>vellum</string>
             <key>CFBundleIconFile</key><string>AppIcon</string>
-            <key>CFBundleIdentifier</key><string>com.cinesub.studio</string>
+            <key>CFBundleIdentifier</key><string>com.vellum.app</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>CFBundleName</key><string>CineSub Studio</string>
+            <key>CFBundleName</key><string>Vellum</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>${VER}</string>
             <key>CFBundleVersion</key><string>${VER}</string>
@@ -278,11 +279,11 @@ jobs:
           </plist>
           EOF
 
-          DMG="dist/CineSub_Studio-${VER}-macos-arm64.dmg"
+          DMG="dist/Vellum-${VER}-macos-arm64.dmg"
           if [ -n "$APPLE_CERTIFICATE_BASE64" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
             echo "Signing with Apple Developer ID certificate..."
-            KC="$RUNNER_TEMP/cinesub-build.keychain-db"
-            P12="$RUNNER_TEMP/cinesub-cert.p12"
+            KC="$RUNNER_TEMP/vellum-build.keychain-db"
+            P12="$RUNNER_TEMP/vellum-cert.p12"
             echo "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$P12"
             security create-keychain -p "temp-pass" "$KC"
             security set-keychain-settings -lut 21600 "$KC"
@@ -292,7 +293,7 @@ jobs:
             security list-keychain -d user -s "$KC"
             codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$APP"
             ln -s /Applications dist/dmg-root/Applications
-            hdiutil create -volname "CineSub Studio ${VER}" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
+            hdiutil create -volname "Vellum ${VER}" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
             codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$DMG"
             if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
               xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
@@ -303,7 +304,7 @@ jobs:
             # Ad-hoc sign for Apple Silicon launch compatibility when Developer ID secrets are not set
             codesign --force --deep --sign - "$APP"
             ln -s /Applications dist/dmg-root/Applications
-            hdiutil create -volname "CineSub Studio ${VER}" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
+            hdiutil create -volname "Vellum ${VER}" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
           fi
           ls -lh "$DMG"
       - uses: actions/upload-artifact@v4
@@ -349,14 +350,14 @@ jobs:
               if m:
                   body = m.group(0).strip()
           if not body:
-              body = f"## CineSub Studio v{tag}\n\nSee [CHANGELOG.md](https://github.com/saadkhan2003/CineSub_Studio/blob/main/CHANGELOG.md) for full details."
+              body = f"## Vellum v{tag}\n\nSee [CHANGELOG.md](https://github.com/saadkhan2003/CineSub_Studio/blob/main/CHANGELOG.md) for full details."
           body += "\n\n---\n\n### Downloads & Checksums\n- **Linux:** `.deb` (Debian/Ubuntu), `.AppImage` (universal), or portable `.tar.gz`\n- **Windows:** `Setup.exe` installer or portable `.zip`\n- **macOS (Apple Silicon):** `.dmg`\n- Verify integrity with `SHA256SUMS`."
           out.write_text(body + "\n", encoding="utf-8")
           PY
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          name: "CineSub Studio ${{ github.ref_name }}"
+          name: "Vellum ${{ github.ref_name }}"
           body_path: artifacts/RELEASE_NOTES.md
           generate_release_notes: true
           files: |

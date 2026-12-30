@@ -1,0 +1,15 @@
+[package]
+name = "vellum-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Fast CLI frontend for Vellum"
+
+[[bin]]
+name = "vellum-cli"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+vellum-core = { path = "../vellum-core" }

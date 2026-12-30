@@ -1,0 +1,18 @@
+[package]
+name = "vellum-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native 120Hz GPU Desktop App for Vellum built with Rune"
+
+[[bin]]
+name = "vellum"
+path = "src/main.rs"
+
+[dependencies]
+vellum-core = { path = "../vellum-core" }
+rune.workspace = true
+rune-headless = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3.27"

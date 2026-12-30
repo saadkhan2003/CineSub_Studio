@@ -1,25 +1,27 @@
 <div align="center">
 
-# CineSub Studio
+![Vellum](assets/vellum-hero.png)
 
-**Native Rust + Vulkan GPU Subtitle, Localization & Broadcast Mastering Studio**
+# Vellum
+
+**Enterprise Native Rust + Vulkan GPU Subtitle, Localization & Broadcast Mastering Suite**
 
 [![CI](https://github.com/saadkhan2003/CineSub_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/saadkhan2003/CineSub_Studio/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/saadkhan2003/CineSub_Studio?display_name=tag&color=2563eb)](https://github.com/saadkhan2003/CineSub_Studio/releases/latest)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-10b981)](#download--installation)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6366f1)](LICENSE)
 
-*Local 99-language Whisper GPU transcription · Kim_Vocal_2 stem separation · 21-language AI localization & Living Series Memory · Live `libass` WYSIWYG `.ASS` Designer · 9:16 Word-Aligned Kinetic Karaoke · Hardware-accelerated MP4/MKV Mastering · Client Review Proof Sheets*
+*Local 99-language Whisper GPU transcription · Kim_Vocal_2 stem separation · 21-language AI localization & Living Series Memory · Enterprise `libass` WYSIWYG `.ASS` Designer (3D tilt/shear, bilingual tracks, safe guides, motion & karaoke) · Hardware-accelerated MP4/MKV Mastering · Client Review Proof Sheets*
 
 </div>
 
 ---
 
-## Why CineSub Studio?
+## Why Vellum?
 
-CineSub Studio is a single, self-contained native desktop application built in **Rust** for film subtitlers, localization studios, TV/drama translators, anime fansubbers, and short-form content creators (YouTube Shorts, TikTok, Instagram Reels).
+**Vellum** (formerly CineSub Studio) is a single, self-contained native desktop suite built in **Rust** for film subtitlers, localization studios, TV/drama translators, anime fansubbers, and short-form content creators (YouTube Shorts, TikTok, Instagram Reels).
 
-Unlike browser-based captioning tools with monthly usage caps or fragile Python scripts, CineSub Studio runs **100% natively on your GPU** (Vulkan on Linux/Windows, Apple Metal on macOS) with clean CPU fallback on any 64-bit PC or laptop.
+Unlike browser-based captioning tools with monthly usage caps or fragile Python scripts, Vellum runs **100% natively on your GPU** (Vulkan on Linux/Windows, Apple Metal on macOS) with clean CPU fallback on any 64-bit PC or laptop.
 
 ---
 
@@ -29,18 +31,18 @@ Grab the latest pre-built installer from **[GitHub Releases](https://github.com/
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **Linux (Debian / Ubuntu)** | `cinesub-studio_<ver>_amd64.deb` | Installs binary, desktop icon & app-menu entry (`sudo apt install ./cinesub-studio_*.deb`) |
-| **Linux (Universal)** | `CineSub_Studio-<ver>-x86_64.AppImage` | Single executable (`chmod +x *.AppImage && ./*.AppImage`) |
-| **Linux (Portable)** | `cinesub-studio-<ver>-linux-x86_64.tar.gz` | Extract & run `./cinesub-studio` |
-| **Windows 10/11 (x64)** | `CineSub_Studio-<ver>-Setup.exe` / `.zip` | 1-click installer or portable zip; auto CPU fallback if no Vulkan GPU |
-| **macOS (Apple Silicon)** | `CineSub_Studio-<ver>-macos-arm64.dmg` | Native arm64 Metal GPU acceleration |
+| **Linux (Debian / Ubuntu)** | `vellum_<ver>_amd64.deb` | Installs binary, icons & app-menu entry (`sudo apt install ./vellum_*.deb`; auto-replaces `cinesub-studio`) |
+| **Linux (Universal)** | `Vellum-<ver>-x86_64.AppImage` | Single executable (`chmod +x *.AppImage && ./*.AppImage`) |
+| **Linux (Portable)** | `vellum-v<ver>-linux-x86_64.tar.gz` | Extract & run `./bin/vellum` |
+| **Windows 10/11 (x64)** | `Vellum-<ver>-windows-x86_64-setup.exe` / `.zip` | 1-click NSIS installer or portable zip; auto CPU fallback if no Vulkan GPU |
+| **macOS (Apple Silicon)** | `Vellum-<ver>-macos-arm64.dmg` | Native arm64 Metal GPU acceleration |
 
-> **First-Run Setup:** On launch, open **Downloads & Setup** (or follow the interactive First-Run Wizard) to download your preferred Whisper model, Silero VAD, Kim_Vocal_2, and portable FFmpeg in 1 click—no Python, CUDA, or manual `PATH` configuration required.
+> **Seamless Upgrade:** Upgrading from CineSub Studio v1.x automatically migrates your settings, API keys, glossaries, series memory, saved projects, AI models, and managed FFmpeg binaries into Vellum's OS-standard folders with zero data loss.
 
 ### Built-In Auto-Updater
 
 1. Open **Settings → Paths & Shortcuts** (or click the **Notifications Bell → Check Updates**).
-2. CineSub Studio checks `https://api.github.com/repos/saadkhan2003/CineSub_Studio/releases/latest` (or a custom CDN `latest.json` URL).
+2. Vellum checks `https://api.github.com/repos/saadkhan2003/CineSub_Studio/releases/latest` (or a custom CDN `latest.json` URL).
 3. When a newer semantic version is available, an alert appears in the **Notifications Center** and in Settings.
 4. Click **Download Update** to stream the exact installer for your OS directly into **`~/Downloads/`** with live progress & optional SHA-256 verification, then automatically open your file manager to run it.
 
@@ -71,8 +73,9 @@ Grab the latest pre-built installer from **[GitHub Releases](https://github.com/
 - **Shot-Cut Markers & Audio Auto-Sync:** Detects video scene changes directly on the waveform as amber dashed markers with 1-click Snap-to-Shots and 2-point linear drift sync.
 - **Speaker Diarization & Bulk Actions:** Acoustic voice embedding clustering + 1-click `(M)` / `(F)` bulk speaker gender tagging.
 
-### 4. Live `libass` ASSA Designer & 9:16 Kinetic Karaoke
-- **1:1 WYSIWYG Canvas:** Drag, resize, rotate, adjust rounded opaque/unified box padding, shadows, outlines, and **Line Spacing (2-Line Gap)** (including negative pixel spacing to tighten tall Nastaleeq / Arabic fonts) with identical rendering in live preview and final FFmpeg MP4 burn-in.
+### 4. Enterprise `libass` ASSA Designer & 9:16 Kinetic Karaoke
+- **1:1 WYSIWYG Canvas + Broadcast Safe Guides:** Drag, resize, rotate, toggle Action-Safe (90%) / Title-Safe (80%) / Center Crosshair guides, type live custom test text, and inspect generated `[V4+ Styles]` `.ASS` code on the fly.
+- **Complete ASSA V4+ Styling Suite:** Live searchable installed fonts, independent Text/Outline/Box/Shadow/Box-Border colors & alpha opacities, **Text Stroke inside Box**, **Full-Width Cinema Bar**, **Line Spacing (2-Line Gap)**, 1-click Shadow presets, exact `Offset X / Y`, **3D Perspective Tilt (`\frx`/`\fry`) & Faux-Italic Shear (`\fax`/`\fay`)**, non-destructive Case Transform (`UPPER`/`Title`/`lower`), **Bilingual/Music/Speaker Track Styling**, 7 Motion Effects (`Fade`, `Glow`, `Pop-In`, `Slide Up`, `Typewriter`, `Karaoke \kf/\k`) with custom Fade-In/Out ms & `\be` edge softness, and 8 built-in commercial presets.
 - **Logo Watermark Studio:** Multi-layer PNG/WebP logos with drag/resize/rotate, start/end timing, and smooth fade-in/out.
 - **Vertical 9:16 Kinetic Karaoke (`.ASS` & MP4):** Frame-accurate active-word pop animations driven directly by Whisper word timestamps (`Hormozi Pop`, `Neon Glow`, `Cinema Clean`, `Urdu Vertical`).
 
@@ -105,7 +108,7 @@ Grab the latest pre-built installer from **[GitHub Releases](https://github.com/
 # Fast desktop release build (Linux)
 ./scripts/build.sh --offline
 
-# Full workspace release build (cinesub-studio + cinesub-cli)
+# Full workspace release build (vellum + vellum-cli)
 ./scripts/build.sh --all --offline
 
 # Or standard Cargo build on any OS
@@ -114,14 +117,14 @@ cargo build --release --workspace
 # Run full workspace unit test suite
 cargo test --release --workspace
 
-# Launch CineSub Studio
-./bin/cinesub-studio
+# Launch Vellum
+./bin/vellum
 ```
 
 ### Headless CLI Usage
 
 ```bash
-./bin/cinesub-cli transcribe episode.mp4 --model models/ggml-large-v3-turbo-q5_0.bin --format all
+./bin/vellum-cli transcribe episode.mp4 --model models/ggml-large-v3-turbo-q5_0.bin --format all
 ```
 
 ---
@@ -129,16 +132,16 @@ cargo test --release --workspace
 ## Workspace Architecture
 
 ```text
-cinesub-studio/
+vellum/
 ├── crates/
-│   ├── cinesub-core/       # Core engine: Whisper Vulkan/Metal, Silero VAD, Kim_Vocal_2,
+│   ├── vellum-core/        # Core engine: Whisper Vulkan/Metal, Silero VAD, Kim_Vocal_2,
 │   │                       # AI translation & Living Series Memory, .ASS/libass renderer,
 │   │                       # 9:16 karaoke, QC/consistency auditor, client HTML/CSV export,
 │   │                       # FFmpeg hardware mastering, 4-tier storage & auto-updater
-│   ├── cinesub-desktop/    # Native Rune GPU desktop UI (12 studio pages, 9 layouts,
-│   │                       # NLE waveform, WYSIWYG ASSA canvas, dynamic Notifications Center)
-│   └── cinesub-cli/        # Headless CLI for scripting & automation
-├── assets/                 # App icons & bundled Arabic/Urdu fallback fonts
+│   ├── vellum-desktop/     # Native Rune GPU desktop UI (12 studio pages, 9 layouts,
+│   │                       # NLE waveform, Enterprise ASSA Designer, dynamic Notifications Center)
+│   └── vellum-cli/         # Headless CLI for scripting & automation
+├── assets/                 # Vellum icon suite (SVG/PNG/ICO), hero banner, NSIS art & fonts
 ├── scripts/                # Build, desktop installer, .deb / .AppImage / release packagers
 └── .github/workflows/      # Automated CI tests + Linux/Windows/macOS release pipeline
 ```
@@ -147,14 +150,14 @@ cinesub-studio/
 
 ## Storage & Diagnostics
 
-CineSub Studio follows OS-standard 4-tier storage (configurable in **Settings → Paths & Shortcuts**):
+Vellum follows OS-standard 4-tier storage (configurable in **Settings → Paths & Shortcuts**):
 
 | Tier | Linux Path | Contents | Lifecycle |
 | --- | --- | --- | --- |
-| **Config** | `~/.config/cinesub-studio/` | `settings.json`, `custom_bibles.json`, `series_memory/`, `tm_cache.json` | Permanent |
-| **User Data** | `~/.local/share/cinesub-studio/` | Saved projects (`projects/`), managed portable FFmpeg (`bin/`) | Permanent (explicit Save only) |
-| **Cache** | `~/.cache/cinesub-studio/` | Unsaved crash drafts (`drafts/`), thumbnails, 10s previews, `logs/crash.log` | Auto-pruned by retention policy |
-| **Scratch** | `<temp>/cinesub-studio/run_<pid>/` | Transient WAV/FFmpeg work files | RAII auto-deleted on drop/exit |
+| **Config** | `~/.config/vellum/` | `settings.json`, `custom_bibles.json`, `series_memory/`, `tm_cache.json` | Permanent |
+| **User Data** | `~/.local/share/vellum/` | Saved projects (`projects/`), managed portable FFmpeg (`bin/`) | Permanent (explicit Save only) |
+| **Cache** | `~/.cache/vellum/` | Unsaved crash drafts (`drafts/`), thumbnails, 10s previews, `logs/crash.log` | Auto-pruned by retention policy |
+| **Scratch** | `<temp>/vellum/run_<pid>/` | Transient WAV/FFmpeg work files | RAII auto-deleted on drop/exit |
 
 Need to report a bug? Open **Settings → Paths & Shortcuts → Copy Diagnostics** to copy a privacy-safe system, GPU, storage, and crash-log summary to your clipboard.
 

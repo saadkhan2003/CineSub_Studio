@@ -1,6 +1,9 @@
 # Rust build outputs & local binaries
 /target/
 /dist/
+/bin/vellum
+/bin/vellum-cli
+/bin/libwebgpu_dawn.so
 /bin/cinesub-studio
 /bin/cinesub-cli
 *.new

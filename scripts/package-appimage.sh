@@ -6,10 +6,10 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(grep '^version' "$ROOT_DIR/Cargo.toml" | head -n1 | cut -d'"' -f2)"
 ARCH="$(uname -m)"
 OUT_DIR="${OUT_DIR:-$ROOT_DIR/dist}"
-APPDIR="$(mktemp -d)/CineSub_Studio.AppDir"
+APPDIR="$(mktemp -d)/Vellum.AppDir"
 trap 'rm -rf "$(dirname "$APPDIR")"' EXIT
 
-if [ ! -x "$ROOT_DIR/bin/cinesub-studio" ] || [ ! -x "$ROOT_DIR/bin/cinesub-cli" ]; then
+if [ ! -x "$ROOT_DIR/bin/vellum" ] || [ ! -x "$ROOT_DIR/bin/vellum-cli" ]; then
   "$ROOT_DIR/scripts/build.sh" --all --offline
 fi
 
@@ -18,36 +18,36 @@ mkdir -p \
   "$APPDIR/usr/bin" \
   "$APPDIR/usr/share/applications" \
   "$APPDIR/usr/share/icons/hicolor/256x256/apps" \
-  "$APPDIR/usr/share/cinesub-studio/assets"
+  "$APPDIR/usr/share/vellum/assets"
 
-install -m 0755 "$ROOT_DIR/bin/cinesub-studio" "$APPDIR/usr/bin/cinesub-studio"
-install -m 0755 "$ROOT_DIR/bin/cinesub-cli" "$APPDIR/usr/bin/cinesub-cli"
-install -m 0644 "$ROOT_DIR/assets/cinesub-studio-256.png" "$APPDIR/cinesub-studio.png"
-install -m 0644 "$ROOT_DIR/assets/cinesub-studio-256.png" \
-  "$APPDIR/usr/share/icons/hicolor/256x256/apps/cinesub-studio.png"
-cp -r "$ROOT_DIR/assets/"* "$APPDIR/usr/share/cinesub-studio/assets/"
+install -m 0755 "$ROOT_DIR/bin/vellum" "$APPDIR/usr/bin/vellum"
+install -m 0755 "$ROOT_DIR/bin/vellum-cli" "$APPDIR/usr/bin/vellum-cli"
+install -m 0644 "$ROOT_DIR/assets/vellum-256.png" "$APPDIR/vellum.png"
+install -m 0644 "$ROOT_DIR/assets/vellum-256.png" \
+  "$APPDIR/usr/share/icons/hicolor/256x256/apps/vellum.png"
+cp -r "$ROOT_DIR/assets/"* "$APPDIR/usr/share/vellum/assets/"
 
-cat > "$APPDIR/cinesub-studio.desktop" <<EOF
+cat > "$APPDIR/vellum.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=CineSub Studio
-Comment=Commercial Vulkan GPU Subtitle, AI Localization & Mastering Studio
-Exec=cinesub-studio %F
-Icon=cinesub-studio
+Name=Vellum
+Comment=Enterprise Vulkan GPU Subtitle, AI Localization & Mastering Suite
+Exec=vellum %F
+Icon=vellum
 Categories=AudioVideo;Video;AudioVideoEditing;
-StartupWMClass=cinesub-studio
+StartupWMClass=vellum
 EOF
-cp "$APPDIR/cinesub-studio.desktop" "$APPDIR/usr/share/applications/"
+cp "$APPDIR/vellum.desktop" "$APPDIR/usr/share/applications/"
 
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env bash
 HERE="$(dirname "$(readlink -f "$0")")"
 export PATH="$HERE/usr/bin:$PATH"
-exec "$HERE/usr/bin/cinesub-studio" "$@"
+exec "$HERE/usr/bin/vellum" "$@"
 EOF
 chmod +x "$APPDIR/AppRun"
 
-APPIMAGE_OUT="$OUT_DIR/CineSub_Studio-${VERSION}-${ARCH}.AppImage"
+APPIMAGE_OUT="$OUT_DIR/Vellum-${VERSION}-${ARCH}.AppImage"
 if command -v appimagetool >/dev/null 2>&1; then
   SIGN_ARGS=()
   if [ -n "${GPG_KEY_ID:-}" ]; then
@@ -57,7 +57,7 @@ if command -v appimagetool >/dev/null 2>&1; then
   (cd "$OUT_DIR" && sha256sum "$(basename "$APPIMAGE_OUT")" > SHA256SUMS.appimage)
   echo "Built AppImage: $APPIMAGE_OUT"
 else
-  TAR_OUT="$OUT_DIR/CineSub_Studio-${VERSION}-linux-${ARCH}-AppDir.tar.gz"
+  TAR_OUT="$OUT_DIR/Vellum-${VERSION}-linux-${ARCH}-AppDir.tar.gz"
   tar -C "$(dirname "$APPDIR")" -czf "$TAR_OUT" "$(basename "$APPDIR")"
   (cd "$OUT_DIR" && sha256sum "$(basename "$TAR_OUT")" > SHA256SUMS.appdir)
   echo "appimagetool not installed locally; packaged portable AppDir archive: $TAR_OUT"

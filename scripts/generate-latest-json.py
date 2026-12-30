@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates unified SHA256SUMS and multi-platform latest.json for CineSub Studio releases."""
+"""Generates unified SHA256SUMS and multi-platform latest.json for Vellum releases."""
 import hashlib
 import json
 import os
@@ -36,7 +36,7 @@ def main() -> None:
         "version": version,
         "published_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "html_url": f"https://github.com/{repo}/releases/tag/{tag}",
-        "notes": f"CineSub Studio {tag} — Multi-Platform Commercial Release (Linux .deb/.AppImage, Windows .exe/.zip, macOS .dmg)",
+        "notes": f"Vellum {tag} — Multi-Platform Enterprise Release (Linux .deb/.AppImage, Windows .exe/.zip, macOS .dmg)",
         "checksums": {},
     }
 

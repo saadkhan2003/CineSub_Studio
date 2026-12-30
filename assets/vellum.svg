@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131B2E"/>
+      <stop offset="55%" stop-color="#0B101D"/>
+      <stop offset="100%" stop-color="#070A12"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="256" cy="185" r="245" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#2563EB" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#070A12" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="256" y1="16" x2="256" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="35%" stop-color="#93C5FD" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="wingLeft" x1="110" y1="112" x2="262" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="48%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="wingRight" x1="402" y1="112" x2="250" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="55%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+    <linearGradient id="foldShade" x1="226" y1="305" x2="288" y2="388" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060D1E" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#060D1E" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#glow)"/>
+  <rect x="18" y="18" width="476" height="476" rx="110" fill="none" stroke="url(#rim)" stroke-width="3.5"/>
+  <path d="M 128 24 H 384 C 440 24 488 72 488 128 V 156 C 420 112 340 94 256 94 C 172 94 92 112 24 156 V 128 C 24 72 72 24 128 24 Z" fill="#FFFFFF" fill-opacity="0.035"/>
+  <!-- Right ascending ribbon wing -->
+  <polygon points="334,112 412,112 292,396 220,396" fill="url(#wingRight)"/>
+  <!-- Precision fold shadow -->
+  <polygon points="220,396 292,396 312,348 240,348" fill="url(#foldShade)"/>
+  <!-- Left descending luminous crystal ribbon wing -->
+  <polygon points="100,112 178,112 292,396 220,396" fill="url(#wingLeft)"/>
+  <!-- Specular highlight -->
+  <polyline points="103,115 175,115 288,392" fill="none" stroke="#E0F2FE" stroke-opacity="0.58" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Dual precision subtitle track bars -->
+  <rect x="192" y="432" width="80" height="11" rx="5.5" fill="#38BDF8"/>
+  <rect x="282" y="432" width="38" height="11" rx="5.5" fill="#94A3B8" fill-opacity="0.55"/>
+</svg>

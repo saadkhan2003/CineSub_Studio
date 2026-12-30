@@ -9,7 +9,7 @@ OUT_DIR="${OUT_DIR:-$ROOT_DIR/dist}"
 PKG_DIR="$(mktemp -d)"
 trap 'rm -rf "$PKG_DIR"' EXIT
 
-if [ ! -x "$ROOT_DIR/bin/cinesub-studio" ] || [ ! -x "$ROOT_DIR/bin/cinesub-cli" ]; then
+if [ ! -x "$ROOT_DIR/bin/vellum" ] || [ ! -x "$ROOT_DIR/bin/vellum-cli" ]; then
   echo "Building release binaries first..."
   "$ROOT_DIR/scripts/build.sh" --all --offline
 fi
@@ -19,49 +19,61 @@ mkdir -p \
   "$PKG_DIR/DEBIAN" \
   "$PKG_DIR/usr/bin" \
   "$PKG_DIR/usr/share/applications" \
+  "$PKG_DIR/usr/share/icons/hicolor/64x64/apps" \
+  "$PKG_DIR/usr/share/icons/hicolor/128x128/apps" \
   "$PKG_DIR/usr/share/icons/hicolor/256x256/apps" \
-  "$PKG_DIR/usr/share/cinesub-studio/assets"
+  "$PKG_DIR/usr/share/icons/hicolor/512x512/apps" \
+  "$PKG_DIR/usr/share/icons/hicolor/scalable/apps" \
+  "$PKG_DIR/usr/share/vellum/assets"
 
-install -m 0755 "$ROOT_DIR/bin/cinesub-studio" "$PKG_DIR/usr/bin/cinesub-studio"
-install -m 0755 "$ROOT_DIR/bin/cinesub-cli" "$PKG_DIR/usr/bin/cinesub-cli"
-install -m 0644 "$ROOT_DIR/assets/cinesub-studio-256.png" \
-  "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/cinesub-studio.png"
-cp -r "$ROOT_DIR/assets/"* "$PKG_DIR/usr/share/cinesub-studio/assets/"
+install -m 0755 "$ROOT_DIR/bin/vellum" "$PKG_DIR/usr/bin/vellum"
+install -m 0755 "$ROOT_DIR/bin/vellum-cli" "$PKG_DIR/usr/bin/vellum-cli"
+for sz in 64 128 256 512; do
+  [ -f "$ROOT_DIR/assets/vellum-${sz}.png" ] && install -m 0644 \
+    "$ROOT_DIR/assets/vellum-${sz}.png" \
+    "$PKG_DIR/usr/share/icons/hicolor/${sz}x${sz}/apps/vellum.png"
+done
+[ -f "$ROOT_DIR/assets/vellum.svg" ] && install -m 0644 \
+  "$ROOT_DIR/assets/vellum.svg" \
+  "$PKG_DIR/usr/share/icons/hicolor/scalable/apps/vellum.svg"
+cp -r "$ROOT_DIR/assets/"* "$PKG_DIR/usr/share/vellum/assets/"
 
-cat > "$PKG_DIR/usr/share/applications/cinesub-studio.desktop" <<EOF
+cat > "$PKG_DIR/usr/share/applications/vellum.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=CineSub Studio
-GenericName=Cinema Subtitle & AI Localization Studio
+Name=Vellum
+GenericName=Enterprise Subtitle & Localization Suite
 Comment=Vulkan GPU transcription, AI translation, Speaker Diarization, .ASS Designer & MP4 Mastering
-Exec=/usr/bin/cinesub-studio %F
-Icon=cinesub-studio
+Exec=/usr/bin/vellum %F
+Icon=vellum
 Terminal=false
 Categories=AudioVideo;Video;AudioVideoEditing;
-StartupWMClass=cinesub-studio
-MimeType=video/mp4;video/x-matroska;video/webm;application/x-subrip;
+StartupWMClass=vellum
+MimeType=video/mp4;video/x-matroska;video/webm;application/x-subrip;text/x-ssa;
 EOF
 
 INSTALLED_KB="$(du -sk "$PKG_DIR/usr" | awk '{print $1}')"
 cat > "$PKG_DIR/DEBIAN/control" <<EOF
-Package: cinesub-studio
+Package: vellum
 Version: ${VERSION}
 Section: video
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_KB}
-Maintainer: CineSub Studio <releases@cinesub.studio>
+Replaces: cinesub-studio
+Conflicts: cinesub-studio
+Maintainer: Vellum <releases@vellum.studio>
 Homepage: https://github.com/saadkhan2003/CineSub_Studio
 Depends: libc6, libvulkan1, libass9
 Recommends: ffmpeg, mpv, zenity
-Description: Commercial Vulkan GPU Subtitle, AI Localization & Mastering Studio
- Native Rust + Vulkan GPU desktop studio for movies, Hollywood films, and TV series.
- Includes Whisper GPU transcription, vocal/music separation, Speaker Diarization,
- Living Series Memory, Watch Folder automation, broadcast .ASS styling, and MP4 burn-in.
+Description: Enterprise Vulkan GPU Subtitle, AI Localization & Mastering Suite
+ Native Rust + Vulkan GPU desktop suite for cinema, broadcast, and global streaming.
+ Includes 99-language Whisper GPU transcription, vocal/music separation, Speaker Diarization,
+ Living Series Memory, Watch Folder automation, broadcast .ASS Designer, and MP4 burn-in.
 EOF
 
-DEB_FILE="$OUT_DIR/cinesub-studio_${VERSION}_${ARCH}.deb"
+DEB_FILE="$OUT_DIR/vellum_${VERSION}_${ARCH}.deb"
 dpkg-deb --build --root-owner-group "$PKG_DIR" "$DEB_FILE"
 
 SHA="$(sha256sum "$DEB_FILE" | awk '{print $1}')"
@@ -77,7 +89,7 @@ cat > "$OUT_DIR/latest.json" <<EOF
   "version": "${VERSION}",
   "published_at": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
   "html_url": "https://github.com/saadkhan2003/CineSub_Studio/releases/tag/v${VERSION}",
-  "notes": "CineSub Studio v${VERSION} — Commercial Release",
+  "notes": "Vellum v${VERSION} — Enterprise Release",
   "linux_deb_url": "https://github.com/saadkhan2003/CineSub_Studio/releases/download/v${VERSION}/$(basename "$DEB_FILE")",
   "sha256": "${SHA}"
 }

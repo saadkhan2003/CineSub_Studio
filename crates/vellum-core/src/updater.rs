@@ -240,6 +240,9 @@ pub fn download_update_asset(
     cancel: Option<&AtomicBool>,
     mut on_progress: impl FnMut(f32, u64, u64),
 ) -> Result<PathBuf> {
+    if cancel.is_some_and(|c| c.load(AtomicOrd::Relaxed)) {
+        bail!("Update download cancelled by user.");
+    }
     if release.asset_url.trim().is_empty() {
         bail!("Release {} has no downloadable binary asset for this OS.", release.tag_name);
     }
@@ -450,5 +453,23 @@ mod tests {
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn cancelled_update_download_stops_before_network() {
+        let rel = ReleaseInfo {
+            version: "9.9.9".to_string(),
+            tag_name: "v9.9.9".to_string(),
+            notes: String::new(),
+            published_at: String::new(),
+            html_url: String::new(),
+            asset_name: "test.bin".to_string(),
+            asset_url: "https://example.invalid/test.bin".to_string(),
+            asset_size: 0,
+            expected_sha256: None,
+        };
+        let cancel = AtomicBool::new(true);
+        let err = download_update_asset(&rel, Some(&cancel), |_, _, _| {}).unwrap_err();
+        assert!(err.to_string().to_ascii_lowercase().contains("cancel"));
     }
 }

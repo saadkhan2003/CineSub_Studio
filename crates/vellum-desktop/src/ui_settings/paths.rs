@@ -355,23 +355,23 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                                     .color(p.fg_secondary),
                                 ),
                         )
-                        .child(
+                        .child(if s.update_downloading {
+                            ui::button_sm(
+                                p,
+                                "btn-cancel-update",
+                                "Cancel Download",
+                                BtnVariant::Destructive,
+                            )
+                            .on_press(|s: &mut State| s.cancel_update_download())
+                        } else {
                             ui::button_sm(
                                 p,
                                 "btn-dl-update",
-                                if s.update_downloading {
-                                    "Downloading..."
-                                } else {
-                                    "⬇ Download Installer"
-                                },
-                                if s.update_downloading {
-                                    BtnVariant::Disabled
-                                } else {
-                                    BtnVariant::Primary
-                                },
+                                "⬇ Download Installer",
+                                BtnVariant::Primary,
                             )
-                            .on_press(|s: &mut State| s.start_download_update()),
-                        ),
+                            .on_press(|s: &mut State| s.start_download_update())
+                        }),
                 );
             }
             rel_card.child(

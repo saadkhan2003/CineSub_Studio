@@ -13,23 +13,48 @@ struct LiveAlert {
     settings_tab: Option<SettingsTab>,
     severity: NotifLevel,
     action_label: Option<&'static str>,
+    action_variant: BtnVariant,
+    progress: Option<f32>,
 }
 
 fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
     let mut alerts = Vec::new();
 
     if let Some(ref rel) = s.update_available {
-        if !s.dismissed_live_alerts.contains("update") {
-            alerts.push(LiveAlert {
-                dismiss_key: "update",
-                icon: Icon::Downloads,
-                title: format!("Update {} available", rel.tag_name),
-                subtitle: format!("{} · downloads to ~/Downloads", rel.asset_name),
-                target: NavPage::Settings,
-                settings_tab: Some(SettingsTab::Paths),
-                severity: NotifLevel::Info,
-                action_label: if s.update_downloading { None } else { Some("Download") },
-            });
+        if s.update_downloading || !s.dismissed_live_alerts.contains("update") {
+            if s.update_downloading {
+                alerts.push(LiveAlert {
+                    dismiss_key: "update",
+                    icon: Icon::Downloads,
+                    title: format!("Downloading Vellum {}", rel.tag_name),
+                    subtitle: s.update_status.clone().unwrap_or_else(|| {
+                        format!(
+                            "{:.0}% downloaded · {}",
+                            s.update_download_pct * 100.0,
+                            rel.asset_name
+                        )
+                    }),
+                    target: NavPage::Settings,
+                    settings_tab: Some(SettingsTab::Paths),
+                    severity: NotifLevel::Info,
+                    action_label: Some("Cancel"),
+                    action_variant: BtnVariant::Destructive,
+                    progress: Some(s.update_download_pct),
+                });
+            } else {
+                alerts.push(LiveAlert {
+                    dismiss_key: "update",
+                    icon: Icon::Downloads,
+                    title: format!("Update {} available", rel.tag_name),
+                    subtitle: format!("{} · downloads to ~/Downloads", rel.asset_name),
+                    target: NavPage::Settings,
+                    settings_tab: Some(SettingsTab::Paths),
+                    severity: NotifLevel::Info,
+                    action_label: Some("Download"),
+                    action_variant: BtnVariant::AccentSoft,
+                    progress: None,
+                });
+            }
         }
     }
 
@@ -48,6 +73,8 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
             settings_tab: None,
             severity: NotifLevel::Warning,
             action_label: Some("Save"),
+            action_variant: BtnVariant::AccentSoft,
+            progress: None,
         });
     }
 
@@ -69,6 +96,8 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
                 NotifLevel::Warning
             },
             action_label: Some("Fix QC"),
+            action_variant: BtnVariant::AccentSoft,
+            progress: None,
         });
     }
 
@@ -90,6 +119,8 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
             settings_tab: None,
             severity: NotifLevel::Error,
             action_label: None,
+            action_variant: BtnVariant::AccentSoft,
+            progress: None,
         });
     }
 
@@ -108,6 +139,8 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
             settings_tab: None,
             severity: NotifLevel::Error,
             action_label: Some("Setup"),
+            action_variant: BtnVariant::AccentSoft,
+            progress: None,
         });
     }
 
@@ -122,6 +155,8 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
             settings_tab: None,
             severity: NotifLevel::Info,
             action_label: None,
+            action_variant: BtnVariant::AccentSoft,
+            progress: None,
         });
     }
 
@@ -350,6 +385,26 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                 let target = a.target;
                 let stab = a.settings_tab;
                 let dkey = a.dismiss_key;
+                let action_variant = a.action_variant;
+                let progress = a.progress;
+                let mut text_col = col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .clip_x()
+                    .gap(2.0)
+                    .child(
+                        text(a.title)
+                            .font(rune::tok::TextStyle::new(p.fs(12.0), 600.0))
+                            .color(p.fg),
+                    )
+                    .child(
+                        text(a.subtitle)
+                            .font(rune::tok::TextStyle::new(p.fs(10.3), 400.0))
+                            .color(p.fg_muted),
+                    );
+                if let Some(pct) = progress {
+                    text_col = text_col.child(ui::progress_bar(p, pct, p.accent, 5.0));
+                }
                 let mut r = row()
                     .key(format!("notif-live-{dkey}-{idx}"))
                     .w_full()
@@ -377,23 +432,7 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                             .fill(avatar_bg)
                             .child(icon_el(a.icon, p.sz(14.5), avatar_fg)),
                     )
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .clip_x()
-                            .gap(2.0)
-                            .child(
-                                text(a.title)
-                                    .font(rune::tok::TextStyle::new(p.fs(12.0), 600.0))
-                                    .color(p.fg),
-                            )
-                            .child(
-                                text(a.subtitle)
-                                    .font(rune::tok::TextStyle::new(p.fs(10.3), 400.0))
-                                    .color(p.fg_muted),
-                            ),
-                    );
+                    .child(text_col);
 
                 if let Some(act_lbl) = a.action_label {
                     r = r.child(
@@ -401,11 +440,15 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                             p,
                             format!("notif-act-{dkey}"),
                             act_lbl,
-                            BtnVariant::AccentSoft,
+                            action_variant,
                         )
                         .h(p.sz(24.0))
                         .px(8.0)
                         .on_press(move |s: &mut State| {
+                            if dkey == "update" && s.update_downloading {
+                                s.cancel_update_download();
+                                return;
+                            }
                             s.sidebar_notifs_open = false;
                             match dkey {
                                 "qc" => {

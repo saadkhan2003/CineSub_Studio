@@ -353,6 +353,8 @@ pub struct State {
     pub update_available: Option<vellum_core::updater::ReleaseInfo>,
     pub update_downloading: bool,
     pub update_download_pct: f32,
+    pub update_cancel: Option<Arc<AtomicBool>>,
+    pub update_auto_check_started: bool,
     pub update_rx: Option<Receiver<BgMessage>>,
 
     // Global Studio: Onboarding, Interactive Walkthrough Tour, Dropdowns, Multi-Language & HW Encoders
@@ -768,6 +770,8 @@ impl State {
             update_available: None,
             update_downloading: false,
             update_download_pct: 0.0,
+            update_cancel: None,
+            update_auto_check_started: false,
             update_rx: None,
             onboarding_open,
             onboarding_step: 0,

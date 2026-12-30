@@ -690,6 +690,38 @@ fn scene_sidebar_notifs(s: &mut State) {
     });
 }
 
+fn update_downloading_release() -> vellum_core::updater::ReleaseInfo {
+    vellum_core::updater::ReleaseInfo {
+        version: "2.0.2".to_string(),
+        tag_name: "v2.0.2".to_string(),
+        notes: "Fixed HTTPS update checks and downloads".to_string(),
+        published_at: "2026-12-30".to_string(),
+        html_url: "https://github.com/saadkhan2003/Vellum/releases/tag/v2.0.2".to_string(),
+        asset_name: "Vellum-2.0.2-x86_64.AppImage".to_string(),
+        asset_url: String::new(),
+        asset_size: 0,
+        expected_sha256: None,
+    }
+}
+
+fn scene_update_downloading(s: &mut State) {
+    scene_settings(s);
+    s.settings_tab = SettingsTab::Paths;
+    s.update_available = Some(update_downloading_release());
+    s.update_downloading = true;
+    s.update_download_pct = 0.42;
+    s.update_status = Some("Downloading update: 23.4 / 55.6 MB (42%)".to_string());
+}
+
+fn scene_update_downloading_notifs(s: &mut State) {
+    scene_sidebar_notifs(s);
+    s.update_available = Some(update_downloading_release());
+    s.update_downloading = true;
+    s.update_download_pct = 0.42;
+    s.update_status = Some("Downloading update: 23.4 / 55.6 MB (42%)".to_string());
+    s.sidebar_notifs_open = true;
+}
+
 fn scene_sidebar_ctrl(s: &mut State) {
     scene_sidebar_notifs(s);
     s.shortcut_hints_held = true;
@@ -756,6 +788,8 @@ fn main() {
             ("settings_dd_light", scene_settings_dd_light),
             ("dashboard_dd", scene_dashboard_dd),
             ("sidebar_notifs", scene_sidebar_notifs),
+            ("update_downloading", scene_update_downloading),
+            ("update_downloading_notifs", scene_update_downloading_notifs),
             ("sidebar_ctrl", scene_sidebar_ctrl),
             ("sidebar_drawer", scene_sidebar_drawer),
         ],

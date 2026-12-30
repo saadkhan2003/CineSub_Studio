@@ -5,6 +5,7 @@ use vellum_core::speaker::{
 use vellum_core::updater::{check_for_updates, download_update_asset};
 use vellum_core::watch_folder::{default_watch_folder_path, move_to_processed};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
 impl State {
@@ -244,9 +245,13 @@ impl State {
         if self.update_checking || self.update_downloading {
             return;
         }
+        self.update_auto_check_started = true;
         let manifest = self.update_manifest_input.text.trim().to_string();
-        self.settings.update_manifest_url = manifest.clone();
-        self.settings_dirty = true;
+        if self.settings.update_manifest_url != manifest {
+            self.settings.update_manifest_url = manifest.clone();
+            self.settings_dirty = true;
+        }
+        self.dismissed_live_alerts.remove("update");
         let repo = self.settings.update_github_repo.clone();
         let cur_ver = env!("CARGO_PKG_VERSION").to_string();
 
@@ -284,6 +289,9 @@ impl State {
         self.update_downloading = true;
         self.update_download_pct = 0.02;
         self.update_status = Some(format!("Downloading {}...", rel.asset_name));
+        self.dismissed_live_alerts.remove("update");
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.update_cancel = Some(Arc::clone(&cancel));
         let (tx, rx) = mpsc::channel();
         self.update_rx = Some(rx);
         let waker = Arc::clone(&self.waker);
@@ -297,7 +305,7 @@ impl State {
                 }
             };
             let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                download_update_asset(&rel, None, |pct, got, total| {
+                download_update_asset(&rel, Some(cancel.as_ref()), |pct, got, total| {
                     let _ = tx.send(BgMessage::UpdateDownloadProgress { pct, got, total });
                     notify();
                 })
@@ -309,5 +317,15 @@ impl State {
             let _ = tx.send(BgMessage::UpdateDownloadDone(res));
             notify();
         });
+    }
+
+    pub fn cancel_update_download(&mut self) {
+        if !self.update_downloading {
+            return;
+        }
+        if let Some(flag) = &self.update_cancel {
+            flag.store(true, Ordering::Relaxed);
+            self.update_status = Some("Cancelling update download...".to_string());
+        }
     }
 }

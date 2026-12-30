@@ -115,6 +115,14 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
 
+    // Automatically check GitHub Releases shortly after launch so update alerts
+    // appear in the Notifications Center without a manual click.
+    if !s.update_auto_check_started && now >= 2.0 && !s.update_checking && !s.update_downloading {
+        s.update_auto_check_started = true;
+        s.start_check_for_updates();
+        changed = true;
+    }
+
     // Drain background GitHub Releases / CDN Auto-Updater channel
     let mut update_done = false;
     let mut open_update_path: Option<std::path::PathBuf> = None;
@@ -192,6 +200,12 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                             ));
                             open_update_path = Some(path);
                         }
+                        Err(e) if e.to_ascii_lowercase().contains("cancel") => {
+                            let msg = "Update download cancelled.".to_string();
+                            s.update_status = Some(msg.clone());
+                            s.toast = Some(msg);
+                            s.update_download_pct = 0.0;
+                        }
                         Err(e) => {
                             s.update_status = Some(format!("Update download failed: {e}"));
                             s.toast = Some(format!("Update download failed: {e}"));
@@ -204,6 +218,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     }
     if update_done {
         s.update_rx = None;
+        s.update_cancel = None;
     }
     for (title, detail, lvl) in update_notifs {
         s.push_settings_notification(title, detail, lvl, super::SettingsTab::Paths);

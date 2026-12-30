@@ -1,7 +1,7 @@
 use super::dropdown::{DropdownKind, select_trigger};
 use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
-use crate::state::{NavPage, QueueItemStatus, State, shorten_gpu};
+use crate::state::{JobStatus, NavPage, QueueItemStatus, State, shorten_gpu};
 use vellum_core::ytdl::{UrlQuality, detect_js_runtime, resolve_ytdlp_bin};
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 
@@ -670,13 +670,22 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
         );
     }
 
-    if let Some(setup_b) = setup_missing_banner(s, p) {
+    let transcription_issue = if s.is_running() || matches!(s.status, JobStatus::DownloadError { .. }) {
+        None
+    } else {
+        s.transcription_setup_issue()
+    };
+    if let Some(issue) = transcription_issue {
+        content = content.child(super::setup_issue_banner(s, p, issue));
+    } else if let Some(setup_b) = setup_missing_banner(s, p) {
         content = content.child(setup_b);
     }
 
     content = content.child(kpi_row).child(url_card);
 
-    if let Some(banner) = job_status_banner(s, p) {
+    if !(transcription_issue.is_some() && matches!(s.status, JobStatus::SetupRequired(_)))
+        && let Some(banner) = job_status_banner(s, p)
+    {
         content = content.child(banner);
     }
 
@@ -692,7 +701,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
 }
 
 pub(super) fn setup_missing_banner(s: &State, p: &Palette) -> Option<El> {
-    if s.deps.is_fully_ready() || s.download_running {
+    if s.deps.is_fully_ready() || s.is_running() || s.transcription_setup_issue().is_some() {
         return None;
     }
     let missing = s.deps.missing_core_ids();

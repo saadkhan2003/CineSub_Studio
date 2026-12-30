@@ -604,25 +604,6 @@ impl AppSettings {
     }
 
     pub fn resolve_model_path(&self, project_root: &Path, raw: &str) -> PathBuf {
-        let p = PathBuf::from(raw.trim());
-        if p.is_absolute() {
-            return p;
-        }
-        let local = project_root.join(&p);
-        if local.is_file() {
-            return local;
-        }
-        // Check OS-standard Tier 2 App Data models directory (`~/.local/share/vellum/models`)
-        let fname = p.file_name().unwrap_or_else(|| p.as_os_str());
-        let data_model = vellum_core::storage::models_dir().join(fname);
-        if data_model.is_file() {
-            return data_model;
-        }
-        // Default new downloads to local workspace models dir when writable, else Tier 2 data models dir
-        if project_root.join("models").is_dir() {
-            local
-        } else {
-            data_model
-        }
+        vellum_core::downloads::resolve_model_path(project_root, Path::new(raw.trim()))
     }
 }

@@ -7,6 +7,7 @@ mod glossaries;
 mod glossary_scout;
 pub mod icons;
 mod inspector;
+mod job_feedback;
 mod monitor;
 mod multilang_card;
 mod notifications;
@@ -21,4 +22,5 @@ mod waveform;
 mod waveform_render;
 
 pub use monitor::video_scrubber_bar;
+pub(crate) use job_feedback::{download_error_banner, job_error_banner, setup_issue_banner};
 pub use shell::view;

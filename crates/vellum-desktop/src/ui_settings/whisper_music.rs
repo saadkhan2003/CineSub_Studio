@@ -41,12 +41,7 @@ pub(super) fn tab_whisper_music(s: &State, p: &Palette, compact: bool) -> El {
                 .unwrap_or("Custom GGML Model")
                 .to_string()
         });
-    let active_wh_ready = active_wh_id
-        .map(|id| s.deps.whisper_health(id).installed)
-        .unwrap_or_else(|| {
-            std::path::Path::new(&s.settings.whisper_model_path).is_file()
-                || s.project_root.join(&s.settings.whisper_model_path).is_file()
-        });
+    let active_wh_ready = s.deps.active_whisper.installed;
     let model_dd = select_trigger(
         p,
         "set-dd-wh-model",

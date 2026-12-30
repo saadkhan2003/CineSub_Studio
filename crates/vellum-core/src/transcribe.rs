@@ -57,7 +57,7 @@ where
 {
     if !cfg.model_path.exists() {
         bail!(
-            "Whisper model not found at: {}\nRun `./scripts/download-models.sh` first.",
+            "Whisper model not found at: {}",
             cfg.model_path.display()
         );
     }

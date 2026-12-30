@@ -574,7 +574,7 @@ impl State {
             self.settings.vad_model_path = vm;
             self.settings.vocal_model_path = km;
             self.settings_dirty = true; changed = true;
-            self.refresh_sys_info();
+            self.refresh_model_health();
         }
         changed
     }
@@ -689,6 +689,23 @@ impl State {
             .settings
             .resolve_model_path(&self.project_root, &self.settings.vocal_model_path);
         self.sys_info = SystemInfo::detect(&wm, &vm, &km);
+        self.deps.refresh_models(&self.project_root, &wm, &vm, &km);
+        self.clear_resolved_setup_issue();
+    }
+
+    pub(super) fn refresh_model_health(&mut self) {
+        let settings = &self.settings;
+        let root = &self.project_root;
+        self.deps.refresh_models(
+            root,
+            &settings.resolve_model_path(root, &settings.whisper_model_path),
+            &settings.resolve_model_path(root, &settings.vad_model_path),
+            &settings.resolve_model_path(root, &settings.vocal_model_path),
+        );
+        self.sys_info.whisper_model_ready = self.deps.active_whisper.installed;
+        self.sys_info.vad_model_ready = self.deps.silero_vad.installed;
+        self.sys_info.vocal_model_ready = self.deps.kim_vocal.installed;
+        self.clear_resolved_setup_issue();
     }
 
     pub fn save_settings(&mut self) {

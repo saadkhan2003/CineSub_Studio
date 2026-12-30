@@ -21,7 +21,7 @@ pub use types::{
     ActiveSplitter, AssaBgMode, BgMessage, CompareFilter, CueDragMode, DesignSnapshot,
     ExportPreviewMode, HistoryEntry, JobStatus, NavPage, AssaDesignTab, QueueItem,
     QueueItemStatus, RecentProjectSummary, RecoverySession, SegmentFilter, SettingsTab,
-    StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
+    SetupIssue, StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
 };
 
 use crate::settings::AppSettings;

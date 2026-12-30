@@ -1,13 +1,14 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{JobStatus, State};
+use crate::ui::{download_error_banner, job_error_banner, setup_issue_banner};
 use vellum_core::downloads::{DownloadableId, ItemHealth, dir_total_bytes};
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, ScrollSpec, col, el, row, text};
 
 // ─── Page F: In-App Downloads & Live Dependency Health Center ────────────────
 
 pub fn page_downloads(s: &State, p: &Palette) -> El {
     let d = &s.deps;
-    let core_ok = d.core_models_ready();
+    let core_ready = d.is_fully_ready();
     let missing_n = d.missing_core_ids().len() + usize::from(!d.font_jameel.installed);
     let busy = s.is_running() || s.download_running;
 
@@ -20,50 +21,40 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         .gap(16.0)
         .scroll(ScrollSpec { stick_bottom: false });
 
+    let setup_issue = s.transcription_setup_issue();
+    let mut header_actions = row()
+        .gap(8.0)
+        .center_y()
+        .child(ui::badge(
+            p,
+            if core_ready { "Core ready" } else { "Setup needed" },
+            if core_ready { BadgeVariant::Success } else { BadgeVariant::Warning },
+        ))
+        .child(
+            ui::button_sm(p, "dl-install-desk", "Install App Menu", BtnVariant::Outline)
+                .help("Install Vellum icon and launcher in the Linux application menu")
+                .on_press(|s: &mut State| s.install_desktop_launcher()),
+        )
+        .child(
+            ui::button_sm(p, "dl-refresh", "Verify All", BtnVariant::Outline).on_press(
+                |s: &mut State| {
+                    s.refresh_dependency_health();
+                    s.toast = Some("Verification complete.".into());
+                },
+            ),
+        );
+    if missing_n > usize::from(setup_issue.is_some()) {
+        header_actions = header_actions.child(
+            ui::button_sm(p, "dl-all-missing", format!("Download Missing ({missing_n})"),
+                if busy { BtnVariant::Disabled } else { BtnVariant::Primary })
+                .on_press(|s: &mut State| s.start_download_all_missing()),
+        );
+    }
     page = page.child(ui::page_header(
         p,
         "Downloads & Setup",
-        "Install local Whisper GPU models, multilingual broadcast fonts, and verify FFmpeg & AI agents.",
-        Some(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(ui::badge(
-                    p,
-                    if core_ok == 3 { "All Core Ready ✓" } else { "Setup Needed" },
-                    if core_ok == 3 { BadgeVariant::Success } else { BadgeVariant::Warning },
-                ))
-                .child(
-                    ui::button_sm(p, "dl-install-desk", "Install App Menu", BtnVariant::Outline)
-                        .help("Install Vellum icon & desktop launcher into your Linux application menu")
-                        .on_press(|s: &mut State| s.install_desktop_launcher()),
-                )
-                .child(
-                    ui::button_sm(p, "dl-refresh", "Verify All", BtnVariant::Outline).on_press(
-                        |s: &mut State| {
-                            s.refresh_dependency_health();
-                            s.toast = Some("Re-verified all models, fonts & system tools ✓".to_string());
-                        },
-                    ),
-                )
-                .child(
-                    ui::button_sm(
-                        p,
-                        "dl-all-missing",
-                        if missing_n == 0 {
-                            "All Ready ✓".to_string()
-                        } else {
-                            format!("Download Missing ({missing_n})")
-                        },
-                        if missing_n > 0 && !busy {
-                            BtnVariant::Primary
-                        } else {
-                            BtnVariant::Secondary
-                        },
-                    )
-                    .on_press(|s: &mut State| s.start_download_all_missing()),
-                ),
-        ),
+        "Manage local models, subtitle fonts, and media tools.",
+        Some(header_actions),
     ));
 
     // Live Download Progress Monitor Banner
@@ -111,28 +102,20 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                 .child(ui::progress_bar(p, pct, p.accent, 8.0))
                 .child(text(detail).font(p.font_mono_sm()).color(p.fg_secondary).w_full().wrap()),
         );
-    } else if let JobStatus::Error(ref err) = s.status {
-        if err.to_lowercase().contains("download") {
-            page = page.child(
-                ui::card_padded(p, "dl-err-banner", 12.0)
-                    .w_full()
-                    .fill(p.destructive_soft)
-                    .border(1.0, p.destructive_border)
-                    .child(
-                        row()
-                            .w_full()
-                            .gap(8.0)
-                            .center_y()
-                            .child(ui::badge(p, "ERROR", BadgeVariant::Destructive))
-                            .child(text(err.clone()).font(p.font_small()).color(p.fg).grow(1.0).wrap()),
-                    ),
-            );
+    } else if let JobStatus::DownloadError { id, detail } = &s.status {
+        page = page.child(download_error_banner(p, *id, detail));
+    } else {
+        if let Some(issue) = setup_issue {
+            page = page.child(setup_issue_banner(s, p, issue));
+        }
+        if let JobStatus::Error(err) = &s.status {
+            page = page.child(job_error_banner(p, err));
         }
     }
 
-    let active_wh_id = DownloadableId::active_whisper_id(&s.settings.whisper_model_path);
+    let active_wh_id = d.active_whisper.path.as_deref().and_then(vellum_core::downloads::catalog_whisper_id);
     let rec_missing = d.missing_recommended_pack_ids();
-    if !rec_missing.is_empty() && !s.download_running {
+    if !rec_missing.is_empty() && !s.download_running && setup_issue.is_none() {
         page = page.child(
             ui::card_padded(p, "dl-wizard-pack", 14.0)
                 .w_full()
@@ -151,14 +134,14 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                                 .gap(2.0)
                                 .child(
                                     text(format!(
-                                        "{} recommended commercial component(s) not installed yet",
+                                        "{} recommended components available",
                                         rec_missing.len()
                                     ))
                                     .font(p.font_label())
                                     .color(p.fg),
                                 )
                                 .child(
-                                    text("Installs Whisper Turbo, Silero VAD, Kim_Vocal_2, portable FFmpeg, and broadcast/RTL fonts in 1 click.")
+                                    text("Download missing models, media tools, and subtitle fonts together.")
                                         .font(p.font_small())
                                         .color(p.fg_secondary),
                                 ),
@@ -176,7 +159,11 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         );
     }
 
-    let models_dir = s.project_root.join("models");
+    let models_dir = d.active_whisper.path.as_deref()
+        .and_then(std::path::Path::parent)
+        .filter(|path| path.is_absolute())
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(vellum_core::storage::models_dir);
     let models_dir_disp = std::fs::canonicalize(&models_dir)
         .unwrap_or_else(|_| models_dir.clone());
     let models_gb = dir_total_bytes(&models_dir_disp) as f64 / (1024.0 * 1024.0 * 1024.0);
@@ -203,14 +190,16 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                         .gap(2.0)
                         .child(text("Core AI Transcription & Audio Models").font(p.font_h2()).color(p.fg))
                         .child(
-                            text(format!("{} · {models_size_lbl}", models_dir_disp.display()))
-                                .font(p.font_mono_sm())
-                                .color(p.fg_muted),
+                            el().w_full().clip_x().child(
+                                text(format!("{} · {models_size_lbl}", models_dir_disp.display()))
+                                    .font(p.font_mono_sm()).color(p.fg_muted),
+                            ),
                         ),
                 )
-                .child(spacer())
                 .child(
-                    ui::button_sm(p, "dl-open-models-dir", "Open Folder", BtnVariant::Outline)
+                    ui::button_sm(p, "dl-open-models-dir", "Open Folder",
+                        if models_dir_disp.is_dir() { BtnVariant::Outline } else { BtnVariant::Disabled })
+                        .help(models_dir_disp.display().to_string())
                         .on_press(move |s: &mut State| s.open_path_in_file_manager(&models_dir_open)),
                 ),
         )
@@ -219,7 +208,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperTurbo,
             &d.whisper_turbo,
-            active_wh_id == Some(DownloadableId::WhisperTurbo) && d.whisper_turbo.installed,
+            active_wh_id == Some(DownloadableId::WhisperTurbo),
             Some(("Use Turbo", "models/ggml-large-v3-turbo-q5_0.bin")),
             busy,
         ))
@@ -249,7 +238,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperLargeV3,
             &d.whisper_large_v3,
-            active_wh_id == Some(DownloadableId::WhisperLargeV3) && d.whisper_large_v3.installed,
+            active_wh_id == Some(DownloadableId::WhisperLargeV3),
             Some(("Use Ultra", "models/ggml-large-v3-q5_0.bin")),
             busy,
         ))
@@ -259,7 +248,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperDistilEn,
             &d.whisper_distil_en,
-            active_wh_id == Some(DownloadableId::WhisperDistilEn) && d.whisper_distil_en.installed,
+            active_wh_id == Some(DownloadableId::WhisperDistilEn),
             Some(("Use Distil EN", "models/ggml-distil-large-v3.bin")),
             busy,
         ))
@@ -269,7 +258,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperMedium,
             &d.whisper_medium,
-            active_wh_id == Some(DownloadableId::WhisperMedium) && d.whisper_medium.installed,
+            active_wh_id == Some(DownloadableId::WhisperMedium),
             Some(("Use Medium", "models/ggml-medium-q5_0.bin")),
             busy,
         ))
@@ -279,7 +268,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperSmall,
             &d.whisper_small,
-            active_wh_id == Some(DownloadableId::WhisperSmall) && d.whisper_small.installed,
+            active_wh_id == Some(DownloadableId::WhisperSmall),
             Some(("Use Small", "models/ggml-small-q5_1.bin")),
             busy,
         ));
@@ -450,7 +439,7 @@ fn download_item_row(
             .unwrap_or(0);
         (format!("Downloading {pct}%"), BadgeVariant::Accent)
     } else if health.installed {
-        ("Working ✓".to_string(), BadgeVariant::Success)
+        ("Installed".to_string(), BadgeVariant::Success)
     } else {
         ("Not Installed".to_string(), BadgeVariant::Warning)
     };
@@ -469,7 +458,7 @@ fn download_item_row(
                     .on_press(move |s: &mut State| s.activate_whisper_model(rel)),
             );
         } else if is_active_model {
-            actions = actions.child(ui::badge(p, "ACTIVE", BadgeVariant::Accent));
+            actions = actions.child(ui::badge(p, "Selected", BadgeVariant::Accent));
         }
     }
 

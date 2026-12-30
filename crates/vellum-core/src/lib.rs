@@ -179,9 +179,9 @@ impl SystemInfo {
             whisper_cpp_version: whisper_rs::WHISPER_CPP_VERSION,
             cpu_threads,
             gpus,
-            whisper_model_ready: whisper_model.exists(),
-            vad_model_ready: vad_model.exists(),
-            vocal_model_ready: vocal_model.exists(),
+            whisper_model_ready: downloads::inspect_model(whisper_model).installed,
+            vad_model_ready: downloads::inspect_model(vad_model).installed,
+            vocal_model_ready: downloads::inspect_model(vocal_model).installed,
         }
     }
 }
@@ -318,6 +318,10 @@ pub fn run_pipeline<F>(req: &PipelineRequest, mut on_event: F) -> Result<Pipelin
 where
     F: FnMut(ProgressEvent),
 {
+    let whisper = downloads::inspect_model(&req.whisper_model);
+    if !whisper.installed {
+        anyhow::bail!("Whisper model unavailable at {}. {}", req.whisper_model.display(), whisper.detail);
+    }
     let base_out = req.output_base.clone().unwrap_or_else(|| req.input.clone());
     let total_start = Instant::now();
 

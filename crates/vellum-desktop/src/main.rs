@@ -497,6 +497,11 @@ fn scene_page_downloads(s: &mut State) {
     };
 }
 
+fn scene_page_downloads_setup(s: &mut State) {
+    scene_dashboard(s);
+    s.page = NavPage::Downloads;
+}
+
 fn scene_studio_source(s: &mut State) {
     scene_studio(s);
     s.switch_studio_view_mode(state::StudioViewMode::Source);
@@ -722,6 +727,7 @@ fn main() {
             ("page_edit_qc", scene_page_edit_qc),
             ("page_compare", scene_page_compare),
             ("page_downloads", scene_page_downloads),
+            ("page_downloads_setup", scene_page_downloads_setup),
             ("studio_audio", scene_studio_audio),
             ("studio_light", scene_studio_light),
             ("studio_pipeline", scene_studio_pipeline),

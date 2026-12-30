@@ -1,14 +1,10 @@
 use super::types::{pick_dialog, save_dialog};
 use super::{BgMessage, JobStatus, State};
-use vellum_core::downloads::{
-    DownloadableId, delete_installed_item, download_ffmpeg_suite_with_progress,
-    download_http_with_progress, target_path_for,
-};
+use vellum_core::downloads::{DownloadableId, delete_installed_item};
 use vellum_core::glossary::save_custom_bibles;
 use vellum_core::series_memory::import_all_series_memories;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
 impl State {
@@ -18,86 +14,18 @@ impl State {
         if self.is_running() || self.download_running {
             return;
         }
+        self.refresh_model_health();
         let missing = self.deps.missing_recommended_pack_ids();
-        if missing.is_empty() {
-            self.toast = Some(
-                "All recommended AI models & broadcast fonts are already ready ✓".into(),
-            );
-            return;
+        if !missing.is_empty() {
+            self.start_download_batch(missing);
+        } else if let Some(issue) = self.transcription_setup_issue() {
+            self.status = JobStatus::SetupRequired(issue);
+            self.toast = None;
+        } else {
+            self.toast = Some("Recommended models and fonts are installed.".into());
         }
-        let root = self.project_root.clone();
-        let whisper_p = self
-            .settings
-            .resolve_model_path(&root, &self.settings.whisper_model_path);
-        let vad_p = self
-            .settings
-            .resolve_model_path(&root, &self.settings.vad_model_path);
-        let vocal_p = self
-            .settings
-            .resolve_model_path(&root, &self.settings.vocal_model_path);
-        let cancel_flag = Arc::new(AtomicBool::new(false));
-        self.download_cancel = Some(Arc::clone(&cancel_flag));
-        self.download_running = true;
-        self.download_progress = None;
-        let total_items = missing.len();
-        self.status = JobStatus::Running {
-            stage: format!("Installing Recommended Pack ({total_items} item(s))..."),
-            progress: 0.02,
-            detail: "Starting sequential downloads...".into(),
-        };
-        let (tx, rx) = mpsc::channel();
-        self.rx = Some(rx);
-        let waker = Arc::clone(&self.waker);
-
-        std::thread::spawn(move || {
-            let notify = || {
-                if let Ok(g) = waker.lock() {
-                    if let Some(ref w) = *g {
-                        w();
-                    }
-                }
-            };
-            for (idx, id) in missing.iter().enumerate() {
-                if cancel_flag.load(Ordering::Relaxed) {
-                    let _ = tx.send(BgMessage::DownloadFailed("Cancelled by user".into()));
-                    notify();
-                    return;
-                }
-                let res = if *id == DownloadableId::FfmpegSuite {
-                    download_ffmpeg_suite_with_progress(Some(cancel_flag.as_ref()), |mut prog| {
-                        prog.label = format!("[{}/{}] {}", idx + 1, total_items, id.title());
-                        let _ = tx.send(BgMessage::DownloadProgress(prog));
-                        notify();
-                    })
-                    .map(|_| ())
-                } else {
-                    let dest = target_path_for(*id, &root, &whisper_p, &vad_p, &vocal_p);
-                    download_http_with_progress(
-                        *id,
-                        id.url(),
-                        &dest,
-                        id.min_valid_bytes(),
-                        Some(cancel_flag.as_ref()),
-                        |mut prog| {
-                            prog.label = format!("[{}/{}] {}", idx + 1, total_items, id.title());
-                            let _ = tx.send(BgMessage::DownloadProgress(prog));
-                            notify();
-                        },
-                    )
-                    .map(|_| ())
-                };
-                if let Err(e) = res {
-                    let _ = tx.send(BgMessage::DownloadFailed(format!("{}: {e:#}", id.title())));
-                    notify();
-                    return;
-                }
-            }
-            let _ = tx.send(BgMessage::DownloadDone {
-                label: format!("Recommended Commercial Pack ({total_items} items)"),
-            });
-            notify();
-        });
     }
+
 
     pub fn delete_local_model(&mut self, id: DownloadableId) {
         if self.is_running() || self.download_running {

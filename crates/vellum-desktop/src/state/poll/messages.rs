@@ -363,13 +363,23 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.push_notification("Download Installed ✓", label, NotifLevel::Success, NavPage::Downloads);
             finished_channel = true;
         }
-        BgMessage::DownloadFailed(err) => {
+        BgMessage::DownloadFailed { id, detail } => {
             s.download_running = false;
             s.download_cancel = None;
             s.download_progress = None;
             s.refresh_dependency_health();
-            s.status = JobStatus::Error(format!("Download failed: {err}"));
-            s.push_notification("Download Failed", err, NotifLevel::Error, NavPage::Downloads);
+            s.toast = None;
+            s.push_notification("Download failed", format!("{}: {detail}", id.title()), NotifLevel::Error, NavPage::Downloads);
+            s.status = JobStatus::DownloadError { id, detail };
+            finished_channel = true;
+        }
+        BgMessage::DownloadCancelled => {
+            s.download_running = false;
+            s.download_cancel = None;
+            s.download_progress = None;
+            s.refresh_dependency_health();
+            s.status = JobStatus::Idle;
+            s.toast = Some("Download canceled.".into());
             finished_channel = true;
         }
         BgMessage::UrlDownloadProgress(prog) => {
@@ -1060,7 +1070,14 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 finished_channel = true;
             }
             ProgressEvent::Failed(err) => {
-                s.status = JobStatus::Error(err);
+                s.full_auto_stage = None;
+                s.refresh_model_health();
+                if let Some(issue) = s.transcription_setup_issue() {
+                    s.status = JobStatus::SetupRequired(issue);
+                } else {
+                    s.status = JobStatus::Error(format!("Transcription failed: {err}"));
+                    s.push_notification("Transcription failed", err, NotifLevel::Error, NavPage::Studio);
+                }
                 finished_channel = true;
             }
         },

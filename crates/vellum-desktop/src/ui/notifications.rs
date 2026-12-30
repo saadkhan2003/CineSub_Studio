@@ -94,12 +94,16 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
     }
 
     let ready = s.deps.core_models_ready();
-    if ready < 3 && !s.download_running && !s.dismissed_live_alerts.contains("models") {
+    let setup_issue = s.transcription_setup_issue();
+    if (ready < 3 || setup_issue.is_some()) && !s.download_running && !s.dismissed_live_alerts.contains("models") {
         alerts.push(LiveAlert {
             dismiss_key: "models",
             icon: Icon::Downloads,
-            title: format!("Core AI models {ready}/3 ready"),
-            subtitle: "Download missing Whisper / Silero VAD weights".to_string(),
+            title: setup_issue.map_or_else(
+                || format!("Core AI models {ready}/3 ready"),
+                |issue| issue.title().into(),
+            ),
+            subtitle: "Review model and media tool setup".into(),
             target: NavPage::Downloads,
             settings_tab: None,
             severity: NotifLevel::Error,

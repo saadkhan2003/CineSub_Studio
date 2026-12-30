@@ -496,13 +496,9 @@ pub(super) fn job_status_banner(s: &State, p: &Palette) -> Option<El> {
             summary.as_str(),
             BadgeVariant::Success,
         )),
-        JobStatus::Error(err) => Some(ui::alert(
-            p,
-            "status-err",
-            "Error",
-            err.as_str(),
-            BadgeVariant::Destructive,
-        )),
+        JobStatus::Error(err) => Some(super::job_error_banner(p, err)),
+        JobStatus::SetupRequired(issue) => Some(super::setup_issue_banner(s, p, *issue)),
+        JobStatus::DownloadError { id, detail } => Some(super::download_error_banner(p, *id, detail)),
     }
 }
 
@@ -523,7 +519,9 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
                 JobStatus::Idle => Some("Ready".to_string()),
                 JobStatus::Running { stage, .. } => Some(stage.clone()),
                 JobStatus::Done { summary } => Some(summary.clone()),
-                JobStatus::Error(e) => Some(e.clone()),
+                JobStatus::Error(e) => e.lines().next().map(str::to_owned),
+                JobStatus::SetupRequired(issue) => Some(issue.title().into()),
+                JobStatus::DownloadError { .. } => Some("Download failed".into()),
             })
             .unwrap_or_default(),
     };
@@ -532,7 +530,8 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
         JobStatus::Idle => p.fg_muted,
         JobStatus::Running { .. } => p.accent,
         JobStatus::Done { .. } => p.success,
-        JobStatus::Error(_) => p.destructive,
+        JobStatus::Error(_) | JobStatus::DownloadError { .. } => p.destructive,
+        JobStatus::SetupRequired(_) => p.warning,
     };
 
     // VS Code / Figma-style utility controls in the bottom status bar (Theme + Mouse-Wheel Zoom)

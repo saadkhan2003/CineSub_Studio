@@ -136,6 +136,11 @@ impl State {
             return;
         }
         self.sync_text_settings();
+        if self.queue.iter().any(|q| matches!(q.status, QueueItemStatus::Pending | QueueItemStatus::Failed(_)))
+            && !self.check_transcription_setup()
+        {
+            return;
+        }
         let pending_jobs: Vec<(u64, PipelineRequest, TranslateConfig)> = self
             .queue
             .iter()

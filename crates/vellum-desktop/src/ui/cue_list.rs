@@ -310,7 +310,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
 
     let show_center_processing =
         s.segments.is_empty() && matches!(s.status, JobStatus::Running { .. });
-    if !show_center_processing && matches!(s.status, JobStatus::Running { .. } | JobStatus::Error(_))
+    if !show_center_processing && matches!(s.status, JobStatus::Running { .. } | JobStatus::Error(_) | JobStatus::SetupRequired(_))
     {
         if let Some(banner) = job_status_banner(s, p) {
             out = out.child(el().w_full().px(10.0).py(5.0).child(banner));

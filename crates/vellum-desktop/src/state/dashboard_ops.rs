@@ -100,7 +100,7 @@ impl State {
             return;
         }
         let raw = self.input_path.text.trim().to_string();
-        if raw.is_empty() || !Path::new(&raw).exists() {
+        if raw.is_empty() || !Path::new(&raw).is_file() {
             self.toast = Some("Select a video file first for 1-Click Full Auto Episode.".into());
             return;
         }

@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Resolve installed models consistently after a checkout move or across the workspace and Vellum’s managed model folder.
+- Check the selected Whisper model and FFmpeg before starting transcription or the batch queue. Show recovery actions on Dashboard and Downloads & Setup without clearing existing cues when setup is incomplete.
+- Make failed component downloads retryable and show cancellation without an error banner.
+
 ## [2.0.1] - 2026-12-30
 
 The first published Vellum release after CineSub Studio 1.3.1. It includes the 2.0 features listed below and the new branding.

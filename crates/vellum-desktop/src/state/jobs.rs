@@ -1,8 +1,8 @@
 use super::types::{DialogKind, discover_installed_fonts, run_native_file_dialog};
 use super::video_export::{VideoExportDestination, VideoExportKind};
-use super::{BgMessage, ExportPreviewMode, JobStatus, NavPage, State};
+use super::{BgMessage, ExportPreviewMode, JobStatus, NavPage, SetupIssue, State};
 use vellum_core::downloads::{
-    DownloadableId, detect_dependency_health, download_ffmpeg_suite_with_progress,
+    DownloadableId, detect_dependency_health, detect_ffmpeg_health, download_ffmpeg_suite_with_progress,
     download_http_with_progress, pull_ollama_model_with_progress, target_path_for,
 };
 use vellum_core::glossary::SeriesPreset;
@@ -44,6 +44,42 @@ impl State {
             ollama_m,
         );
         self.system_fonts = discover_installed_fonts();
+        self.clear_resolved_setup_issue();
+    }
+
+    pub(super) fn clear_resolved_setup_issue(&mut self) {
+        let resolved = match self.status {
+            JobStatus::SetupRequired(SetupIssue::Whisper) => self.deps.active_whisper.installed,
+            JobStatus::SetupRequired(SetupIssue::Ffmpeg) => self.deps.ffmpeg.installed,
+            _ => false,
+        };
+        if resolved {
+            self.status = JobStatus::Idle;
+        }
+    }
+
+    pub(super) fn check_transcription_setup(&mut self) -> bool {
+        self.refresh_model_health();
+        self.deps.ffmpeg = detect_ffmpeg_health();
+        self.clear_resolved_setup_issue();
+        if let Some(issue) = self.transcription_setup_issue() {
+            self.status = JobStatus::SetupRequired(issue);
+            self.toast = None;
+            self.full_auto_stage = None;
+            self.dismissed_live_alerts.remove("models");
+            return false;
+        }
+        true
+    }
+
+    pub fn transcription_setup_issue(&self) -> Option<SetupIssue> {
+        if !self.deps.active_whisper.installed {
+            Some(SetupIssue::Whisper)
+        } else if !self.deps.ffmpeg.installed {
+            Some(SetupIssue::Ffmpeg)
+        } else {
+            None
+        }
     }
 
     pub fn cancel_download(&mut self) {
@@ -82,18 +118,24 @@ impl State {
         if self.is_running() || self.download_running {
             return;
         }
+        self.refresh_model_health();
         let mut list = self.deps.missing_core_ids();
         if !self.deps.font_jameel.installed {
             list.push(DownloadableId::FontJameelNastaleeq);
         }
         if list.is_empty() {
-            self.toast = Some("All core AI models & broadcast fonts are already installed and ready ✓".to_string());
+            if let Some(issue) = self.transcription_setup_issue() {
+                self.status = JobStatus::SetupRequired(issue);
+                self.toast = None;
+            } else {
+                self.toast = Some("Core models and tools are installed.".into());
+            }
             return;
         }
         self.start_download_batch(list);
     }
 
-    fn start_download_batch(&mut self, ids: Vec<DownloadableId>) {
+    pub(super) fn start_download_batch(&mut self, ids: Vec<DownloadableId>) {
         let root = self.project_root.clone();
         let wm = self
             .settings
@@ -140,6 +182,11 @@ impl State {
 
             let mut completed_labels = Vec::new();
             for id in ids {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = tx.send(BgMessage::DownloadCancelled);
+                    notify();
+                    return;
+                }
                 let res: Result<(), String> = if id == DownloadableId::OllamaModel {
                     pull_ollama_model_with_progress(
                         &endpoint,
@@ -178,8 +225,13 @@ impl State {
 
                 match res {
                     Ok(()) => completed_labels.push(id.title().to_string()),
-                    Err(err) => {
-                        let _ = tx.send(BgMessage::DownloadFailed(err));
+                    Err(detail) => {
+                        let msg = if cancel.load(Ordering::Relaxed) {
+                            BgMessage::DownloadCancelled
+                        } else {
+                            BgMessage::DownloadFailed { id, detail }
+                        };
+                        let _ = tx.send(msg);
                         notify();
                         return;
                     }
@@ -497,8 +549,11 @@ impl State {
             return;
         }
         let input = PathBuf::from(raw_path);
-        if !input.exists() {
+        if !input.is_file() {
             self.status = JobStatus::Error(format!("File not found: {}", input.display()));
+            return;
+        }
+        if !self.check_transcription_setup() {
             return;
         }
 

@@ -1,4 +1,4 @@
-use vellum_core::downloads::DownloadProgress;
+use vellum_core::downloads::{DownloadProgress, DownloadableId};
 use vellum_core::edit::{BurnProgress, LogoOverlayConfig, VideoBlurMask, decode_image_rgba};
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::speaker::{DiarizationReport, VoiceGenderReport};
@@ -225,6 +225,23 @@ pub enum JobStatus {
         summary: String,
     },
     Error(String),
+    SetupRequired(SetupIssue),
+    DownloadError { id: DownloadableId, detail: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupIssue {
+    Whisper,
+    Ffmpeg,
+}
+
+impl SetupIssue {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Whisper => "Whisper model unavailable",
+            Self::Ffmpeg => "FFmpeg is unavailable",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -345,7 +362,8 @@ pub enum BgMessage {
     DownloadDone {
         label: String,
     },
-    DownloadFailed(String),
+    DownloadFailed { id: DownloadableId, detail: String },
+    DownloadCancelled,
     UrlDownloadProgress(UrlDownloadProgress),
     UrlDownloadDone(PathBuf),
     UrlDownloadFailed(String),
@@ -647,15 +665,22 @@ pub fn shorten_gpu(name: &str) -> String {
 }
 
 pub(super) fn detect_project_root() -> PathBuf {
-    if Path::new("models/ggml-large-v3-turbo-q5_0.bin").exists() {
-        return std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let is_workspace = |root: &Path| {
+        root.join("assets/vellum.svg").is_file()
+            || vellum_core::downloads::DownloadableId::WHISPER_MODELS
+                .iter()
+                .filter_map(|id| id.whisper_rel_path())
+                .any(|path| root.join(path).is_file())
+    };
+    if let Ok(cwd) = std::env::current_dir()
+        && is_workspace(&cwd)
+    {
+        return cwd;
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent().and_then(|p| p.parent()) {
-            if parent.join("models/ggml-large-v3-turbo-q5_0.bin").exists() {
-                return parent.to_path_buf();
-            }
-        }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(root) = exe.ancestors().skip(1).take(2).find(|dir| is_workspace(dir))
+    {
+        return root.to_path_buf();
     }
     vellum_core::platform::home_dir().join("Projects/vellum")
 }

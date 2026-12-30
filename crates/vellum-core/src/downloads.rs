@@ -214,6 +214,7 @@ impl ItemHealth {
 
 #[derive(Clone, Debug)]
 pub struct DependencyHealth {
+    pub active_whisper: ItemHealth,
     pub whisper_turbo: ItemHealth,
     pub whisper_large_v3: ItemHealth,
     pub whisper_distil_en: ItemHealth,
@@ -236,12 +237,15 @@ pub struct DependencyHealth {
 }
 
 impl DependencyHealth {
-    pub fn any_whisper_installed(&self) -> bool {
-        self.whisper_turbo.installed
-            || self.whisper_large_v3.installed
-            || self.whisper_distil_en.installed
-            || self.whisper_medium.installed
-            || self.whisper_small.installed
+    pub fn refresh_models(&mut self, root: &Path, whisper: &Path, vad: &Path, vocal: &Path) {
+        self.active_whisper = inspect_model(whisper);
+        self.whisper_turbo = whisper_health_at(DownloadableId::WhisperTurbo, root, whisper);
+        self.whisper_large_v3 = whisper_health_at(DownloadableId::WhisperLargeV3, root, whisper);
+        self.whisper_distil_en = whisper_health_at(DownloadableId::WhisperDistilEn, root, whisper);
+        self.whisper_medium = whisper_health_at(DownloadableId::WhisperMedium, root, whisper);
+        self.whisper_small = whisper_health_at(DownloadableId::WhisperSmall, root, whisper);
+        self.silero_vad = check_model_file(vad, DownloadableId::SileroVad.min_valid_bytes());
+        self.kim_vocal = check_model_file(vocal, DownloadableId::KimVocal2.min_valid_bytes());
     }
 
     pub fn whisper_health(&self, id: DownloadableId) -> &ItemHealth {
@@ -255,7 +259,7 @@ impl DependencyHealth {
     }
 
     pub fn core_models_ready(&self) -> usize {
-        usize::from(self.any_whisper_installed())
+        usize::from(self.active_whisper.installed)
             + usize::from(self.silero_vad.installed)
             + usize::from(self.kim_vocal.installed)
     }
@@ -271,8 +275,10 @@ impl DependencyHealth {
         if !self.kim_vocal.installed {
             out.push(DownloadableId::KimVocal2);
         }
-        if !self.any_whisper_installed() {
-            out.push(DownloadableId::WhisperTurbo);
+        if !self.active_whisper.installed
+            && let Some(id) = self.active_whisper.path.as_deref().and_then(catalog_whisper_id)
+        {
+            out.push(id);
         }
         out
     }
@@ -423,18 +429,6 @@ pub fn target_path_for(
     vocal_path: &Path,
 ) -> PathBuf {
     match id {
-        DownloadableId::WhisperTurbo => {
-            let p_str = whisper_path.to_string_lossy().to_lowercase();
-            if p_str.contains("turbo") {
-                whisper_path.to_path_buf()
-            } else {
-                project_root.join("models/ggml-large-v3-turbo-q5_0.bin")
-            }
-        }
-        DownloadableId::WhisperLargeV3 => project_root.join("models/ggml-large-v3-q5_0.bin"),
-        DownloadableId::WhisperDistilEn => project_root.join("models/ggml-distil-large-v3.bin"),
-        DownloadableId::WhisperMedium => project_root.join("models/ggml-medium-q5_0.bin"),
-        DownloadableId::WhisperSmall => project_root.join("models/ggml-small-q5_1.bin"),
         DownloadableId::SileroVad => vad_path.to_path_buf(),
         DownloadableId::KimVocal2 => vocal_path.to_path_buf(),
         DownloadableId::FontJameelNastaleeq => {
@@ -443,7 +437,61 @@ pub fn target_path_for(
         DownloadableId::FontNotoNastaliq => user_fonts_dir().join("NotoNastaliqUrdu-Regular.ttf"),
         DownloadableId::FfmpegSuite => managed_tools_bin_dir().join("ffmpeg"),
         DownloadableId::OllamaModel => PathBuf::new(),
+        _ => whisper_catalog_path(id, project_root, whisper_path),
     }
+}
+
+pub fn catalog_whisper_id(path: &Path) -> Option<DownloadableId> {
+    let name = path.file_name()?.to_str()?;
+    DownloadableId::WHISPER_MODELS.iter().copied().find(|id| {
+        id.whisper_rel_path()
+            .and_then(|relative| Path::new(relative).file_name()?.to_str())
+            .is_some_and(|catalog_name| name.eq_ignore_ascii_case(catalog_name))
+    })
+}
+
+fn model_id(path: &Path) -> Option<DownloadableId> {
+    match path.file_name()?.to_str()? {
+        "ggml-silero-v5.1.2.bin" => Some(DownloadableId::SileroVad),
+        "Kim_Vocal_2.onnx" => Some(DownloadableId::KimVocal2),
+        _ => catalog_whisper_id(path),
+    }
+}
+
+pub fn inspect_model(path: &Path) -> ItemHealth {
+    check_model_file(path, model_id(path).map_or(1, DownloadableId::min_valid_bytes))
+}
+
+pub fn resolve_model_path(project_root: &Path, configured: &Path) -> PathBuf {
+    resolve_model_path_in(project_root, &crate::storage::models_dir(), configured)
+}
+
+fn resolve_model_path_in(project_root: &Path, managed: &Path, configured: &Path) -> PathBuf {
+    let Some(name) = configured.file_name() else {
+        return configured.to_path_buf();
+    };
+    let preferred = project_root.join(configured);
+    if inspect_model(&preferred).installed || (configured.is_absolute() && model_id(configured).is_none()) {
+        return preferred;
+    }
+    let workspace = project_root.join("models").join(name);
+    let managed = managed.join(name);
+    // A complete copy of the same catalog model can replace a stale or partial path.
+    [workspace, managed.clone()]
+        .into_iter()
+        .find(|path| inspect_model(path).installed)
+        .unwrap_or_else(|| if preferred.is_file() { preferred } else { managed })
+}
+
+fn whisper_catalog_path(id: DownloadableId, root: &Path, active: &Path) -> PathBuf {
+    if catalog_whisper_id(active) == Some(id) {
+        return active.to_path_buf();
+    }
+    resolve_model_path(root, Path::new(id.whisper_rel_path().expect("Whisper catalog model")))
+}
+
+fn whisper_health_at(id: DownloadableId, root: &Path, active: &Path) -> ItemHealth {
+    inspect_model(&whisper_catalog_path(id, root, active))
 }
 
 fn check_model_file(path: &Path, min_bytes: u64) -> ItemHealth {
@@ -559,6 +607,17 @@ fn check_cli_tool(bin: &str, version_arg: &str) -> ItemHealth {
     }
 }
 
+pub fn detect_ffmpeg_health() -> ItemHealth {
+    let binary = resolve_ffmpeg_bin();
+    let mut health = check_cli_tool(binary.to_string_lossy().as_ref(), "-version");
+    if health.installed {
+        health.path = Some(binary);
+    } else {
+        health.detail = "Install portable FFmpeg from Downloads & Setup".into();
+    }
+    health
+}
+
 pub fn detect_dependency_health(
     project_root: &Path,
     whisper_path: &Path,
@@ -574,40 +633,19 @@ pub fn detect_dependency_health(
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
 
-    let turbo_path = target_path_for(
-        DownloadableId::WhisperTurbo,
-        project_root,
-        whisper_path,
-        vad_path,
-        vocal_path,
-    );
-    let whisper_turbo = check_model_file(&turbo_path, DownloadableId::WhisperTurbo.min_valid_bytes());
-    let large_v3_path = project_root.join("models/ggml-large-v3-q5_0.bin");
-    let whisper_large_v3 =
-        check_model_file(&large_v3_path, DownloadableId::WhisperLargeV3.min_valid_bytes());
-    let distil_en_path = project_root.join("models/ggml-distil-large-v3.bin");
-    let whisper_distil_en =
-        check_model_file(&distil_en_path, DownloadableId::WhisperDistilEn.min_valid_bytes());
-    let medium_path = project_root.join("models/ggml-medium-q5_0.bin");
-    let whisper_medium =
-        check_model_file(&medium_path, DownloadableId::WhisperMedium.min_valid_bytes());
-    let small_path = project_root.join("models/ggml-small-q5_1.bin");
-    let whisper_small =
-        check_model_file(&small_path, DownloadableId::WhisperSmall.min_valid_bytes());
+    let whisper_turbo = whisper_health_at(DownloadableId::WhisperTurbo, project_root, whisper_path);
+    let whisper_large_v3 = whisper_health_at(DownloadableId::WhisperLargeV3, project_root, whisper_path);
+    let whisper_distil_en = whisper_health_at(DownloadableId::WhisperDistilEn, project_root, whisper_path);
+    let whisper_medium = whisper_health_at(DownloadableId::WhisperMedium, project_root, whisper_path);
+    let whisper_small = whisper_health_at(DownloadableId::WhisperSmall, project_root, whisper_path);
     let silero_vad = check_model_file(vad_path, DownloadableId::SileroVad.min_valid_bytes());
     let kim_vocal = check_model_file(vocal_path, DownloadableId::KimVocal2.min_valid_bytes());
 
     let font_jameel = check_font_installed("Jameel Noori Nastaleeq", &fc_out);
     let font_noto_nastaliq = check_font_installed("Noto Nastaliq Urdu", &fc_out);
 
-    let ffmpeg_bin = resolve_ffmpeg_bin();
     let ffprobe_bin = resolve_ffprobe_bin();
-    let mut ffmpeg = check_cli_tool(ffmpeg_bin.to_string_lossy().as_ref(), "-version");
-    if ffmpeg.installed {
-        ffmpeg.path = Some(ffmpeg_bin);
-    } else {
-        ffmpeg.detail = "Click Download to install portable FFmpeg (no sudo needed)".to_string();
-    }
+    let ffmpeg = detect_ffmpeg_health();
     let mut ffprobe = check_cli_tool(ffprobe_bin.to_string_lossy().as_ref(), "-version");
     if ffprobe.installed {
         ffprobe.path = Some(ffprobe_bin);
@@ -669,6 +707,7 @@ pub fn detect_dependency_health(
     let (ollama_running, ollama_model_ready) = probe_ollama_tags(&base_url, &model_name);
 
     DependencyHealth {
+        active_whisper: inspect_model(whisper_path),
         whisper_turbo,
         whisper_large_v3,
         whisper_distil_en,
@@ -1317,7 +1356,7 @@ mod tests {
     #[test]
     fn test_detect_dependency_health_on_host() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let h = detect_dependency_health(
+        let mut h = detect_dependency_health(
             &root,
             &root.join("models/ggml-large-v3-turbo-q5_0.bin"),
             &root.join("models/ggml-silero-v5.1.2.bin"),
@@ -1328,6 +1367,21 @@ mod tests {
         // Should always return a valid health report without panicking on any OS / CI runner.
         assert!(!h.ffmpeg.detail.is_empty());
         assert!(!h.font_jameel.detail.is_empty());
+
+        let scratch = crate::storage::scratch_dir("selected-model-health");
+        let root = scratch.path();
+        let turbo = root.join(DownloadableId::WhisperTurbo.whisper_rel_path().unwrap());
+        fs::create_dir_all(turbo.parent().unwrap()).unwrap();
+        File::create(turbo)
+            .unwrap()
+            .set_len(DownloadableId::WhisperTurbo.min_valid_bytes())
+            .unwrap();
+        let missing = root.join(DownloadableId::WhisperMedium.whisper_rel_path().unwrap());
+        h.refresh_models(root, &missing, Path::new(""), Path::new(""));
+        assert!(h.whisper_turbo.installed);
+        assert!(!h.active_whisper.installed);
+        assert!(!h.is_fully_ready());
+        assert!(h.missing_core_ids().contains(&DownloadableId::WhisperMedium));
     }
 
     #[test]
@@ -1357,5 +1411,30 @@ mod tests {
             assert!(id.whisper_rel_path().is_some());
             assert!(id.url().starts_with("https://"));
         }
+    }
+
+    #[test]
+    fn reuses_complete_model_after_checkout_move_and_ignores_partial_copy() {
+        let scratch = crate::storage::scratch_dir("model-resolution");
+        let root = scratch.path().join("vellum");
+        let managed = scratch.path().join("managed");
+        let relative = Path::new(DownloadableId::WhisperTurbo.whisper_rel_path().unwrap());
+        let installed = root.join(relative);
+        let stale = scratch.path().join("old-checkout").join(relative);
+        fs::create_dir_all(installed.parent().unwrap()).unwrap();
+        fs::create_dir_all(&managed).unwrap();
+        fs::write(&installed, b"partial").unwrap();
+        let managed_model = managed.join(relative.file_name().unwrap());
+        File::create(&managed_model)
+            .unwrap()
+            .set_len(DownloadableId::WhisperTurbo.min_valid_bytes())
+            .unwrap();
+        assert_eq!(resolve_model_path_in(&root, &managed, &stale), managed_model);
+        assert_eq!(resolve_model_path_in(&root, &managed, relative), managed_model);
+
+        fs::remove_file(&managed_model).unwrap();
+        assert!(!inspect_model(&resolve_model_path_in(&root, &managed, relative)).installed);
+        let custom = scratch.path().join("custom-large-v3.bin");
+        assert_eq!(resolve_model_path_in(&root, &managed, &custom), custom);
     }
 }

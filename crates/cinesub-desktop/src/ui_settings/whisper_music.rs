@@ -231,6 +231,21 @@ pub(super) fn tab_whisper_music(s: &State, p: &Palette, compact: bool) -> El {
                             s.set_max_words_per_cue(next);
                         },
                     ),
+                ))
+                .child(ui::setting_row(
+                    p,
+                    "row-strip-commas",
+                    "Strip Trailing Commas on Cues",
+                    "Automatically removes dangling trailing commas/semicolons (, ، ; ؛) at cue ends & after splits (Broadcast default: ON)",
+                    ui::switch_pill(p, "sw-strip-commas", s.settings.strip_trailing_commas)
+                        .on_press(|s: &mut State| {
+                            s.settings.strip_trailing_commas = !s.settings.strip_trailing_commas;
+                            cinesub_core::subtitle::set_strip_trailing_commas(
+                                s.settings.strip_trailing_commas,
+                            );
+                            s.settings_dirty = true;
+                            let _ = s.settings.save();
+                        }),
                 )),
         )
         .child(

@@ -290,6 +290,8 @@ pub struct AppSettings {
     pub max_words_per_line: usize,
     #[serde(default = "default_max_words_per_cue")]
     pub max_words_per_cue: usize,
+    #[serde(default = "default_true_setting")]
+    pub strip_trailing_commas: bool,
     pub output_format: OutputFormat,
 
     // F. Music / Singing ♪ Detection
@@ -441,6 +443,7 @@ impl Default for AppSettings {
             max_wrap_chars: 42,
             max_words_per_line: cinesub_core::subtitle::DEFAULT_MAX_WORDS_PER_LINE,
             max_words_per_cue: cinesub_core::subtitle::DEFAULT_MAX_WORDS_PER_CUE,
+            strip_trailing_commas: true,
             output_format: OutputFormat::All,
 
             music_config: MusicDetectConfig::default(),
@@ -566,6 +569,7 @@ impl AppSettings {
         if self.max_words_per_cue > 0 {
             self.max_words_per_cue = self.max_words_per_cue.clamp(4, 30);
         }
+        cinesub_core::subtitle::set_strip_trailing_commas(self.strip_trailing_commas);
         self.translate_batch_size = self.translate_batch_size.clamp(4, 60);
         self.music_config.harm_threshold = self.music_config.harm_threshold.clamp(0.70, 0.96);
         self.music_config.min_steady_ms = self.music_config.min_steady_ms.clamp(250.0, 1400.0);

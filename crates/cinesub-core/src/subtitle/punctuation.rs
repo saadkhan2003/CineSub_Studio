@@ -1,8 +1,21 @@
 use super::TranscriptSegment;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const DANGLING_END_PUNCT: &[char] = &[',', '،', ';', '؛', ':'];
 const ORPHAN_START_PUNCT: &[char] = &[',', '،', ';', '؛', ':'];
 const SENTENCE_END_PUNCT: &[char] = &['.', '?', '!', '۔', '؟'];
+
+static STRIP_TRAILING_COMMAS: AtomicBool = AtomicBool::new(true);
+
+/// Controls whether dangling trailing commas/semicolons/colons at cue ends are stripped
+/// automatically (enabled by default per modern broadcast subtitle guidelines).
+pub fn set_strip_trailing_commas(enabled: bool) {
+    STRIP_TRAILING_COMMAS.store(enabled, Ordering::Relaxed);
+}
+
+pub fn strip_trailing_commas_enabled() -> bool {
+    STRIP_TRAILING_COMMAS.load(Ordering::Relaxed)
+}
 
 /// Broadcast-grade single-cue punctuation hygiene (0 ms, 100% offline):
 /// - Preserves leading/trailing `♪` music markers while cleaning the interior text.
@@ -44,8 +57,10 @@ pub fn clean_cue_punctuation(input: &str) -> String {
     // Strip orphaned leading punctuation (not ellipses or dialogue dashes)
     joined = strip_orphan_leading_punct(&joined);
 
-    // Strip dangling trailing comma/semicolon/colon at the end of the cue
-    joined = strip_dangling_trailing_punct(&joined);
+    // Strip dangling trailing comma/semicolon/colon at the end of the cue (when enabled)
+    if strip_trailing_commas_enabled() {
+        joined = strip_dangling_trailing_punct(&joined);
+    }
 
     if joined.is_empty() {
         return String::new();

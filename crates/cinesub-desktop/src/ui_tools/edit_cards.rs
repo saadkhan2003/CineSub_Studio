@@ -313,9 +313,20 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
                 ),
         )
         .child(
-            ui::button_sm(p, "tl-fix-ur", "Fix Urdu Nastaleeq Script (ک / ی / ۔)", v_act)
+            row()
                 .w_full()
-                .on_press(|s: &mut State| s.apply_fix_urdu_script()),
+                .gap(5.0)
+                .child(
+                    ui::button_sm(p, "tl-clean-punct", "Clean Punctuation (, / Spacing)", v_act)
+                        .grow(1.0)
+                        .help("Strips dangling trailing commas/semicolons, fixes orphaned split punctuation, spacing & sentence casing across all cues")
+                        .on_press(|s: &mut State| s.apply_clean_punctuation()),
+                )
+                .child(
+                    ui::button_sm(p, "tl-fix-ur", "Fix Urdu Script (ک / ی / ۔)", v_act)
+                        .grow(1.0)
+                        .on_press(|s: &mut State| s.apply_fix_urdu_script()),
+                ),
         );
 
     let mut hist_col = col().w_full();

@@ -893,6 +893,28 @@ impl State {
         self.toast = Some(format!("Merged {n} identical consecutive cue(s)."));
     }
 
+    /// Cleans dangling trailing commas/semicolons, orphaned leading split punctuation,
+    /// spacing, duplicate punctuation, and sentence-start casing across all cues.
+    pub fn apply_clean_punctuation(&mut self) {
+        if self.segments.is_empty() {
+            return;
+        }
+        self.sync_selected_editor_to_cue();
+        self.push_undo("Clean Broadcast Punctuation");
+        let changed = cinesub_core::subtitle::clean_segments_punctuation(&mut self.segments);
+        if changed > 0 {
+            self.dirty = true;
+            self.reselect_after_mutation();
+            self.save_active_video_project();
+            self.toast = Some(format!(
+                "Cleaned punctuation & trailing commas across {changed} cue(s)."
+            ));
+        } else {
+            self.undo_stack.pop();
+            self.toast = Some("All cues already have clean broadcast punctuation.".to_string());
+        }
+    }
+
     /// Normalizes Urdu Nastaleeq script (`ك→ک`, `ي→ی`, `۔`, `؟`, Ottoman/Islamic spelling fixes)
     /// across both translations and Urdu main cues so Jameel Noori Nastaleeq renders cleanly.
     pub fn apply_fix_urdu_script(&mut self) {

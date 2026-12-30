@@ -271,7 +271,9 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                             BtnVariant::Disabled
                                         },
                                     )
-                                    .w(p.sz(34.0))
+                                    .w(p.sz(32.0))
+                                    .h(p.sz(32.0))
+                                    .radius(p.sz(16.0))
                                     .px(0.0)
                                     .on_press(|s: &mut State| s.toggle_play()),
                                 )
@@ -653,6 +655,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
             if style.font_name.eq_ignore_ascii_case(jameel) { BtnVariant::Primary } else { BtnVariant::Outline },
         )
         .w_full()
+        .h(p.sz(28.0))
         .help("Use Jameel Noori Nastaleeq for subtitle preview and ASS export")
         .on_press(move |s: &mut State| s.set_ass_font(jameel)),
     );

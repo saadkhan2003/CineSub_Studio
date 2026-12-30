@@ -484,7 +484,9 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                 "",
                 if is_playing { BtnVariant::AccentSoft } else { BtnVariant::Primary },
             )
-            .w(p.sz(34.0))
+            .w(p.sz(32.0))
+            .h(p.sz(32.0))
+            .radius(p.sz(16.0))
             .px(0.0)
             .on_press(|s: &mut State| s.toggle_play()),
         )

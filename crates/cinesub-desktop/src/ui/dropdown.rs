@@ -8,7 +8,7 @@ use cinesub_core::languages::{GenreTone, SourceLanguage, TargetLanguage};
 use cinesub_core::subtitle::{BurnTrackMode, SocialCaptionStyle};
 use cinesub_core::translate::ProviderPreset;
 use rune::tok::motion;
-use rune::{Cursor, El, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 
 /// All searchable dropdown select popovers available across CineSub Studio.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -28,9 +28,64 @@ pub enum DropdownKind {
     CueAiProvider,
 }
 
+struct DropdownItem {
+    key: String,
+    title: String,
+    desc: String,
+    badge: Option<String>,
+    active: bool,
+    group_header: Option<&'static str>,
+    action: Box<dyn Fn(&mut State) + 'static>,
+}
+
+/// Returns the initial keyboard-focus index when opening a dropdown (highlights current active value).
+pub fn initial_dropdown_focus_idx(s: &State, kind: DropdownKind) -> usize {
+    let items = build_dropdown_items(s, kind, "");
+    items.iter().position(|it| it.active).unwrap_or(0)
+}
+
+/// Handles Up / Down / Enter / Escape keyboard navigation inside an open searchable dropdown.
+pub fn dropdown_handle_nav_key(s: &mut State, key: &Key) -> bool {
+    let Some(kind) = s.open_dropdown else {
+        return false;
+    };
+    let query = s.dropdown_search.text.trim().to_lowercase();
+    let items = build_dropdown_items(s, kind, &query);
+    match key {
+        Key::Escape => {
+            s.close_dropdown();
+            true
+        }
+        Key::Down => {
+            if !items.is_empty() {
+                s.dropdown_hover_idx = (s.dropdown_hover_idx + 1) % items.len();
+            }
+            true
+        }
+        Key::Up => {
+            if !items.is_empty() {
+                s.dropdown_hover_idx = if s.dropdown_hover_idx == 0 {
+                    items.len() - 1
+                } else {
+                    (s.dropdown_hover_idx - 1).min(items.len() - 1)
+                };
+            }
+            true
+        }
+        Key::Enter => {
+            if !items.is_empty() {
+                let idx = s.dropdown_hover_idx.min(items.len() - 1);
+                (items[idx].action)(s);
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
 /// Authentic Google Material Design 3 Exposed Dropdown Select trigger:
 /// `[Current Value  [Badge]  ⌄]` — clicking opens a compact floating menu
-/// anchored directly underneath this trigger (no dark full-screen modal).
+/// anchored directly underneath this trigger with instant type-to-search & keyboard nav.
 pub fn select_trigger(
     p: &Palette,
     key: impl Into<String>,
@@ -53,7 +108,10 @@ pub fn select_trigger(
         .cursor(Cursor::Pointer)
         .fill(if is_open { p.selected } else { p.input_bg })
         .hover_fill(p.hover)
-        .border(if is_open { 1.5 } else { 1.0 }, if is_open { p.accent } else { p.border })
+        .border(
+            if is_open { 1.5 } else { 1.0 },
+            if is_open { p.accent } else { p.border },
+        )
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State, tx: &mut Tx| {
             s.toggle_dropdown(kind, anchor_key.clone());
@@ -102,7 +160,12 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
     let kind = s.open_dropdown?;
     let anchor_key = s.open_dropdown_anchor.clone()?;
     let query = s.dropdown_search.text.trim().to_lowercase();
-    let searchable = true;
+    let items = build_dropdown_items(s, kind, &query);
+    let focused_idx = if items.is_empty() {
+        0
+    } else {
+        s.dropdown_hover_idx.min(items.len() - 1)
+    };
 
     let menu_width = match kind {
         DropdownKind::TargetLanguage
@@ -116,414 +179,95 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
     let mut list = col()
         .key("dd-scroll-list")
         .w_full()
-        .max_h(192.0)
+        .max_h(160.0)
         .min_h(0.0)
         .shrink()
         .px(6.0)
         .py(6.0)
         .gap(2.0)
         .scroll(ScrollSpec { stick_bottom: false });
-    let mut item_count = 0usize;
 
-    match kind {
-        DropdownKind::SourceLanguage => {
-            for &src in SourceLanguage::ALL {
-                if !matches_q(&query, &[src.label(), src.short_code()]) {
-                    continue;
-                }
-                let active = s.settings.source_lang == src;
-                item_count += 1;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-src-{}", src.short_code()),
-                    src.label(),
-                    if src == SourceLanguage::Auto {
-                        "Auto-detect any language"
-                    } else {
-                        ""
-                    },
-                    Some(src.short_code()),
-                    active,
-                    move |s: &mut State| {
-                        s.select_source_language(src);
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::TargetLanguage => {
-            for &lang in TargetLanguage::ALL {
-                if !matches_q(&query, &[lang.display_name(), lang.short_label(), lang.code()]) {
-                    continue;
-                }
-                let active = s.settings.target_lang == lang;
-                item_count += 1;
-                let sub = format!(
-                    "{:.0} CPS · {}{}",
-                    lang.netflix_max_cps(),
-                    lang.default_font(),
-                    if lang.is_rtl() {
-                        " · RTL"
-                    } else if lang.is_cjk() {
-                        " · CJK"
-                    } else {
-                        ""
-                    }
-                );
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-tgt-{}", lang.code()),
-                    lang.display_name(),
-                    &sub,
-                    Some(lang.short_code()),
-                    active,
-                    move |s: &mut State| {
-                        s.settings.target_lang = lang;
-                        s.settings.ass_style.font_name = lang.default_font().to_string();
-                        s.settings_dirty = true;
-                        let _ = s.settings.save();
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::GenreTone => {
-            for &g in GenreTone::ALL {
-                let desc = match g {
-                    GenreTone::HollywoodCinema => "Natural theatrical / Netflix cadence",
-                    GenreTone::TvDramaThriller => "Sharp modern series & thriller rhythm",
-                    GenreTone::OttomanHistorical => "Royal titles, courtly & classical register",
-                    GenreTone::AnimeKDrama => "Preserves -san / -sama / -nim honorifics",
-                    GenreTone::DocumentaryYouTube => "Clear factual & narration style",
-                    GenreTone::ComedyModern => "Idiomatic punchy jokes & casual flow",
-                    GenreTone::FormalReligious => "Classical wording & reverent tone",
-                };
-                if !matches_q(&query, &[g.label(), desc]) {
-                    continue;
-                }
-                let active = s.settings.genre_tone == g;
-                item_count += 1;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-gen-{}", g.short_label()),
-                    g.label(),
-                    desc,
-                    None,
-                    active,
-                    move |s: &mut State| {
-                        s.select_genre_tone(g);
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::Provider => {
-            for &prov in ProviderPreset::ALL {
-                let tag = if prov.protocol_kind().is_some() {
-                    "No Key"
-                } else if !prov.requires_api_key() {
-                    "Local"
-                } else {
-                    "API"
-                };
-                if !matches_q(&query, &[prov.label(), prov.default_model(), tag]) {
-                    continue;
-                }
-                item_count += 1;
-                let active = s.settings.provider == prov;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-prov-{}", prov.label()),
-                    prov.label(),
-                    prov.default_model(),
-                    Some(tag),
-                    active,
-                    move |s: &mut State| {
-                        s.set_provider(prov);
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::MultiLangTargets => {
-            for &lang in TargetLanguage::ALL {
-                if !matches_q(&query, &[lang.display_name(), lang.short_label(), lang.code()]) {
-                    continue;
-                }
-                item_count += 1;
-                let selected = s.multilang_targets.contains(&lang);
-                let sub = format!(
-                    "ISO {} · {} · {:.0} CPS",
-                    lang.iso639_2(),
-                    lang.default_font(),
-                    lang.netflix_max_cps()
-                );
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-ml-{}", lang.code()),
-                    lang.display_name(),
-                    &sub,
-                    Some(lang.short_code()),
-                    selected,
-                    move |s: &mut State| s.toggle_multilang_target(lang),
-                ));
-            }
-        }
-        DropdownKind::SeriesPreset => {
-            for (grp, items) in [
-                ("Global Cinema & Media", SeriesPreset::GLOBAL),
-                ("Turkish Historical", SeriesPreset::TURKISH_HISTORICAL),
-            ] {
-                let matched: Vec<SeriesPreset> = items
-                    .iter()
-                    .copied()
-                    .filter(|pr| matches_q(&query, &[pr.display_name(), pr.cli_slug(), grp]))
-                    .collect();
-                if matched.is_empty() {
-                    continue;
-                }
+    if items.is_empty() && !query.is_empty() {
+        list = list.child(
+            el().w_full().py(14.0).center().child(
+                text("No matching results")
+                    .font(p.font_small())
+                    .color(p.fg_muted),
+            ),
+        );
+    } else {
+        for (idx, item) in items.into_iter().enumerate() {
+            if let Some(grp) = item.group_header {
                 list = list.child(
-                    el().pt(6.0)
-                        .pb(2.0)
-                        .px(10.0)
-                        .child(
-                            text(grp)
-                                .font(rune::tok::TextStyle::new(p.fs(10.4), 600.0))
-                                .color(p.fg_muted),
-                        ),
+                    el().pt(6.0).pb(2.0).px(10.0).child(
+                        text(grp)
+                            .font(rune::tok::TextStyle::new(p.fs(10.4), 600.0))
+                            .color(p.fg_muted),
+                    ),
                 );
-                for pr in matched {
-                    item_count += 1;
-                    let active = s.active_custom_bible.is_none() && s.series == pr;
-                    list = list.child(dd_option_row(
-                        p,
-                        format!("dd-ser-{}", pr.cli_slug()),
-                        pr.display_name(),
-                        pr.default_genre().label(),
-                        Some(pr.default_source_lang().short_code()),
-                        active,
-                        move |s: &mut State| {
-                            s.select_custom_bible(None);
-                            s.series = pr;
-                            s.settings.default_series = pr;
-                            s.settings.genre_tone = pr.default_genre();
-                            s.settings.source_lang = pr.default_source_lang();
-                            s.reload_series_memory();
-                            s.settings_dirty = true;
-                            let _ = s.settings.save();
-                            s.close_dropdown();
-                        },
-                    ));
-                }
             }
+            let kb_focused = idx == focused_idx;
+            list = list.child(dd_option_row(
+                p,
+                item.key,
+                &item.title,
+                &item.desc,
+                item.badge.as_deref(),
+                item.active,
+                kb_focused,
+                item.action,
+            ));
         }
-        DropdownKind::UiLocale => {
-            for &loc in UiLocale::ALL {
-                if !matches_q(&query, &[loc.label(), loc.short_code()]) {
-                    continue;
-                }
-                item_count += 1;
-                let active = s.settings.ui_locale == loc;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-loc-{}", loc.short_code()),
-                    loc.label(),
-                    "",
-                    Some(loc.short_code()),
-                    active,
-                    move |s: &mut State| {
-                        s.select_ui_locale(loc);
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::VideoEncoder => {
-            for &enc in VideoEncoderMode::ALL {
-                let detected = enc == VideoEncoderMode::AutoGpu
-                    || enc == VideoEncoderMode::CpuX264
-                    || s.hw_encoders_detected.contains(&enc);
-                let desc = if enc == VideoEncoderMode::AutoGpu {
-                    "Fastest detected GPU encoder"
-                } else if enc == VideoEncoderMode::CpuX264 {
-                    "Universal software H.264"
-                } else if detected {
-                    "Detected on this workstation"
-                } else {
-                    "Auto-falls back to CPU if unavailable"
-                };
-                if !matches_q(&query, &[enc.label(), desc]) {
-                    continue;
-                }
-                item_count += 1;
-                let active = s.settings.video_encoder == enc;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-enc-{}", enc.label()),
-                    enc.label(),
-                    desc,
-                    Some(if detected { "Ready" } else { "Fallback" }),
-                    active,
-                    move |s: &mut State| {
-                        s.settings.video_encoder = enc;
-                        s.settings_dirty = true;
-                        let _ = s.settings.save();
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::RenderQuality => {
-            for &q in RenderQualityPreset::ALL {
-                let tag = format!("CRF {}", q.crf());
-                if !matches_q(&query, &[q.label(), tag.as_str()]) {
-                    continue;
-                }
-                item_count += 1;
-                let active = s.settings.render_quality == q;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-qual-{}", q.label()),
-                    q.label(),
-                    "",
-                    Some(tag.as_str()),
-                    active,
-                    move |s: &mut State| {
-                        s.settings.render_quality = q;
-                        s.settings_dirty = true;
-                        let _ = s.settings.save();
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::ExportPlatform => {
-            for &pl in ExportPlatformPreset::ALL {
-                let desc = match pl {
-                    ExportPlatformPreset::Standard16x9 => "Keep native resolution & aspect",
-                    ExportPlatformPreset::YouTube1080p => "1920×1080 landscape",
-                    ExportPlatformPreset::Vertical9x16 => "1080×1920 TikTok / Reels / Shorts",
-                    _ => "1280×720 lightweight web export",
-                };
-                if !matches_q(&query, &[pl.label(), desc]) {
-                    continue;
-                }
-                item_count += 1;
-                let active = s.settings.export_platform == pl;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-plat-{}", pl.label()),
-                    pl.label(),
-                    desc,
-                    None,
-                    active,
-                    move |s: &mut State| {
-                        s.settings.export_platform = pl;
-                        s.settings_dirty = true;
-                        let _ = s.settings.save();
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::BurnTrackMode => {
-            for &mode in BurnTrackMode::ALL {
-                let desc = match mode {
-                    BurnTrackMode::OriginalOnly => "Source-language subtitles only",
-                    BurnTrackMode::TranslatedOnly => "Translated subtitles with .ASS style",
-                    BurnTrackMode::Bilingual => "Original + translated stacked",
-                    BurnTrackMode::ExternalFile => "Burn any external .srt / .ass / .vtt",
-                };
-                if !matches_q(&query, &[mode.label(), desc]) {
-                    continue;
-                }
-                item_count += 1;
-                let active = s.settings.burn_track_mode == mode;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-trk-{}", mode.short_label()),
-                    mode.label(),
-                    desc,
-                    None,
-                    active,
-                    move |s: &mut State| {
-                        s.settings.burn_track_mode = mode;
-                        s.settings_dirty = true;
-                        let _ = s.settings.save();
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::SocialCaptionStyle => {
-            for &ks in SocialCaptionStyle::ALL {
-                let desc = match ks {
-                    SocialCaptionStyle::HormoziPop => "Bold yellow active-word pop",
-                    SocialCaptionStyle::NeonGlow => "Cyan/magenta viral TikTok glow",
-                    SocialCaptionStyle::CinemaClean => "Minimal crisp white highlight",
-                    SocialCaptionStyle::UrduNastaleeqVertical => "Jameel Noori Nastaleeq gold 9:16",
-                };
-                if !matches_q(&query, &[ks.label(), desc]) {
-                    continue;
-                }
-                item_count += 1;
-                let active = s.settings.social_caption_style == ks;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-soc-{}", ks.label()),
-                    ks.label(),
-                    desc,
-                    None,
-                    active,
-                    move |s: &mut State| {
-                        s.set_social_caption_style(ks);
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
-        DropdownKind::CueAiProvider => {
-            let options: &[(Option<ProviderPreset>, &str, &str)] = &[
-                (None, "Studio Default Provider", "Use configured default provider"),
-                (Some(ProviderPreset::AntigravityAcp), "Antigravity (ACP)", "Official ACP · No Key"),
-                (Some(ProviderPreset::OpenCodeAcp), "OpenCode (ACP)", "Official ACP · No Key"),
-                (Some(ProviderPreset::CodexCli), "Codex (App-Server)", "Official CLI · No Key"),
-                (Some(ProviderPreset::OllamaLocal), "Ollama (Local)", "Offline local models"),
-                (Some(ProviderPreset::Gemini), "Gemini API", "Google Gemini API"),
-                (Some(ProviderPreset::OpenAI), "OpenAI API", "GPT-4.1 / GPT-4o API"),
-                (Some(ProviderPreset::Groq), "Groq API", "Ultra-fast LPU inference"),
-                (Some(ProviderPreset::OpenRouter), "OpenRouter", "Multi-provider router"),
-            ];
-            for &(opt_p, lbl, desc) in options {
-                if !matches_q(&query, &[lbl, desc]) {
-                    continue;
-                }
-                item_count += 1;
-                let active = s.cue_ai_provider_override == opt_p;
-                list = list.child(dd_option_row(
-                    p,
-                    format!("dd-caip-{lbl}"),
-                    lbl,
-                    desc,
-                    None,
-                    active,
-                    move |s: &mut State| {
-                        s.cue_ai_provider_override = opt_p;
-                        if let Some(pr) = opt_p {
-                            if pr != s.settings.provider {
-                                s.cue_ai_model_override
-                                    .replace_text(pr.default_model().to_string());
-                            } else {
-                                s.cue_ai_model_override.replace_text(String::new());
-                            }
-                        } else {
-                            s.cue_ai_model_override.replace_text(String::new());
-                        }
-                        s.close_dropdown();
-                    },
-                ));
-            }
-        }
+    }
+
+    let has_q = !s.dropdown_search.text.is_empty();
+    let mut search_bar = row()
+        .w_full()
+        .h(p.sz(36.0))
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .child(icon_el(Icon::Search, p.sz(15.0), p.fg_muted))
+        .child(
+            text_input(&s.dropdown_search, p.font_small())
+                .key("dd-search-input")
+                .autofocus()
+                .label("Filter options")
+                .placeholder("Type to search…", p.fg_muted)
+                .color(p.fg)
+                .grow(1.0)
+                .min_w(0.0)
+                .py(4.0)
+                .on_key_preview(|s: &mut State, ev: &rune::KeyEvent, _tx: &mut Tx| {
+                    dropdown_handle_nav_key(s, &ev.key)
+                })
+                .on_edit(|s: &mut State| {
+                    s.dropdown_hover_idx = 0;
+                    &mut s.dropdown_search
+                }),
+        );
+
+    if has_q {
+        search_bar = search_bar.child(
+            el().key("dd-search-clr")
+                .w(p.sz(22.0))
+                .h(p.sz(22.0))
+                .radius(11.0)
+                .center()
+                .cursor(Cursor::Pointer)
+                .hover_fill(p.hover)
+                .on_press(|s: &mut State| {
+                    s.dropdown_search.replace_text(String::new());
+                    s.dropdown_hover_idx = 0;
+                })
+                .child(icon_el(Icon::Close, p.sz(12.0), p.fg_muted)),
+        );
+    } else {
+        search_bar = search_bar.child(
+            text("↑↓ ↵")
+                .font(rune::tok::TextStyle::new(p.fs(9.6), 500.0).mono())
+                .color(p.fg_muted),
+        );
     }
 
     let mut menu = col()
@@ -540,56 +284,10 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
             24.0,
             ui::rgba(0, 0, 0, if p.is_light { 0.18 } else { 0.52 }),
         )
-        .on_press(|_s: &mut State| {});
-
-    if searchable {
-        let has_q = !s.dropdown_search.text.is_empty();
-        let mut search_bar = row()
-            .w_full()
-            .h(p.sz(36.0))
-            .px(12.0)
-            .gap(8.0)
-            .center_y()
-            .child(icon_el(Icon::Search, p.sz(15.0), p.fg_muted))
-            .child(
-                text_input(&s.dropdown_search, p.font_small())
-                    .key("dd-search-input")
-                    .autofocus()
-                    .label("Filter options")
-                    .placeholder("Type to search…", p.fg_muted)
-                    .color(p.fg)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .py(4.0)
-                    .on_edit(|s: &mut State| &mut s.dropdown_search),
-            );
-        if has_q {
-            search_bar = search_bar.child(
-                el().key("dd-search-clr")
-                    .w(p.sz(22.0))
-                    .h(p.sz(22.0))
-                    .radius(11.0)
-                    .center()
-                    .cursor(Cursor::Pointer)
-                    .hover_fill(p.hover)
-                    .on_press(|s: &mut State| s.dropdown_search.replace_text(String::new()))
-                    .child(icon_el(Icon::Close, p.sz(12.0), p.fg_muted)),
-            );
-        }
-        menu = menu.child(search_bar).child(ui::separator(p));
-    }
-
-    if item_count == 0 && !query.is_empty() {
-        list = list.child(
-            el().w_full().py(14.0).center().child(
-                text("No matching results")
-                    .font(p.font_small())
-                    .color(p.fg_muted),
-            ),
-        );
-    }
-
-    menu = menu.child(list);
+        .on_press(|_s: &mut State| {})
+        .child(search_bar)
+        .child(ui::separator(p))
+        .child(list);
 
     if kind == DropdownKind::MultiLangTargets {
         menu = menu.child(ui::separator(p)).child(
@@ -634,7 +332,6 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
         );
     }
 
-    // Transparent outside-press scrim (zero dark dimming!) + anchored Material 3 menu
     let scrim = el()
         .key("dropdown-backdrop")
         .anchored_backdrop(&anchor_key)
@@ -643,6 +340,377 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
         .on_press(|s: &mut State| s.close_dropdown());
 
     Some((scrim, menu))
+}
+
+fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<DropdownItem> {
+    let mut out = Vec::new();
+    match kind {
+        DropdownKind::SourceLanguage => {
+            for &src in SourceLanguage::ALL {
+                if !matches_q(query, &[src.label(), src.short_code()]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-src-{}", src.short_code()),
+                    title: src.label().to_string(),
+                    desc: if src == SourceLanguage::Auto {
+                        "Auto-detect any language".to_string()
+                    } else {
+                        String::new()
+                    },
+                    badge: Some(src.short_code().to_string()),
+                    active: s.settings.source_lang == src,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.select_source_language(src);
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::TargetLanguage => {
+            for &lang in TargetLanguage::ALL {
+                if !matches_q(query, &[lang.display_name(), lang.short_label(), lang.code()]) {
+                    continue;
+                }
+                let sub = format!(
+                    "{:.0} CPS · {}{}",
+                    lang.netflix_max_cps(),
+                    lang.default_font(),
+                    if lang.is_rtl() {
+                        " · RTL"
+                    } else if lang.is_cjk() {
+                        " · CJK"
+                    } else {
+                        ""
+                    }
+                );
+                out.push(DropdownItem {
+                    key: format!("dd-tgt-{}", lang.code()),
+                    title: lang.display_name().to_string(),
+                    desc: sub,
+                    badge: Some(lang.short_code().to_string()),
+                    active: s.settings.target_lang == lang,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.settings.target_lang = lang;
+                        s.settings.ass_style.font_name = lang.default_font().to_string();
+                        s.settings_dirty = true;
+                        let _ = s.settings.save();
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::GenreTone => {
+            for &g in GenreTone::ALL {
+                let desc = match g {
+                    GenreTone::HollywoodCinema => "Natural theatrical / Netflix cadence",
+                    GenreTone::TvDramaThriller => "Sharp modern series & thriller rhythm",
+                    GenreTone::OttomanHistorical => "Royal titles, courtly & classical register",
+                    GenreTone::AnimeKDrama => "Preserves -san / -sama / -nim honorifics",
+                    GenreTone::DocumentaryYouTube => "Clear factual & narration style",
+                    GenreTone::ComedyModern => "Idiomatic punchy jokes & casual flow",
+                    GenreTone::FormalReligious => "Classical wording & reverent tone",
+                };
+                if !matches_q(query, &[g.label(), desc]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-gen-{}", g.short_label()),
+                    title: g.label().to_string(),
+                    desc: desc.to_string(),
+                    badge: None,
+                    active: s.settings.genre_tone == g,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.select_genre_tone(g);
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::Provider => {
+            for &prov in ProviderPreset::ALL {
+                let tag = if prov.protocol_kind().is_some() {
+                    "No Key"
+                } else if !prov.requires_api_key() {
+                    "Local"
+                } else {
+                    "API"
+                };
+                if !matches_q(query, &[prov.label(), prov.default_model(), tag]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-prov-{}", prov.label()),
+                    title: prov.label().to_string(),
+                    desc: prov.default_model().to_string(),
+                    badge: Some(tag.to_string()),
+                    active: s.settings.provider == prov,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.set_provider(prov);
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::MultiLangTargets => {
+            for &lang in TargetLanguage::ALL {
+                if !matches_q(query, &[lang.display_name(), lang.short_label(), lang.code()]) {
+                    continue;
+                }
+                let sub = format!(
+                    "ISO {} · {} · {:.0} CPS",
+                    lang.iso639_2(),
+                    lang.default_font(),
+                    lang.netflix_max_cps()
+                );
+                out.push(DropdownItem {
+                    key: format!("dd-ml-{}", lang.code()),
+                    title: lang.display_name().to_string(),
+                    desc: sub,
+                    badge: Some(lang.short_code().to_string()),
+                    active: s.multilang_targets.contains(&lang),
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| s.toggle_multilang_target(lang)),
+                });
+            }
+        }
+        DropdownKind::SeriesPreset => {
+            for (grp, items) in [
+                ("Global Cinema & Media", SeriesPreset::GLOBAL),
+                ("Turkish Historical", SeriesPreset::TURKISH_HISTORICAL),
+            ] {
+                let mut first_in_grp = true;
+                for &pr in items {
+                    if !matches_q(query, &[pr.display_name(), pr.cli_slug(), grp]) {
+                        continue;
+                    }
+                    let hdr = if first_in_grp {
+                        first_in_grp = false;
+                        Some(grp)
+                    } else {
+                        None
+                    };
+                    out.push(DropdownItem {
+                        key: format!("dd-ser-{}", pr.cli_slug()),
+                        title: pr.display_name().to_string(),
+                        desc: pr.default_genre().label().to_string(),
+                        badge: Some(pr.default_source_lang().short_code().to_string()),
+                        active: s.active_custom_bible.is_none() && s.series == pr,
+                        group_header: hdr,
+                        action: Box::new(move |s: &mut State| {
+                            s.select_custom_bible(None);
+                            s.series = pr;
+                            s.settings.default_series = pr;
+                            s.settings.genre_tone = pr.default_genre();
+                            s.settings.source_lang = pr.default_source_lang();
+                            s.reload_series_memory();
+                            s.settings_dirty = true;
+                            let _ = s.settings.save();
+                            s.close_dropdown();
+                        }),
+                    });
+                }
+            }
+        }
+        DropdownKind::UiLocale => {
+            for &loc in UiLocale::ALL {
+                if !matches_q(query, &[loc.label(), loc.short_code()]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-loc-{}", loc.short_code()),
+                    title: loc.label().to_string(),
+                    desc: String::new(),
+                    badge: Some(loc.short_code().to_string()),
+                    active: s.settings.ui_locale == loc,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.select_ui_locale(loc);
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::VideoEncoder => {
+            for &enc in VideoEncoderMode::ALL {
+                let detected = enc == VideoEncoderMode::AutoGpu
+                    || enc == VideoEncoderMode::CpuX264
+                    || s.hw_encoders_detected.contains(&enc);
+                let desc = if enc == VideoEncoderMode::AutoGpu {
+                    "Fastest detected GPU encoder"
+                } else if enc == VideoEncoderMode::CpuX264 {
+                    "Universal software H.264"
+                } else if detected {
+                    "Detected on this workstation"
+                } else {
+                    "Auto-falls back to CPU if unavailable"
+                };
+                if !matches_q(query, &[enc.label(), desc]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-enc-{}", enc.label()),
+                    title: enc.label().to_string(),
+                    desc: desc.to_string(),
+                    badge: Some(if detected { "Ready" } else { "Fallback" }.to_string()),
+                    active: s.settings.video_encoder == enc,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.settings.video_encoder = enc;
+                        s.settings_dirty = true;
+                        let _ = s.settings.save();
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::RenderQuality => {
+            for &q in RenderQualityPreset::ALL {
+                let tag = format!("CRF {}", q.crf());
+                if !matches_q(query, &[q.label(), tag.as_str()]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-qual-{}", q.label()),
+                    title: q.label().to_string(),
+                    desc: String::new(),
+                    badge: Some(tag),
+                    active: s.settings.render_quality == q,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.settings.render_quality = q;
+                        s.settings_dirty = true;
+                        let _ = s.settings.save();
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::ExportPlatform => {
+            for &pl in ExportPlatformPreset::ALL {
+                let desc = match pl {
+                    ExportPlatformPreset::Standard16x9 => "Keep native resolution & aspect",
+                    ExportPlatformPreset::YouTube1080p => "1920×1080 landscape",
+                    ExportPlatformPreset::Vertical9x16 => "1080×1920 TikTok / Reels / Shorts",
+                    _ => "1280×720 lightweight web export",
+                };
+                if !matches_q(query, &[pl.label(), desc]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-plat-{}", pl.label()),
+                    title: pl.label().to_string(),
+                    desc: desc.to_string(),
+                    badge: None,
+                    active: s.settings.export_platform == pl,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.settings.export_platform = pl;
+                        s.settings_dirty = true;
+                        let _ = s.settings.save();
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::BurnTrackMode => {
+            for &mode in BurnTrackMode::ALL {
+                let desc = match mode {
+                    BurnTrackMode::OriginalOnly => "Source-language subtitles only",
+                    BurnTrackMode::TranslatedOnly => "Translated subtitles with .ASS style",
+                    BurnTrackMode::Bilingual => "Original + translated stacked",
+                    BurnTrackMode::ExternalFile => "Burn any external .srt / .ass / .vtt",
+                };
+                if !matches_q(query, &[mode.label(), desc]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-trk-{}", mode.short_label()),
+                    title: mode.label().to_string(),
+                    desc: desc.to_string(),
+                    badge: None,
+                    active: s.settings.burn_track_mode == mode,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.settings.burn_track_mode = mode;
+                        s.settings_dirty = true;
+                        let _ = s.settings.save();
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::SocialCaptionStyle => {
+            for &ks in SocialCaptionStyle::ALL {
+                let desc = match ks {
+                    SocialCaptionStyle::HormoziPop => "Bold yellow active-word pop",
+                    SocialCaptionStyle::NeonGlow => "Cyan/magenta viral TikTok glow",
+                    SocialCaptionStyle::CinemaClean => "Minimal crisp white highlight",
+                    SocialCaptionStyle::UrduNastaleeqVertical => "Jameel Noori Nastaleeq gold 9:16",
+                };
+                if !matches_q(query, &[ks.label(), desc]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-soc-{}", ks.label()),
+                    title: ks.label().to_string(),
+                    desc: desc.to_string(),
+                    badge: None,
+                    active: s.settings.social_caption_style == ks,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.set_social_caption_style(ks);
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::CueAiProvider => {
+            let options: &[(Option<ProviderPreset>, &str, &str)] = &[
+                (None, "Studio Default Provider", "Use configured default provider"),
+                (Some(ProviderPreset::AntigravityAcp), "Antigravity (ACP)", "Official ACP · No Key"),
+                (Some(ProviderPreset::OpenCodeAcp), "OpenCode (ACP)", "Official ACP · No Key"),
+                (Some(ProviderPreset::CodexCli), "Codex (App-Server)", "Official CLI · No Key"),
+                (Some(ProviderPreset::OllamaLocal), "Ollama (Local)", "Offline local models"),
+                (Some(ProviderPreset::Gemini), "Gemini API", "Google Gemini API"),
+                (Some(ProviderPreset::OpenAI), "OpenAI API", "GPT-4.1 / GPT-4o API"),
+                (Some(ProviderPreset::Groq), "Groq API", "Ultra-fast LPU inference"),
+                (Some(ProviderPreset::OpenRouter), "OpenRouter", "Multi-provider router"),
+            ];
+            for &(opt_p, lbl, desc) in options {
+                if !matches_q(query, &[lbl, desc]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-caip-{lbl}"),
+                    title: lbl.to_string(),
+                    desc: desc.to_string(),
+                    badge: None,
+                    active: s.cue_ai_provider_override == opt_p,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.cue_ai_provider_override = opt_p;
+                        if let Some(pr) = opt_p {
+                            if pr != s.settings.provider {
+                                s.cue_ai_model_override
+                                    .replace_text(pr.default_model().to_string());
+                            } else {
+                                s.cue_ai_model_override.replace_text(String::new());
+                            }
+                        } else {
+                            s.cue_ai_model_override.replace_text(String::new());
+                        }
+                        s.close_dropdown();
+                    }),
+                });
+            }
+        }
+    }
+    out
 }
 
 fn matches_q(q: &str, fields: &[&str]) -> bool {
@@ -657,12 +725,18 @@ fn dd_option_row(
     desc: &str,
     badge: Option<&str>,
     active: bool,
-    on_press: impl Fn(&mut State) + 'static,
+    kb_focused: bool,
+    on_press: Box<dyn Fn(&mut State) + 'static>,
 ) -> El {
     let active_fg = if p.is_light {
         ui::rgb(4, 30, 73)
     } else {
         ui::rgb(194, 231, 255)
+    };
+    let active_fill = if p.is_light {
+        ui::rgb(211, 227, 253)
+    } else {
+        p.accent_soft
     };
     let mut text_col = col()
         .grow(1.0)
@@ -672,7 +746,7 @@ fn dd_option_row(
             text(title)
                 .font(rune::tok::TextStyle::new(
                     p.fs(12.6),
-                    if active { 600.0 } else { 400.0 },
+                    if active || kb_focused { 600.0 } else { 400.0 },
                 ))
                 .color(if active { active_fg } else { p.fg }),
         );
@@ -702,25 +776,15 @@ fn dd_option_row(
         .radius(8.0)
         .cursor(Cursor::Pointer)
         .fill(if active {
-            if p.is_light {
-                ui::rgb(211, 227, 253)
-            } else {
-                p.accent_soft
-            }
+            active_fill
+        } else if kb_focused {
+            p.hover
         } else {
             rune::Color::TRANSPARENT
         })
-        .hover_fill(if active {
-            if p.is_light {
-                ui::rgb(211, 227, 253)
-            } else {
-                p.accent_soft
-            }
-        } else {
-            p.hover
-        })
+        .hover_fill(if active { active_fill } else { p.hover })
         .motion(motion::SNAPPY)
-        .on_press(on_press)
+        .on_press(move |s: &mut State| on_press(s))
         .child(
             el().w(p.sz(16.0)).h(p.sz(16.0)).center().child(if active {
                 icon_el(Icon::Check, p.sz(15.0), active_fg)
@@ -729,6 +793,10 @@ fn dd_option_row(
             }),
         )
         .child(text_col);
+
+    if kb_focused && !active {
+        r = r.border(1.0, p.accent_border);
+    }
 
     if let Some(b) = badge {
         r = r.child(

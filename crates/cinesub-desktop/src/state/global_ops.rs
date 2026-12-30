@@ -184,16 +184,19 @@ impl State {
         if self.open_dropdown == Some(kind) && self.open_dropdown_anchor.as_deref() == Some(anchor_key.as_str()) {
             self.open_dropdown = None;
             self.open_dropdown_anchor = None;
+            self.dropdown_hover_idx = 0;
         } else {
             self.open_dropdown = Some(kind);
             self.open_dropdown_anchor = Some(anchor_key);
             self.dropdown_search.replace_text(String::new());
+            self.dropdown_hover_idx = crate::ui::dropdown::initial_dropdown_focus_idx(self, kind);
         }
     }
 
     pub fn close_dropdown(&mut self) {
         self.open_dropdown = None;
         self.open_dropdown_anchor = None;
+        self.dropdown_hover_idx = 0;
         self.dropdown_search.replace_text(String::new());
     }
 

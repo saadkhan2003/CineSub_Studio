@@ -282,14 +282,18 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
 
-    // While a searchable dropdown is open, route any unmodified typing directly into
-    // its search box (even if focus hasn't landed yet) and block single-key shortcuts.
+    // While a searchable dropdown is open, route keyboard navigation (↑/↓/Enter/Esc)
+    // and any unmodified typing directly into its search box, blocking single-key shortcuts.
     if s.open_dropdown.is_some() && !ctrl_or_cmd && !alt {
+        if crate::ui::dropdown::dropdown_handle_nav_key(s, &ev.key) {
+            return true;
+        }
         match &ev.key {
             Key::Text(t) if !t.is_empty() && !t.chars().all(|c| c.is_control()) => {
                 let mut next = s.dropdown_search.text.clone();
                 next.push_str(t);
                 s.dropdown_search.replace_text(next);
+                s.dropdown_hover_idx = 0;
                 tx.focus("dd-search-input", false);
                 return true;
             }
@@ -297,6 +301,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 let mut next = s.dropdown_search.text.clone();
                 next.pop();
                 s.dropdown_search.replace_text(next);
+                s.dropdown_hover_idx = 0;
                 tx.focus("dd-search-input", false);
                 return true;
             }

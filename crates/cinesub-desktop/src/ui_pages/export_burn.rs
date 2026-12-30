@@ -1004,10 +1004,15 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         }),
                 )
                 .child(
-                    ui::button_sm(
+                    ui::button_sm_icon(
                         p,
                         "eb-pv-play",
-                        if is_playing_now { "⏸" } else { "▶" },
+                        if is_playing_now {
+                            crate::ui::icons::Icon::Pause
+                        } else {
+                            crate::ui::icons::Icon::Play
+                        },
+                        "",
                         if has_media {
                             if is_playing_now {
                                 BtnVariant::AccentSoft
@@ -1018,6 +1023,10 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                             BtnVariant::Disabled
                         },
                     )
+                    .w(p.sz(32.0))
+                    .h(p.sz(32.0))
+                    .radius(p.sz(16.0))
+                    .px(0.0)
                     .on_press(move |s: &mut State| {
                         if s.export_preview_mode == ExportPreviewMode::CompletedVideo {
                             s.toggle_rendered_play_pause();

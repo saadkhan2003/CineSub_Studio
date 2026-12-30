@@ -373,10 +373,10 @@ impl Palette {
     }
 
     pub fn font_kpi(&self) -> rune::tok::TextStyle {
-        rune::tok::TextStyle::new(self.fs(22.0), 700.0)
+        rune::tok::TextStyle::new(self.fs(24.0), 600.0)
     }
     pub fn font_h1(&self) -> rune::tok::TextStyle {
-        rune::tok::TextStyle::new(self.fs(18.0), 600.0)
+        rune::tok::TextStyle::new(self.fs(19.5), 600.0)
     }
     pub fn font_h2(&self) -> rune::tok::TextStyle {
         rune::tok::TextStyle::new(self.fs(14.5), 600.0)
@@ -933,10 +933,16 @@ pub fn kpi_card(
     value: impl Into<String>,
     sub: impl Into<String>,
 ) -> El {
-    card_padded(p, key, 15.0)
+    card_padded(p, key, 16.0)
         .grow(1.0)
         .min_w(0.0)
         .gap(5.0)
+        .hover_fill(if p.is_light {
+            rgb(250, 252, 255)
+        } else {
+            p.popover
+        })
+        .motion(motion::SNAPPY)
         .child(text(label).font(p.font_micro()).color(p.fg_muted))
         .child(text(value.into()).font(p.font_kpi()).color(p.fg))
         .child(text(sub.into()).font(p.font_small()).color(p.fg_secondary))

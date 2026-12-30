@@ -7,6 +7,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-31
+
+### Changed
+
+- Update downloads now run fully inline in the Notifications Center: Download starts the download without navigating away, live progress and Cancel stay in the same alert, and a completed download offers Open Folder.
+- Removed the duplicate update entry from Recent Activity so each available update appears once as an actionable notification.
+- Settings shows Open Downloads Folder once an update installer has already been downloaded.
+
 ## [2.0.3] - 2026-12-31
 
 ### Added

@@ -2,7 +2,7 @@
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "2.0.3"
+  !define APP_VERSION "2.0.4"
 !endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "dist\win-stage"

@@ -126,7 +126,6 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     // Drain background GitHub Releases / CDN Auto-Updater channel
     let mut update_done = false;
     let mut open_update_path: Option<std::path::PathBuf> = None;
-    let mut update_notifs: Vec<(String, String, super::NotifLevel)> = Vec::new();
     if let Some(ref urx) = s.update_rx {
         while let Ok(msg) = urx.try_recv() {
             changed = true;
@@ -162,11 +161,6 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                             s.update_status = Some(note.clone());
                             s.toast = Some(note.clone());
                             s.dismissed_live_alerts.remove("update");
-                            update_notifs.push((
-                                format!("Update {} available", latest.tag_name),
-                                note,
-                                super::NotifLevel::Info,
-                            ));
                             s.update_available = Some(latest);
                         }
                         Err(e) => {
@@ -193,11 +187,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                             let msg = format!("Downloaded update installer to {}", path.display());
                             s.update_status = Some(msg.clone());
                             s.toast = Some(msg.clone());
-                            update_notifs.push((
-                                "Update Installer Ready".to_string(),
-                                msg,
-                                super::NotifLevel::Success,
-                            ));
+                            s.update_downloaded_path = Some(path.clone());
                             open_update_path = Some(path);
                         }
                         Err(e) if e.to_ascii_lowercase().contains("cancel") => {
@@ -219,9 +209,6 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if update_done {
         s.update_rx = None;
         s.update_cancel = None;
-    }
-    for (title, detail, lvl) in update_notifs {
-        s.push_settings_notification(title, detail, lvl, super::SettingsTab::Paths);
     }
     if let Some(p) = open_update_path {
         s.open_path_in_file_manager(&p);

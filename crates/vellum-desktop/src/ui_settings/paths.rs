@@ -363,6 +363,18 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                                 BtnVariant::Destructive,
                             )
                             .on_press(|s: &mut State| s.cancel_update_download())
+                        } else if s.update_downloaded_path.is_some() {
+                            ui::button_sm(
+                                p,
+                                "btn-open-update-folder",
+                                "Open Downloads Folder",
+                                BtnVariant::Outline,
+                            )
+                            .on_press(|s: &mut State| {
+                                if let Some(path) = s.update_downloaded_path.clone() {
+                                    s.open_path_in_file_manager(&path);
+                                }
+                            })
                         } else {
                             ui::button_sm(
                                 p,

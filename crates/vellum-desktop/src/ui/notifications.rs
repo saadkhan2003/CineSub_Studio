@@ -41,6 +41,19 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
                     action_variant: BtnVariant::Destructive,
                     progress: Some(s.update_download_pct),
                 });
+            } else if let Some(ref path) = s.update_downloaded_path {
+                alerts.push(LiveAlert {
+                    dismiss_key: "update",
+                    icon: Icon::Downloads,
+                    title: format!("Update {} ready", rel.tag_name),
+                    subtitle: format!("Installer saved to {}", path.display()),
+                    target: NavPage::Settings,
+                    settings_tab: Some(SettingsTab::Paths),
+                    severity: NotifLevel::Success,
+                    action_label: Some("Open Folder"),
+                    action_variant: BtnVariant::AccentSoft,
+                    progress: Some(1.0),
+                });
             } else {
                 alerts.push(LiveAlert {
                     dismiss_key: "update",
@@ -418,6 +431,9 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                     .hover_fill(p.hover)
                     .motion(motion::SNAPPY)
                     .on_press(move |s: &mut State| {
+                        if dkey == "update" {
+                            return;
+                        }
                         s.sidebar_notifs_open = false;
                         if let Some(t) = stab {
                             s.settings_tab = t;
@@ -445,8 +461,14 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                         .h(p.sz(24.0))
                         .px(8.0)
                         .on_press(move |s: &mut State| {
-                            if dkey == "update" && s.update_downloading {
-                                s.cancel_update_download();
+                            if dkey == "update" {
+                                if s.update_downloading {
+                                    s.cancel_update_download();
+                                } else if let Some(path) = s.update_downloaded_path.clone() {
+                                    s.open_path_in_file_manager(&path);
+                                } else {
+                                    s.start_download_update();
+                                }
                                 return;
                             }
                             s.sidebar_notifs_open = false;
@@ -456,11 +478,6 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                                 }
                                 "unsaved" => {
                                     s.save_all_changes("workspace");
-                                }
-                                "update" => {
-                                    s.settings_tab = SettingsTab::Paths;
-                                    s.open_page(NavPage::Settings);
-                                    s.start_download_update();
                                 }
                                 "models" => {
                                     s.open_page(NavPage::Downloads);

@@ -252,6 +252,8 @@ impl State {
             self.settings_dirty = true;
         }
         self.dismissed_live_alerts.remove("update");
+        self.update_downloaded_path = None;
+        self.update_download_pct = 0.0;
         let repo = self.settings.update_github_repo.clone();
         let cur_ver = env!("CARGO_PKG_VERSION").to_string();
 
@@ -288,6 +290,7 @@ impl State {
         };
         self.update_downloading = true;
         self.update_download_pct = 0.02;
+        self.update_downloaded_path = None;
         self.update_status = Some(format!("Downloading {}...", rel.asset_name));
         self.dismissed_live_alerts.remove("update");
         let cancel = Arc::new(AtomicBool::new(false));

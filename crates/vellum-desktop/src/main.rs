@@ -722,6 +722,19 @@ fn scene_update_downloading_notifs(s: &mut State) {
     s.sidebar_notifs_open = true;
 }
 
+fn scene_update_ready_notifs(s: &mut State) {
+    scene_sidebar_notifs(s);
+    s.update_available = Some(update_downloading_release());
+    s.update_downloaded_path = Some(std::path::PathBuf::from(
+        "/home/saad/Downloads/Vellum-2.0.2-x86_64.AppImage",
+    ));
+    s.update_status = Some(
+        "Downloaded update installer to /home/saad/Downloads/Vellum-2.0.2-x86_64.AppImage"
+            .to_string(),
+    );
+    s.sidebar_notifs_open = true;
+}
+
 fn scene_sidebar_ctrl(s: &mut State) {
     scene_sidebar_notifs(s);
     s.shortcut_hints_held = true;
@@ -790,6 +803,7 @@ fn main() {
             ("sidebar_notifs", scene_sidebar_notifs),
             ("update_downloading", scene_update_downloading),
             ("update_downloading_notifs", scene_update_downloading_notifs),
+            ("update_ready_notifs", scene_update_ready_notifs),
             ("sidebar_ctrl", scene_sidebar_ctrl),
             ("sidebar_drawer", scene_sidebar_drawer),
         ],

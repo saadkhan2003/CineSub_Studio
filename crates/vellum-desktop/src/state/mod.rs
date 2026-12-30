@@ -353,6 +353,7 @@ pub struct State {
     pub update_available: Option<vellum_core::updater::ReleaseInfo>,
     pub update_downloading: bool,
     pub update_download_pct: f32,
+    pub update_downloaded_path: Option<PathBuf>,
     pub update_cancel: Option<Arc<AtomicBool>>,
     pub update_auto_check_started: bool,
     pub update_rx: Option<Receiver<BgMessage>>,
@@ -770,6 +771,7 @@ impl State {
             update_available: None,
             update_downloading: false,
             update_download_pct: 0.0,
+            update_downloaded_path: None,
             update_cancel: None,
             update_auto_check_started: false,
             update_rx: None,
@@ -814,16 +816,6 @@ impl State {
         target: NavPage,
     ) {
         self.push_notification_inner(title.into(), detail.into(), level, target, None);
-    }
-
-    pub fn push_settings_notification(
-        &mut self,
-        title: impl Into<String>,
-        detail: impl Into<String>,
-        level: NotifLevel,
-        tab: SettingsTab,
-    ) {
-        self.push_notification_inner(title.into(), detail.into(), level, NavPage::Settings, Some(tab));
     }
 
     fn push_notification_inner(

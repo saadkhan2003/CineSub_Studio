@@ -684,6 +684,28 @@ pub fn load_pixels_from_path(path: &Path, max_dim: u32) -> Option<(Pixels, f32)>
     Some((Pixels::from_rgba(w, h, rgba), aspect))
 }
 
+pub(super) fn load_brand_icon(project_root: &Path) -> Option<Pixels> {
+    let mut asset_dirs = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(bin_dir) = exe.parent()
+    {
+        // Look inside the installed bundle before using assets from a source checkout.
+        asset_dirs.push(bin_dir.join("assets"));
+        if let Some(prefix) = bin_dir.parent() {
+            asset_dirs.push(prefix.join("assets"));
+            asset_dirs.push(prefix.join("share/vellum/assets"));
+            asset_dirs.push(prefix.join("Resources/assets"));
+        }
+    }
+    asset_dirs.push(project_root.join("assets"));
+    asset_dirs.push(PathBuf::from("/usr/share/vellum/assets"));
+    asset_dirs
+        .iter()
+        .flat_map(|dir| ["vellum-128.png", "vellum-64.png"].map(|name| dir.join(name)))
+        .filter(|path| path.is_file())
+        .find_map(|path| load_pixels_from_path(&path, 64).map(|(pixels, _)| pixels))
+}
+
 pub(super) fn run_native_file_dialog(kind: DialogKind) -> Vec<PathBuf> {
     let multi = matches!(kind, DialogKind::MediaMulti);
     let (title, filter) = match kind {

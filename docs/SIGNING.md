@@ -1,8 +1,8 @@
-# Commercial Code Signing & Notarization Guide
+# Vellum Release Signing and Notarization
 
-CineSub Studio's release workflow (`.github/workflows/release.yml`) automatically activates full commercial code signing and Apple notarization as soon as you add the repository secrets below under **GitHub → Settings → Secrets and variables → Actions**. Without secrets, releases still build and publish cleanly with ad-hoc macOS signing and SHA-256 verification.
+The [Vellum release workflow](../.github/workflows/release.yml) reads the secrets below from **GitHub → Settings → Secrets and variables → Actions**. Signing is optional. Without credentials, the workflow produces unsigned Windows and Linux packages, an ad hoc signed macOS app, and SHA-256 checksums.
 
-## 1. Windows Authenticode Signing (Removes SmartScreen Warnings)
+## 1. Windows Authenticode Signing
 Obtain a Windows Code Signing certificate (`.pfx` / `.p12`, EV or OV) and encode it with `base64 -w0 cert.pfx`:
 
 | GitHub Secret | Value |
@@ -10,9 +10,9 @@ Obtain a Windows Code Signing certificate (`.pfx` / `.p12`, EV or OV) and encode
 | `WINDOWS_CERT_BASE64` | Base64-encoded `.pfx` certificate |
 | `WINDOWS_CERT_PASSWORD` | Certificate export password |
 
-CI automatically signs `cinesub-studio.exe`, `cinesub-cli.exe`, and `CineSub_Studio-<ver>-windows-x86_64-setup.exe` using `signtool.exe` + DigiCert RFC 3161 timestamping.
+CI signs `vellum.exe`, `vellum-cli.exe`, and `Vellum-<ver>-windows-x86_64-setup.exe` with `signtool.exe` and DigiCert RFC 3161 timestamping.
 
-## 2. macOS Developer ID Signing & Apple Notarization (Removes Gatekeeper Prompt)
+## 2. macOS Developer ID Signing and Apple Notarization
 From your Apple Developer account (`Developer ID Application` certificate exported as `.p12`):
 
 | GitHub Secret | Value |
@@ -24,7 +24,7 @@ From your Apple Developer account (`Developer ID Application` certificate export
 | `APPLE_APP_PASSWORD` | App-specific password from `appleid.apple.com` |
 | `APPLE_TEAM_ID` | 10-character Apple Team ID |
 
-CI signs `CineSub Studio.app` with hardened runtime + timestamp, builds and signs the `.dmg`, submits it to `xcrun notarytool --wait`, and staples the notarization ticket with `xcrun stapler staple`.
+CI signs `Vellum.app` with the hardened runtime and builds a signed DMG. When all three notarization credentials are set, CI also submits the DMG with `notarytool` and staples the notarization ticket.
 
 ## 3. Linux GPG Signatures (`.deb.asc`, signed `.AppImage`, `SHA256SUMS.asc`)
 Export an armored or binary GPG secret key (`gpg --export-secret-keys <KEY_ID> | base64 -w0`):
@@ -35,9 +35,16 @@ Export an armored or binary GPG secret key (`gpg --export-secret-keys <KEY_ID> |
 | `GPG_KEY_ID` | GPG key fingerprint or key ID |
 
 ## Cutting a New Signed Release
+
+Use a new version and move the relevant notes from [Unreleased](../CHANGELOG.md#unreleased) into a heading such as `## [2.0.1]`. The tag workflow extracts that section for GitHub Releases.
+
 ```bash
-# 1. Bump version in Cargo.toml, commit, and push main
-git add Cargo.toml && git commit -m "Release v1.0.2" && git push origin main
-# 2. Tag and push — GitHub Actions builds, signs, and publishes all 3 OSes automatically
-git tag -a v1.0.2 -m "CineSub Studio v1.0.2" && git push origin v1.0.2
+# After updating Cargo.toml, Cargo.lock, and CHANGELOG.md
+git add Cargo.toml Cargo.lock CHANGELOG.md
+git commit -m "Release v2.0.1"
+git push origin main
+
+# Push the new tag to build and publish the packages
+git tag -a v2.0.1 -m "Vellum v2.0.1"
+git push origin v2.0.1
 ```

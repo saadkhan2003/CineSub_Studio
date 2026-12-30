@@ -1,15 +1,17 @@
 <div align="center">
 
-![Vellum](assets/vellum-hero.png)
+![Vellum wordmark beside the three-bar app icon](assets/vellum-hero.png)
 
 # Vellum
 
-**Enterprise Native Rust + Vulkan GPU Subtitle, Localization & Broadcast Mastering Suite**
+**Subtitle editing, localization, and video mastering for film and television**
 
 [![CI](https://github.com/saadkhan2003/CineSub_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/saadkhan2003/CineSub_Studio/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/saadkhan2003/CineSub_Studio?display_name=tag&color=2563eb)](https://github.com/saadkhan2003/CineSub_Studio/releases/latest)
+[![Release](https://img.shields.io/github/v/release/saadkhan2003/CineSub_Studio?display_name=tag&color=257efe)](https://github.com/saadkhan2003/CineSub_Studio/releases/latest)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-10b981)](#download--installation)
-[![License: MIT](https://img.shields.io/badge/license-MIT-6366f1)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6366f1)](Cargo.toml)
+
+[Changelog](CHANGELOG.md)
 
 *Local 99-language Whisper GPU transcription · Kim_Vocal_2 stem separation · 21-language AI localization & Living Series Memory · Enterprise `libass` WYSIWYG `.ASS` Designer (3D tilt/shear, bilingual tracks, safe guides, motion & karaoke) · Hardware-accelerated MP4/MKV Mastering · Client Review Proof Sheets*
 
@@ -21,13 +23,13 @@
 
 **Vellum** (formerly CineSub Studio) is a single, self-contained native desktop suite built in **Rust** for film subtitlers, localization studios, TV/drama translators, anime fansubbers, and short-form content creators (YouTube Shorts, TikTok, Instagram Reels).
 
-Unlike browser-based captioning tools with monthly usage caps or fragile Python scripts, Vellum runs **100% natively on your GPU** (Vulkan on Linux/Windows, Apple Metal on macOS) with clean CPU fallback on any 64-bit PC or laptop.
+Vellum runs Whisper transcription locally with Vulkan on Linux and Windows, Metal on Apple Silicon, and a CPU fallback. For AI localization, choose a local model or connect a provider.
 
 ---
 
 ## Download & Installation
 
-Grab the latest pre-built installer from **[GitHub Releases](https://github.com/saadkhan2003/CineSub_Studio/releases/latest)**:
+Published installers are available on [GitHub Releases](https://github.com/saadkhan2003/CineSub_Studio/releases/latest). An installer labeled **CineSub Studio** is from the earlier product version. To use the current Vellum source, follow [Building from Source](#building-from-source). The table shows the package names used by the Vellum release workflow.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
@@ -37,7 +39,7 @@ Grab the latest pre-built installer from **[GitHub Releases](https://github.com/
 | **Windows 10/11 (x64)** | `Vellum-<ver>-windows-x86_64-setup.exe` / `.zip` | 1-click NSIS installer or portable zip; auto CPU fallback if no Vulkan GPU |
 | **macOS (Apple Silicon)** | `Vellum-<ver>-macos-arm64.dmg` | Native arm64 Metal GPU acceleration |
 
-> **Seamless Upgrade:** Upgrading from CineSub Studio v1.x automatically migrates your settings, API keys, glossaries, series memory, saved projects, AI models, and managed FFmpeg binaries into Vellum's OS-standard folders with zero data loss.
+> **Upgrading from CineSub Studio v1.x:** Vellum looks for your existing settings, glossaries, series memory, saved projects, AI models, and managed FFmpeg binaries on startup and migrates them to its own folders. It also accepts legacy profile imports.
 
 ### Built-In Auto-Updater
 
@@ -61,7 +63,7 @@ Grab the latest pre-built installer from **[GitHub Releases](https://github.com/
 - **Smart Vocal Isolation (`Kim_Vocal_2`) & Silero VAD:** Cleanly separates dialogue and sung `♪` lyrics from heavy cinema soundtracks, plus a **Missing Speech Gap Scanner** to rescue quiet or missed lines.
 
 ### 2. AI Localization, Living Series Memory & Consistency QC
-- **21 Target Languages & 7 Genre Presets:** Full Netflix/BBC CPS rules, CJK character wrapping, and authentic RTL shaping (Urdu Nastaleeq, Arabic, Persian, Hebrew).
+- **21 Target Languages & 7 Genre Presets:** Language-specific reading-speed rules, CJK line wrapping, and right-to-left support for Urdu, Arabic, and Persian.
 - **Flexible AI Backends:** Works with **Ollama (100% offline/free)**, **OpenCode / Antigravity / Codex ACP (no API key needed)**, or **Gemini / OpenAI / Groq / OpenRouter APIs**.
 - **Living Series Memory & AI Entity Scout:** Automatically scouts new character names, places, and Whisper ASR mishearings per series/film, stores multi-language canonical spellings (`translations` per language code), and enforces them in future episodes.
 - **Global Episode Consistency Auditor:** Flags and auto-fixes Urdu Nastaleeq `ک`/`ی`/punctuation, Arabic `،`/`؟`, foreign-script leaks (Urdu, Arabic, Hindi, Japanese, Korean, Chinese, Russian), `♪` music / religious recitation rules, and double whitespace.
@@ -81,7 +83,7 @@ Grab the latest pre-built installer from **[GitHub Releases](https://github.com/
 
 ### 5. Broadcast Mastering, Automation & Client Deliverables
 - **Hardware GPU Encoding:** Auto-detects **NVENC**, **VAAPI**, **AMF**, **Intel QSV**, and **Apple VideoToolbox** with 10s Test Clip Preview (+ **Save Clip As…**), lossless **Soft-Sub MKV**, and multi-track `mov_text` **Soft-Sub MP4**.
-- **Client & Team Review Deliverables:** Export a standalone, interactive **HTML5 Proof Sheet** (search, QC filters, auto-RTL, print-to-PDF, editable reviewer notes persisted in browser storage with CSV export) and Excel-ready UTF-8 BOM **Review CSV**, alongside 9 subtitle formats (`.SRT`, `.ASS`, `.VTT`, `.SBV`, `.TTML`, `.CSV`, `.TXT`, `.JSON`).
+- **Client & Team Review Deliverables:** Export a standalone, interactive **HTML5 Proof Sheet** (search, QC filters, auto-RTL, print-to-PDF, editable reviewer notes persisted in browser storage with CSV export) and Excel-ready UTF-8 BOM **Review CSV**, alongside subtitle formats such as SRT, ASS, and WebVTT.
 - **Batch Queue & Watch Folder Automation:** Drop episodes into a watched folder for unattended overnight transcription, translation, QC, and mastering.
 - **6-Language App UI & Dynamic Notifications Center:** Localized interface (`English`, `Urdu`, `Arabic`, `Spanish`, `Turkish`, `French`), explicit Save protection with unsaved-changes close guard, 4-tier OS-standard storage with configurable auto-cleanup retention, and privacy-safe crash diagnostics.
 
@@ -124,7 +126,7 @@ cargo test --release --workspace
 ### Headless CLI Usage
 
 ```bash
-./bin/vellum-cli transcribe episode.mp4 --model models/ggml-large-v3-turbo-q5_0.bin --format all
+./bin/vellum-cli run episode.mp4 --model models/ggml-large-v3-turbo-q5_0.bin --format all
 ```
 
 ---
@@ -146,6 +148,8 @@ vellum/
 └── .github/workflows/      # Automated CI tests + Linux/Windows/macOS release pipeline
 ```
 
+The editable [Vellum icon](assets/vellum.svg) is the source for the PNG sizes, Windows ICO, GitHub banner, and installer artwork. To regenerate them, run `./scripts/generate-brand-assets.sh` with ImageMagick 7 and DejaVu Sans installed. Platform packaging uses the checked-in assets. See the [release signing guide](docs/SIGNING.md) for installer signing and notarization.
+
 ---
 
 ## Storage & Diagnostics
@@ -154,8 +158,8 @@ Vellum follows OS-standard 4-tier storage (configurable in **Settings → Paths 
 
 | Tier | Linux Path | Contents | Lifecycle |
 | --- | --- | --- | --- |
-| **Config** | `~/.config/vellum/` | `settings.json`, `custom_bibles.json`, `series_memory/`, `tm_cache.json` | Permanent |
-| **User Data** | `~/.local/share/vellum/` | Saved projects (`projects/`), managed portable FFmpeg (`bin/`) | Permanent (explicit Save only) |
+| **Config** | `~/.config/vellum/` | `settings.json`, `custom_bibles.json`, `series_memory/` | Permanent |
+| **User Data** | `~/.local/share/vellum/` | Saved projects, managed models and FFmpeg, and `tm_cache.json` | Permanent |
 | **Cache** | `~/.cache/vellum/` | Unsaved crash drafts (`drafts/`), thumbnails, 10s previews, `logs/crash.log` | Auto-pruned by retention policy |
 | **Scratch** | `<temp>/vellum/run_<pid>/` | Transient WAV/FFmpeg work files | RAII auto-deleted on drop/exit |
 
@@ -165,4 +169,4 @@ Need to report a bug? Open **Settings → Paths & Shortcuts → Copy Diagnostics
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details.
+The [workspace manifest](Cargo.toml) declares the MIT license.

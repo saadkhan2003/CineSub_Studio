@@ -5,6 +5,18 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- Adopted Vellum’s three staggered subtitle bars in blue and white across the app icon, desktop launchers, GitHub banner, and Windows installer art.
+- Added a vector master and a script to regenerate the PNG sizes, Windows ICO, and installer bitmaps.
+- Updated the README, signing guide, and contributor instructions for Vellum and its current binaries.
+
+### Fixed
+
+- Load the in-app Vellum mark from the installed assets in Windows, macOS, AppImage, Debian, and portable layouts.
+
 ## [2.0.0] - 2026-12-30
 
 ### Enterprise Rebrand — Vellum

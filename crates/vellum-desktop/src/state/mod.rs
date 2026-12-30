@@ -26,8 +26,8 @@ pub use types::{
 
 use crate::settings::AppSettings;
 use crate::state::types::{
-    detect_project_root, discover_installed_fonts, load_recovery_session, scan_recent_projects,
-    spawn_user_urdu_font_loader, video_thumb_file_path,
+    detect_project_root, discover_installed_fonts, load_brand_icon, load_recovery_session,
+    scan_recent_projects, spawn_user_urdu_font_loader, video_thumb_file_path,
 };
 use vellum_core::acp::DiscoveredModel;
 use vellum_core::downloads::{DependencyHealth, DownloadProgress, detect_dependency_health};
@@ -514,15 +514,7 @@ impl State {
         let ass_preset_name_input = TextEdit::default();
         let system_fonts = discover_installed_fonts();
 
-        let brand_icon = load_pixels_from_path(&root.join("assets/vellum-128.png"), 64)
-            .or_else(|| load_pixels_from_path(&root.join("assets/vellum-64.png"), 64))
-            .or_else(|| {
-                load_pixels_from_path(
-                    std::path::Path::new("/usr/share/vellum/assets/vellum-128.png"),
-                    64,
-                )
-            })
-            .map(|(px, _)| px);
+        let brand_icon = load_brand_icon(&root);
 
         // Logo is strictly per-video — starts clean until a video with its own saved logo is opened
         let (logo_pixels, logo_aspect) = (None, 1.0);

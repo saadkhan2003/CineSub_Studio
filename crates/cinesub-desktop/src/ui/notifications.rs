@@ -329,9 +329,12 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
 
     let scrim = el()
         .key("notifs-backdrop")
+        .w_full()
+        .h_full()
         .anchored_backdrop("hdr-notifs-bell")
         .fill(Color::TRANSPARENT)
-        .cursor(Cursor::Default)
+        .hover_passes_below()
+        .press_on_down()
         .on_press(|s: &mut State| s.sidebar_notifs_open = false);
 
     Some((scrim, menu))

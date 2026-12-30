@@ -334,9 +334,12 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
 
     let scrim = el()
         .key("dropdown-backdrop")
+        .w_full()
+        .h_full()
         .anchored_backdrop(&anchor_key)
         .fill(rune::Color::TRANSPARENT)
-        .cursor(Cursor::Default)
+        .hover_passes_below()
+        .press_on_down()
         .on_press(|s: &mut State| s.close_dropdown());
 
     Some((scrim, menu))

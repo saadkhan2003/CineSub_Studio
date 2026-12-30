@@ -80,10 +80,11 @@ pub fn split_segments_by_max_words(
             .max(1);
         let total_dur = (seg.end_ms - seg.start_ms).max(400);
 
+        let start_out_idx = out.len();
         let mut t_cur = seg.start_ms;
         let mut tr_cursor = 0usize;
         for (ri, &(a, b)) in ranges.iter().enumerate() {
-            let piece_text = words[a..b].join(" ");
+            let piece_text = super::clean_cue_punctuation(&words[a..b].join(" "));
             let piece_chars: usize = words[a..b].iter().map(|w| w.chars().count() + 1).sum();
             let piece_end = if ri + 1 == ranges.len() {
                 seg.end_ms
@@ -93,7 +94,7 @@ pub fn split_segments_by_max_words(
                 (t_cur + share.max(500)).min(seg.end_ms - 250).max(t_cur + 250)
             };
             let piece_tr = tr_words.as_ref().map(|tw| {
-                if ri + 1 == ranges.len() {
+                let raw_tr = if ri + 1 == ranges.len() {
                     tw[tr_cursor..].join(" ")
                 } else {
                     let rem_tr = tw.len().saturating_sub(tr_cursor);
@@ -106,7 +107,8 @@ pub fn split_segments_by_max_words(
                     let s = tw[tr_cursor..end_tr].join(" ");
                     tr_cursor = end_tr;
                     s
-                }
+                };
+                super::clean_cue_punctuation(&raw_tr)
             });
             out.push(TranscriptSegment {
                 index: out.len() + 1,
@@ -120,6 +122,7 @@ pub fn split_segments_by_max_words(
             });
             t_cur = piece_end;
         }
+        super::clean_segments_punctuation(&mut out[start_out_idx..]);
     }
 
     for (i, seg) in out.iter_mut().enumerate() {

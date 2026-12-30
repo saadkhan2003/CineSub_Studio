@@ -378,14 +378,17 @@ impl TranslateConfig {
     }
 
     pub(super) fn style_guidance(&self) -> String {
-        self.target.style_guidance_for_genre(self.genre)
+        format!(
+            "{}\n- Broadcast punctuation: insert missing internal grammatical commas (clauses, vocatives), question marks, and periods cleanly; NEVER end a subtitle cue with a dangling comma or semicolon (`,` / `،` / `;` / `؛`).",
+            self.target.style_guidance_for_genre(self.genre)
+        )
     }
 
     pub(super) fn source_line_guidance(&self) -> &'static str {
         if self.single_line_chars.is_some() {
-            "\nKeep corrected source dialogue on one line. Preserve what was spoken, including purposeful repetitions. Fix recognition errors and remove only accidental ASR repeats or filler that is clearly a transcription error."
+            "\nKeep corrected source dialogue on one line. Preserve what was spoken, including purposeful repetitions. Fix recognition errors and remove only accidental ASR repeats or filler that is clearly a transcription error.\nBroadcast punctuation: restore missing internal commas (clauses, vocatives) and sentence punctuation, and NEVER end a subtitle cue with a dangling comma or semicolon (`,` / `،` / `;` / `؛`)."
         } else {
-            ""
+            "\nBroadcast punctuation: restore missing internal commas (clauses, vocatives) and sentence punctuation, and NEVER end a subtitle cue with a dangling comma or semicolon (`,` / `،` / `;` / `؛`)."
         }
     }
 
@@ -409,11 +412,12 @@ impl TranslateConfig {
         if text == "=" {
             return String::new();
         }
-        if self.target == TargetLanguage::Urdu {
+        let cleaned = if self.target == TargetLanguage::Urdu {
             normalize_urdu_subtitle(text)
         } else {
             text.to_owned()
-        }
+        };
+        crate::subtitle::clean_cue_punctuation(&cleaned)
     }
 
     pub(super) fn clean_source(&self, text: &str) -> String {
@@ -423,11 +427,12 @@ impl TranslateConfig {
             text.trim().to_owned()
         };
         let raw = text.trim_matches(|c: char| c == '♪' || c == '♫' || c.is_whitespace());
-        if self.source_lang == SourceLanguage::Turkish || self.series.is_turkish_historical() {
+        let norm = if self.source_lang == SourceLanguage::Turkish || self.series.is_turkish_historical() {
             normalize_turkish_text(raw)
         } else {
             raw.to_string()
-        }
+        };
+        crate::subtitle::clean_cue_punctuation(&norm)
     }
 
     /// Builds a rich, structured context block containing the Series Character Bible, Episode Title,

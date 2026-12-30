@@ -424,9 +424,15 @@ impl State {
             let split_w = ((words.len() as f64 * frac).round() as usize)
                 .clamp(1, words.len().saturating_sub(1).max(1));
             let (t1, t2) = if words.len() >= 2 {
-                (words[..split_w].join(" "), words[split_w..].join(" "))
+                cinesub_core::subtitle::clean_split_pair(
+                    &words[..split_w].join(" "),
+                    &words[split_w..].join(" "),
+                )
             } else {
-                (updated.text.clone(), String::new())
+                (
+                    cinesub_core::subtitle::clean_cue_punctuation(&updated.text),
+                    String::new(),
+                )
             };
             self.segments[pos].end_ms = (cur_ms - 40).max(updated.start_ms + 120);
             self.segments[pos].text = t1;

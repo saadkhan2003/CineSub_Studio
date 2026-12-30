@@ -36,27 +36,19 @@ pub fn fix_common_errors(segments: &mut Vec<TranscriptSegment>) -> FixSummary {
         let mut t = normalize_turkish_text(&seg.text);
         t = re_multi_sp.replace_all(&t, " ").trim().to_string();
         t = re_punct_sp.replace_all(&t, "$1 $2").to_string();
-        t = t
-            .replace(" ,", ",")
-            .replace(" .", ".")
-            .replace(" ?", "?")
-            .replace(" !", "!");
+        t = crate::subtitle::clean_cue_punctuation(&t);
         if t != seg.text {
             seg.text = t;
             sum.normalized_text += 1;
         }
         if let Some(ref mut tr) = seg.translation {
-            let clean = tr
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .replace(" ,", ",")
-                .replace(" .", ".");
+            let clean = crate::subtitle::clean_cue_punctuation(tr);
             if clean != *tr {
                 *tr = clean;
             }
         }
     }
+    sum.normalized_text += crate::subtitle::clean_segments_punctuation(segments);
 
     let len = segments.len();
     for i in 0..len {
@@ -510,8 +502,8 @@ pub fn split_long_cues(segments: &mut Vec<TranscriptSegment>, max_chars: usize) 
             continue;
         }
         let mid_w = words.len() / 2;
-        let p1 = words[..mid_w].join(" ");
-        let p2 = words[mid_w..].join(" ");
+        let (p1, p2) =
+            crate::subtitle::clean_split_pair(&words[..mid_w].join(" "), &words[mid_w..].join(" "));
         let ratio = (p1.chars().count() as f64)
             / (p1.chars().count() + p2.chars().count()).max(1) as f64;
         let dur = (seg.end_ms - seg.start_ms).max(600);

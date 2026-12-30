@@ -837,11 +837,15 @@ impl State {
         self.push_undo(&format!("Split Cue #{sel:02}"));
         let mid_w = words.len() / 2;
         let mid_ms = orig.start_ms + ((orig.end_ms - orig.start_ms) / 2).max(200);
+        let (t1, t2) = cinesub_core::subtitle::clean_split_pair(
+            &words[..mid_w].join(" "),
+            &words[mid_w..].join(" "),
+        );
         let first = TranscriptSegment {
             index: orig.index,
             start_ms: orig.start_ms,
             end_ms: mid_ms,
-            text: words[..mid_w].join(" "),
+            text: t1,
             translation: orig.translation.clone(),
             actor: orig.actor.clone(),
             is_music: orig.is_music,
@@ -851,7 +855,7 @@ impl State {
             index: orig.index + 1,
             start_ms: mid_ms,
             end_ms: orig.end_ms.max(mid_ms + 200),
-            text: words[mid_w..].join(" "),
+            text: t2,
             translation: None,
             actor: orig.actor.clone(),
             is_music: orig.is_music,

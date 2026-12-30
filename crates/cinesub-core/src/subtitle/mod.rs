@@ -2,6 +2,7 @@ mod ass_render;
 mod ass_style;
 mod ass_writer;
 mod parsers;
+mod punctuation;
 mod social_karaoke;
 mod wrap;
 mod writers;
@@ -9,6 +10,7 @@ mod writers;
 pub use ass_style::*;
 pub use ass_writer::*;
 pub use parsers::*;
+pub use punctuation::*;
 pub use social_karaoke::*;
 pub use wrap::*;
 pub use writers::*;
@@ -110,10 +112,15 @@ pub fn clean_segments(raw: Vec<TranscriptSegment>) -> Vec<TranscriptSegment> {
             repeat_count = 0;
         }
 
+        seg.text = clean_cue_punctuation(&seg.text);
+        if seg.text.trim().is_empty() {
+            continue;
+        }
         seg.index = cleaned.len() + 1;
         cleaned.push(seg);
     }
 
+    clean_segments_punctuation(&mut cleaned);
     cleaned
 }
 

@@ -116,6 +116,14 @@ pub fn select_trigger(
         .on_press(move |s: &mut State, tx: &mut Tx| {
             s.toggle_dropdown(kind, anchor_key.clone());
             if s.open_dropdown.is_some() {
+                let k = anchor_key.clone();
+                tx.read_layout(k, |s: &mut State, rect, _tx| {
+                    if let Some([_x, _y, w, _h]) = rect {
+                        if w > 40.0 {
+                            s.open_dropdown_width = Some(w);
+                        }
+                    }
+                });
                 tx.focus_when_shown("dd-search-input", false);
             }
         })
@@ -167,14 +175,18 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
         s.dropdown_hover_idx.min(items.len() - 1)
     };
 
-    let menu_width = match kind {
-        DropdownKind::TargetLanguage
-        | DropdownKind::MultiLangTargets
-        | DropdownKind::Provider
-        | DropdownKind::CueAiProvider
-        | DropdownKind::SeriesPreset => p.sz(340.0),
-        _ => p.sz(296.0),
-    };
+    // Match the exact laid-out width of the clicked trigger button (just like native Google / HTML selects)
+    let menu_width = s
+        .open_dropdown_width
+        .map(|w| w.clamp(200.0, 760.0))
+        .unwrap_or_else(|| match kind {
+            DropdownKind::TargetLanguage
+            | DropdownKind::MultiLangTargets
+            | DropdownKind::Provider
+            | DropdownKind::CueAiProvider
+            | DropdownKind::SeriesPreset => p.sz(340.0),
+            _ => p.sz(296.0),
+        });
 
     let mut list = col()
         .key("dd-scroll-list")
@@ -744,6 +756,7 @@ fn dd_option_row(
     let mut text_col = col()
         .grow(1.0)
         .min_w(0.0)
+        .clip_x()
         .gap(1.0)
         .child(
             text(title)

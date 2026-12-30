@@ -7,6 +7,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.5] - 2026-12-31
+
+### Fixed
+
+- Vellum now sets the current Vellum app icon on its windows directly, so stale desktop icon caches no longer show the old pre-rebrand logo in the title bar or app switcher.
+- Install App Menu now refreshes all icon sizes and the scalable icon, and restores the launcher to the app menu reliably.
+
 ## [2.0.4] - 2026-12-31
 
 ### Changed

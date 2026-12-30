@@ -137,6 +137,55 @@ pub enum ProgressEvent {
     Failed(String),
 }
 
+/// Audio vocal-isolation strategy for Whisper transcription.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum VocalIsolationMode {
+    /// Pass 1: Fast GPU Whisper (~6× realtime). Pass 2: Automatically runs Kim_Vocal_2
+    /// vocal isolation + high-sensitivity Whisper ONLY on uncovered singing / loud-music gaps.
+    #[default]
+    SmartAuto,
+    /// Pure Fast GPU Whisper (Silero VAD + Whisper GPU, skips Kim_Vocal_2 completely).
+    FastGpu,
+    /// Runs Kim_Vocal_2 across the entire episode before Whisper (best for wall-to-wall musicals).
+    FullVocals,
+}
+
+impl VocalIsolationMode {
+    pub const ALL: &'static [Self] = &[Self::SmartAuto, Self::FastGpu, Self::FullVocals];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SmartAuto => "Smart Auto ★",
+            Self::FastGpu => "Fast GPU",
+            Self::FullVocals => "Full Vocals",
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::SmartAuto => "Smart Auto",
+            Self::FastGpu => "Fast GPU",
+            Self::FullVocals => "Full Vocals",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::SmartAuto => "Fast GPU pass + automatic Kim_Vocal_2 rescue on uncovered singing/music gaps (~2× faster on long episodes)",
+            Self::FastGpu => "Skips Kim_Vocal_2 completely (fastest ~6–7× realtime on GPU, ideal for clean dialogue)",
+            Self::FullVocals => "Separates vocals across the entire video before Whisper (best for wall-to-wall music videos)",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::SmartAuto => Self::FastGpu,
+            Self::FastGpu => Self::FullVocals,
+            Self::FullVocals => Self::SmartAuto,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PipelineRequest {
     pub input: PathBuf,
@@ -149,6 +198,7 @@ pub struct PipelineRequest {
     pub whisper_model: PathBuf,
     pub vad_model: PathBuf,
     pub vocal_model: PathBuf,
+    pub vocal_mode: VocalIsolationMode,
     pub separate_vocals: bool,
     pub vocal_use_gpu: bool,
     pub save_stems: bool,
@@ -197,8 +247,9 @@ where
     let base_out = req.output_base.clone().unwrap_or_else(|| req.input.clone());
     let total_start = Instant::now();
 
-    let (samples_16k, audio_dur, stems_mono, sep_elapsed, sep_used_gpu) =
-        if req.separate_vocals && req.vocal_model.exists() {
+    let run_full_vocals = req.vocal_mode == VocalIsolationMode::FullVocals && req.vocal_model.exists();
+    let (samples_16k, audio_dur, stems_mono, mut sep_elapsed, sep_used_gpu) =
+        if run_full_vocals {
             on_event(ProgressEvent::Stage(
                 "Extracting 44.1 kHz stereo audio...".to_string(),
             ));
@@ -358,6 +409,60 @@ where
             sr,
             req.max_wrap_chars,
         );
+        music_count = stats.segments.iter().filter(|s| s.is_music).count();
+    } else if req.vocal_mode == VocalIsolationMode::SmartAuto && audio_dur >= 4.0 {
+        // Smart Auto Pass 2: fast peak scan (<2ms) to find uncovered loud-music / singing /
+        // quiet-speech gaps and isolate vocals ONLY on those slices!
+        let target_bars = ((audio_dur * 4.0).round() as usize).clamp(400, 4800);
+        let peaks = transcribe::peaks_from_16k_samples(&samples_16k, target_bars);
+        let gaps = transcribe::detect_missing_speech_gaps(&peaks, audio_dur, &stats.segments, 1800);
+        if !gaps.is_empty() {
+            let start_offset_ms = (req.start_sec.unwrap_or(0.0) * 1000.0).round() as i64;
+            let max_slices = 48usize;
+            let regions: Vec<(i64, i64)> = gaps
+                .iter()
+                .take(max_slices)
+                .map(|g| (g.start_ms + start_offset_ms, g.end_ms + start_offset_ms))
+                .collect();
+            let rescue_t0 = Instant::now();
+            let vocal_opts = transcribe::RescueVocalOptions {
+                separate_vocals: req.vocal_model.exists(),
+                vocal_model_path: req.vocal_model.exists().then_some(req.vocal_model.as_path()),
+                vocal_use_gpu: req.vocal_use_gpu,
+                vocal_gpu_device: req.gpu_device,
+            };
+            on_event(ProgressEvent::Stage(format!(
+                "Smart Auto Rescue: isolating vocals on {} uncovered gap(s)...",
+                regions.len()
+            )));
+            if let Ok(mut rescued) = transcribe::rescue_transcribe_regions(
+                &req.input,
+                &regions,
+                &cfg,
+                &vocal_opts,
+                None,
+                |done, total, detail| {
+                    on_event(ProgressEvent::Stage(format!(
+                        "Smart Auto Rescue ({done}/{total}) · {detail}"
+                    )));
+                },
+            ) {
+                if start_offset_ms > 0 {
+                    for seg in &mut rescued {
+                        seg.start_ms = (seg.start_ms - start_offset_ms).max(0);
+                        seg.end_ms = (seg.end_ms - start_offset_ms).max(seg.start_ms + 200);
+                    }
+                }
+                if !rescued.is_empty() {
+                    for seg in &rescued {
+                        on_event(ProgressEvent::LiveSegment(seg.clone()));
+                    }
+                    let _ = transcribe::merge_rescued_segments(&mut stats.segments, rescued);
+                    subtitle::clean_segments_punctuation(&mut stats.segments);
+                }
+            }
+            sep_elapsed += rescue_t0.elapsed().as_secs_f64();
+        }
         music_count = stats.segments.iter().filter(|s| s.is_music).count();
     }
 

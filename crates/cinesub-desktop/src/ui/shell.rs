@@ -285,26 +285,25 @@ fn top_header(s: &State, p: &Palette) -> El {
                 ui::button_sm(
                     p,
                     "hdr-toggle-vocsep",
-                    if s.settings.separate_vocals {
-                        "Vocals ON"
-                    } else {
-                        "Fast GPU"
-                    },
-                    if s.settings.separate_vocals {
-                        BtnVariant::AccentSoft
-                    } else {
-                        BtnVariant::Outline
+                    s.settings.vocal_mode.short_label(),
+                    match s.settings.vocal_mode {
+                        cinesub_core::VocalIsolationMode::SmartAuto => BtnVariant::AccentSoft,
+                        cinesub_core::VocalIsolationMode::FullVocals => BtnVariant::Primary,
+                        cinesub_core::VocalIsolationMode::FastGpu => BtnVariant::Outline,
                     },
                 )
+                .help(s.settings.vocal_mode.description())
                 .on_press(|s: &mut State| {
-                    s.settings.separate_vocals = !s.settings.separate_vocals;
+                    let next = s.settings.vocal_mode.next();
+                    s.settings.vocal_mode = next;
+                    s.settings.separate_vocals =
+                        next == cinesub_core::VocalIsolationMode::FullVocals;
                     let _ = s.settings.save();
-                    s.toast = Some(if s.settings.separate_vocals {
-                        "Vocal-Sep ON — isolates singing & ♪ lyrics (6-core fast mode)".to_string()
-                    } else {
-                        "Fast GPU Mode — skips Stage 1 Kim_Vocal_2 (4–8× realtime on Vulkan)"
-                            .to_string()
-                    });
+                    s.toast = Some(format!(
+                        "{} — {}",
+                        next.label(),
+                        next.description()
+                    ));
                 }),
             )
             .child(

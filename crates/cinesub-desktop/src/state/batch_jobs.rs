@@ -255,7 +255,8 @@ impl State {
                 });
                 notify();
 
-                let separate = req.separate_vocals;
+                let separate =
+                    req.vocal_mode == cinesub_core::VocalIsolationMode::FullVocals;
                 let res = run_pipeline(&req, |ev| {
                     match &ev {
                         ProgressEvent::VocalSeparation { done, total, .. } => {

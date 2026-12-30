@@ -489,6 +489,40 @@ impl MissingSpeechGap {
     }
 }
 
+/// Computes normalized `[0.0, 1.0]` peak-energy bars directly from 16 kHz mono samples
+/// (<2 ms for a 2.5-hour episode) for Smart Auto missing-speech / singing gap detection.
+pub fn peaks_from_16k_samples(samples: &[f32], target_bars: usize) -> Vec<f32> {
+    if samples.is_empty() || target_bars == 0 {
+        return Vec::new();
+    }
+    let bars = target_bars.min(samples.len()).max(1);
+    let step = (samples.len() as f64) / (bars as f64);
+    let mut peaks = Vec::with_capacity(bars);
+    let mut global_max = 0.0f32;
+    for i in 0..bars {
+        let a = (i as f64 * step).floor() as usize;
+        let b = (((i + 1) as f64 * step).ceil() as usize).min(samples.len()).max(a + 1);
+        let mut p = 0.0f32;
+        for &s in &samples[a..b] {
+            let v = s.abs();
+            if v > p {
+                p = v;
+            }
+        }
+        if p > global_max {
+            global_max = p;
+        }
+        peaks.push(p);
+    }
+    if global_max > 1e-4 {
+        let inv = 1.0 / global_max;
+        for p in &mut peaks {
+            *p = (*p * inv).clamp(0.0, 1.0);
+        }
+    }
+    peaks
+}
+
 /// Scans decoded waveform peaks (<2ms for a 2.5-hour episode) to locate non-silent audio regions
 /// lasting at least `min_gap_ms` (default 1,800 ms) that have NO subtitle coverage.
 pub fn detect_missing_speech_gaps(
@@ -1170,5 +1204,32 @@ mod rescue_tests {
             "",
         );
         eprintln!("Consistency audit issues: {issues:?}");
+    }
+
+    #[test]
+    fn test_peaks_from_16k_samples_detects_uncovered_bursts_only() {
+        let mut samples = vec![0.0f32; 160_000];
+        for s in &mut samples[0..48_000] {
+            *s = 0.6;
+        }
+        for s in &mut samples[80_000..128_000] {
+            *s = 0.7;
+        }
+        let peaks = peaks_from_16k_samples(&samples, 200);
+        assert_eq!(peaks.len(), 200);
+        let existing = vec![TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 3000,
+            text: "Dialogue".into(),
+            translation: None,
+            actor: None,
+            is_music: false,
+            no_speech_prob: 0.05,
+        }];
+        let gaps = detect_missing_speech_gaps(&peaks, 10.0, &existing, 1800);
+        assert_eq!(gaps.len(), 1);
+        assert!(gaps[0].start_ms >= 4800 && gaps[0].start_ms <= 5200);
+        assert!(gaps[0].end_ms >= 7800 && gaps[0].end_ms <= 8200);
     }
 }

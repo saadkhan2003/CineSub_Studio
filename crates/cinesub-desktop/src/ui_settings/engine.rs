@@ -1,7 +1,7 @@
 use super::stepper;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{State, shorten_gpu};
-use rune::{El, col, row};
+use rune::{El, col, row, text};
 
 pub(super) fn tab_engine(s: &State, p: &Palette, compact: bool) -> El {
     let pad = if compact { 10.0 } else { 14.0 };
@@ -205,18 +205,45 @@ pub(super) fn tab_audio_vad(s: &State, p: &Palette, compact: bool) -> El {
         .gap(10.0)
         .child(
             ui::card_padded(p, "card-vocal-sep", pad)
-                .child(ui::card_header(p, "Vocal Isolation", ""))
-                .child(ui::setting_row(
+                .child(ui::card_header(
                     p,
-                    "row-sep-vocals",
-                    "Kim_Vocal_2",
-                    "−61.8 dB music cut",
-                    ui::switch_pill(p, "sw-set-vocals", s.settings.separate_vocals)
-                        .on_press(|s: &mut State| {
-                            s.settings.separate_vocals = !s.settings.separate_vocals;
-                            s.settings_dirty = true;
-                        }),
+                    "Vocal Isolation Mode",
+                    "Choose how Kim_Vocal_2 handles background music & singing during transcription.",
                 ))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .children(cinesub_core::VocalIsolationMode::ALL.iter().map(|&mode| {
+                            let active = s.settings.vocal_mode == mode;
+                            ui::button_sm(
+                                p,
+                                format!("sw-vmode-{}", mode.short_label()),
+                                mode.label(),
+                                if active {
+                                    BtnVariant::Primary
+                                } else {
+                                    BtnVariant::Outline
+                                },
+                            )
+                            .grow(1.0)
+                            .help(mode.description())
+                            .on_press(move |s: &mut State| {
+                                s.settings.vocal_mode = mode;
+                                s.settings.separate_vocals =
+                                    mode == cinesub_core::VocalIsolationMode::FullVocals;
+                                s.settings_dirty = true;
+                                let _ = s.settings.save();
+                            })
+                        })),
+                )
+                .child(
+                    text(s.settings.vocal_mode.description())
+                        .font(p.font_small())
+                        .color(p.fg_muted)
+                        .w_full()
+                        .wrap(),
+                )
                 .child(ui::setting_row(
                     p,
                     "row-save-stems",

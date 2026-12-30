@@ -609,7 +609,8 @@ impl State {
     pub fn models_ready(&self) -> bool {
         self.sys_info.whisper_model_ready
             && (!self.settings.use_vad || self.sys_info.vad_model_ready)
-            && (!self.settings.separate_vocals || self.sys_info.vocal_model_ready)
+            && (self.settings.vocal_mode != cinesub_core::VocalIsolationMode::FullVocals
+                || self.sys_info.vocal_model_ready)
     }
 
     pub fn ready_model_count(&self) -> usize {

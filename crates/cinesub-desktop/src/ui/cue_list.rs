@@ -1095,14 +1095,27 @@ fn studio_processing_state(
     let is_whisper = stage_low.contains("stage 2") || stage_low.contains("transcrib");
     let is_other = !is_vocal && !is_vad && !is_whisper;
 
-    let step1_state = if !s.settings.separate_vocals {
-        ("Skipped", BadgeVariant::Secondary)
-    } else if is_vocal {
-        ("Running", BadgeVariant::Accent)
-    } else if is_vad || is_whisper {
-        ("Done ✓", BadgeVariant::Success)
-    } else {
-        ("Active", BadgeVariant::Accent)
+    let is_smart_rescue = stage_low.contains("smart auto rescue");
+    let step1_state = match s.settings.vocal_mode {
+        cinesub_core::VocalIsolationMode::FastGpu => ("Skipped", BadgeVariant::Secondary),
+        cinesub_core::VocalIsolationMode::SmartAuto => {
+            if is_smart_rescue {
+                ("Rescuing", BadgeVariant::Accent)
+            } else if is_vad || is_whisper {
+                ("Auto Rescue", BadgeVariant::Info)
+            } else {
+                ("Smart Auto", BadgeVariant::Secondary)
+            }
+        }
+        cinesub_core::VocalIsolationMode::FullVocals => {
+            if is_vocal {
+                ("Running", BadgeVariant::Accent)
+            } else if is_vad || is_whisper {
+                ("Done ✓", BadgeVariant::Success)
+            } else {
+                ("Active", BadgeVariant::Accent)
+            }
+        }
     };
     let step2_state = if is_vad {
         ("Running", BadgeVariant::Accent)

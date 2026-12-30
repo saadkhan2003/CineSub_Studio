@@ -1302,7 +1302,9 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                             s.settings.source_lang.label(),
                             if s.settings.use_gpu { "GPU" } else { "CPU" }
                         ),
-                        progress: if s.settings.separate_vocals {
+                        progress: if s.settings.vocal_mode
+                            == cinesub_core::VocalIsolationMode::FullVocals
+                        {
                             0.57
                         } else {
                             0.08
@@ -1319,10 +1321,19 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                     eta_s,
                 } => {
                     let frac = done as f32 / total.max(1) as f32;
-                    let base = if s.settings.separate_vocals {
+                    let base = if s.settings.vocal_mode
+                        == cinesub_core::VocalIsolationMode::FullVocals
+                    {
                         0.57
                     } else {
                         0.08
+                    };
+                    let cap = if s.settings.vocal_mode
+                        == cinesub_core::VocalIsolationMode::SmartAuto
+                    {
+                        0.88
+                    } else {
+                        0.98
                     };
                     s.status = JobStatus::Running {
                         stage: format!(
@@ -1330,7 +1341,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                             s.settings.source_lang.label(),
                             if s.settings.use_gpu { "GPU" } else { "CPU" }
                         ),
-                        progress: base + frac * (0.98 - base),
+                        progress: base + frac * (cap - base),
                         detail: format!(
                             "Chunk {done}/{total} · {elapsed_s:.0}s elapsed · ETA {eta_s:.0}s"
                         ),

@@ -259,6 +259,8 @@ pub struct AppSettings {
     pub enable_dtw: bool,
 
     // C. Audio & Vocal Isolation (Kim_Vocal_2)
+    #[serde(default)]
+    pub vocal_mode: cinesub_core::VocalIsolationMode,
     pub separate_vocals: bool,
     pub save_stems: bool,
     pub dialogue_filter: bool,
@@ -421,6 +423,7 @@ impl Default for AppSettings {
             threads: 6,
             enable_dtw: false,
 
+            vocal_mode: cinesub_core::VocalIsolationMode::SmartAuto,
             separate_vocals: true,
             save_stems: false,
             dialogue_filter: false,

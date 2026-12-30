@@ -316,6 +316,11 @@ fn main() -> Result<()> {
                 whisper_model: model,
                 vad_model,
                 vocal_model,
+                vocal_mode: if no_separate_vocals {
+                    cinesub_core::VocalIsolationMode::FastGpu
+                } else {
+                    cinesub_core::VocalIsolationMode::SmartAuto
+                },
                 separate_vocals: !no_separate_vocals,
                 vocal_use_gpu: false,
                 save_stems,

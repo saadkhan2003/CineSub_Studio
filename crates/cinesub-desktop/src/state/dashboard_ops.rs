@@ -1,5 +1,6 @@
 use super::types::{
-    delete_video_project_file, load_pixels_from_path, video_thumb_file_path,
+    delete_video_project_file, load_pixels_from_path, promote_draft_to_saved_project,
+    video_thumb_file_path,
 };
 use super::{JobStatus, NavPage, QueueItemStatus, State};
 use cinesub_core::edit::{decode_image_rgba, extract_video_thumbnail};
@@ -36,7 +37,19 @@ impl State {
         delete_video_project_file(media_path);
         self.recent_thumbs.remove(media_path);
         self.refresh_recent_projects();
+        self.refresh_storage_report();
         self.toast = Some("Removed project from Recent Projects (video file untouched).".into());
+    }
+
+    pub fn pin_recent_project(&mut self, media_path: &Path) {
+        if promote_draft_to_saved_project(media_path) {
+            if self.input_path.text.trim() == media_path.to_string_lossy() {
+                self.project_saved_permanently = true;
+            }
+            self.refresh_recent_projects();
+            self.refresh_storage_report();
+            self.toast = Some("Saved project permanently (protected from auto-cleanup).".into());
+        }
     }
 
     /// Background-extracts crisp 16:9 PNG thumbnails for recent video projects missing a cached thumb,
@@ -150,7 +163,7 @@ impl State {
         if fixed_asr > 0 {
             self.dirty = true;
         }
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         let media = PathBuf::from(self.input_path.text.trim());
         if media.is_file() {
             self.full_auto_stage = Some(5);

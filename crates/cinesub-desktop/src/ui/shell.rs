@@ -80,7 +80,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             Phase::Down => {
                 if d.clicks == 2 {
                     s.settings.sidebar_width = 236.0;
-                    let _ = s.settings.save();
+                    s.settings_dirty = true;
                     return;
                 }
                 d.data = s.settings.sidebar_width;
@@ -93,7 +93,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 if d.cancelled {
                     s.settings.sidebar_width = d.data;
                 } else {
-                    let _ = s.settings.save();
+                    s.settings_dirty = true;
                 }
                 s.active_splitter = ActiveSplitter::None;
             }
@@ -220,7 +220,11 @@ fn top_header(s: &State, p: &Palette) -> El {
             ),
         );
 
-    let save_label = if s.dirty { "Save •" } else { "Save" };
+    let unsaved = s.has_unsaved_changes();
+    let save_label = if unsaved { "Save •" } else { "Save" };
+    let show_global_save = unsaved
+        || show_save_actions
+        || !matches!(s.page, NavPage::Dashboard | NavPage::Downloads);
     let start_label = if running {
         "Working..."
     } else if !ready {
@@ -243,7 +247,7 @@ fn top_header(s: &State, p: &Palette) -> El {
                 .px(0.0)
                 .on_press(|s: &mut State| {
                     s.settings.show_sidebar = !s.settings.show_sidebar;
-                    let _ = s.settings.save();
+                    s.settings_dirty = true;
                 }),
         )
         .child(text(s.page.title()).font(p.font_h2()).color(p.fg));
@@ -298,7 +302,7 @@ fn top_header(s: &State, p: &Palette) -> El {
                     s.settings.vocal_mode = next;
                     s.settings.separate_vocals =
                         next == cinesub_core::VocalIsolationMode::FullVocals;
-                    let _ = s.settings.save();
+                    s.settings_dirty = true;
                     s.toast = Some(format!(
                         "{} — {}",
                         next.label(),
@@ -321,12 +325,39 @@ fn top_header(s: &State, p: &Palette) -> El {
 
     bar = bar.child(spacer());
 
-    if show_save_actions {
-        bar = bar.child(
-            ui::button_sm_icon(p, "hdr-save-tr", Icon::Save, save_label, BtnVariant::Outline)
-                .on_press(|s: &mut State| s.export_current(s.settings.output_format)),
+    if unsaved {
+        bar = bar.child(ui::badge(p, "Unsaved", BadgeVariant::Warning));
+    }
+
+    if show_global_save {
+        let is_sub_page = matches!(
+            s.page,
+            NavPage::Studio | NavPage::SyncTiming | NavPage::EditQc | NavPage::CompareMerge
         );
-        if s.has_translations() {
+        let has_segs = !s.segments.is_empty();
+        let page_title = s.page.title();
+        bar = bar.child(
+            ui::button_sm_icon(
+                p,
+                "hdr-save-tr",
+                Icon::Save,
+                save_label,
+                if unsaved {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Outline
+                },
+            )
+            .help("Save changes permanently (Ctrl+S)")
+            .on_press(move |s: &mut State| {
+                if is_sub_page && has_segs {
+                    s.export_current(s.settings.output_format);
+                } else {
+                    s.save_all_changes(page_title);
+                }
+            }),
+        );
+        if show_save_actions && s.has_translations() {
             bar = bar.child(
                 ui::button_sm(
                     p,
@@ -410,7 +441,7 @@ fn top_header(s: &State, p: &Palette) -> El {
                 .px(0.0)
                 .on_press(|s: &mut State| {
                     s.settings.show_right_panel = !s.settings.show_right_panel;
-                    let _ = s.settings.save();
+                    s.settings_dirty = true;
                 }),
             );
     }

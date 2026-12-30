@@ -28,7 +28,7 @@ fn splitter_right_dock(s: &State, p: &Palette) -> El {
         Phase::Down => {
             if d.clicks == 2 {
                 s.settings.right_panel_width = 348.0;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return;
             }
             d.data = s.settings.right_panel_width;
@@ -41,7 +41,7 @@ fn splitter_right_dock(s: &State, p: &Palette) -> El {
             if d.cancelled {
                 s.settings.right_panel_width = d.data;
             } else {
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }
             s.active_splitter = ActiveSplitter::None;
         }
@@ -121,7 +121,7 @@ fn splitter_monitor_v(s: &State, p: &Palette, monitor_on_left: bool, current_w: 
         Phase::Down => {
             if d.clicks == 2 {
                 s.settings.monitor_width = 760.0;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return;
             }
             d.data = current_w;
@@ -139,7 +139,7 @@ fn splitter_monitor_v(s: &State, p: &Palette, monitor_on_left: bool, current_w: 
             if d.cancelled {
                 s.settings.monitor_width = d.data;
             } else {
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }
             s.active_splitter = ActiveSplitter::None;
         }
@@ -156,7 +156,7 @@ fn splitter_monitor_h(s: &State, p: &Palette, monitor_on_bottom: bool) -> El {
         Phase::Down => {
             if d.clicks == 2 {
                 s.settings.player_height = 240.0;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return;
             }
             d.data = s.settings.player_height;
@@ -174,7 +174,7 @@ fn splitter_monitor_h(s: &State, p: &Palette, monitor_on_bottom: bool) -> El {
             if d.cancelled {
                 s.settings.player_height = d.data;
             } else {
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }
             s.active_splitter = ActiveSplitter::None;
         }
@@ -191,7 +191,7 @@ fn splitter_timeline_h(s: &State, p: &Palette) -> El {
         Phase::Down => {
             if d.clicks == 2 {
                 s.settings.timeline_height = 136.0;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return;
             }
             d.data = s.settings.timeline_height;
@@ -204,7 +204,7 @@ fn splitter_timeline_h(s: &State, p: &Palette) -> El {
             if d.cancelled {
                 s.settings.timeline_height = d.data;
             } else {
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }
             s.active_splitter = ActiveSplitter::None;
         }
@@ -221,7 +221,7 @@ fn splitter_editor_h(s: &State, p: &Palette) -> El {
         Phase::Down => {
             if d.clicks == 2 {
                 s.settings.editor_bar_height = 148.0;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return;
             }
             d.data = s.settings.editor_bar_height;
@@ -234,7 +234,7 @@ fn splitter_editor_h(s: &State, p: &Palette) -> El {
             if d.cancelled {
                 s.settings.editor_bar_height = d.data;
             } else {
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }
             s.active_splitter = ActiveSplitter::None;
         }
@@ -898,7 +898,7 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
             )
             .on_press(|s: &mut State| {
                 s.settings.show_player = !s.settings.show_player;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }),
         )
         .child(
@@ -910,7 +910,7 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
             )
             .on_press(|s: &mut State| {
                 s.settings.show_timeline = !s.settings.show_timeline;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }),
         )
         .child(
@@ -922,7 +922,7 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
             )
             .on_press(|s: &mut State| {
                 s.settings.show_right_panel = !s.settings.show_right_panel;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }),
         )
         .child(
@@ -934,7 +934,7 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
             )
             .on_press(|s: &mut State| {
                 s.settings.show_studio_toolbar = !s.settings.show_studio_toolbar;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }),
         )
         .child(spacer())

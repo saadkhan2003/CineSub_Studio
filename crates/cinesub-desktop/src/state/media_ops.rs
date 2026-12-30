@@ -55,7 +55,7 @@ impl State {
         self.cache_all_extra_logo_pixels();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!(
             "Reverted \"{lbl}\" ({} design step{} left)",
             self.design_undo_stack.len(),
@@ -81,7 +81,7 @@ impl State {
         self.cache_all_extra_logo_pixels();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!(
             "Redid \"{lbl}\" ({} left)",
             self.design_redo_stack.len()
@@ -96,7 +96,7 @@ impl State {
         self.ass_number_drafts.clear();
         self.number_prev_values.clear();
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some("Reset .ASS style to defaults (Ctrl+Z to undo).".into());
     }
 
@@ -108,7 +108,7 @@ impl State {
         self.sync_ass_inputs_from_settings();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!("Applied commercial .ASS preset: {name} (Ctrl+Z to undo)"));
     }
 
@@ -168,7 +168,7 @@ impl State {
                 self.settings.ass_style = style;
                 self.sync_ass_inputs_from_settings();
                 self.settings_dirty = true;
-                self.save_active_video_project();
+                self.mark_project_unsaved();
                 self.toast = Some(format!("Imported .ASS style from {}", path.display()));
             }
             Err(e) => self.toast = Some(format!("Import failed: {e}")),
@@ -216,7 +216,7 @@ impl State {
             }
             self.sync_logo_inputs_from_settings();
             self.settings_dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
             self.toast = Some(format!("Applied logo preset: {}", preset.name));
         }
     }
@@ -270,7 +270,7 @@ impl State {
         self.settings.extra_logos.push(extra);
         self.active_logo_slot = Some(self.settings.extra_logos.len() - 1);
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!(
             "Added watermark layer L{} — click Img or Pos to customize!",
             self.settings.extra_logos.len() + 1
@@ -308,7 +308,7 @@ impl State {
             lg.logo_path = raw;
             lg.enabled = true;
             self.settings_dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
             self.toast = Some(format!("Updated watermark layer L{} image.", idx + 2));
         }
     }
@@ -317,7 +317,7 @@ impl State {
         if let Some(lg) = self.settings.extra_logos.get_mut(idx) {
             lg.enabled = !lg.enabled;
             self.settings_dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
         }
     }
 
@@ -335,7 +335,7 @@ impl State {
             let cur = corners.iter().position(|&c| c == lg.position).unwrap_or(0);
             lg.position = corners[(cur + 1) % corners.len()];
             self.settings_dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
         }
     }
 
@@ -344,7 +344,7 @@ impl State {
             lg.size_mode = cinesub_core::edit::LogoSizeMode::PercentWidth;
             lg.scale_pct = (lg.scale_pct as i32 + delta).clamp(3, 40) as u32;
             self.settings_dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
         }
     }
 
@@ -353,7 +353,7 @@ impl State {
             self.settings.extra_logos.remove(idx);
             self.active_logo_slot = None;
             self.settings_dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
         }
     }
 
@@ -383,7 +383,7 @@ impl State {
             }
             let cnt = mask.keyframes.len();
             self.settings_dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
             self.toast = Some(format!(
                 "Recorded mask keyframe #{cnt} at {t:.2}s — move mask at another timestamp for corner-switching!"
             ));
@@ -396,7 +396,7 @@ impl State {
             if kf_idx < mask.keyframes.len() {
                 mask.keyframes.remove(kf_idx);
                 self.settings_dirty = true;
-                self.save_active_video_project();
+                self.mark_project_unsaved();
             }
         }
     }
@@ -477,7 +477,9 @@ impl State {
         let dur = self.effective_duration_s().max(1.0);
         let start_s = (self.player_time_s - 2.0).clamp(0.0, (dur - 1.0).max(0.0));
         let end_s = (start_s + 10.0).min(dur);
-        let out_mp4 = std::env::temp_dir().join(format!(
+        let prev_dir = cinesub_core::storage::previews_dir();
+        let _ = std::fs::create_dir_all(&prev_dir);
+        let out_mp4 = prev_dir.join(format!(
             "cinesub_test10s_{}.mp4",
             media
                 .file_stem()

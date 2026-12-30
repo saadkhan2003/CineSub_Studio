@@ -276,7 +276,7 @@ pub(super) fn subtitle_arrange_target(
                     snap.ass_style = g.style;
                     s.push_design_undo_snapshot(snap);
                     s.settings_dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 }
             }
             Phase::Move => {}
@@ -400,7 +400,7 @@ pub(super) fn logo_target(target: El, rect: (i32, i32, u32, u32), accent: Color)
                         snap.logo = original;
                         s.push_design_undo_snapshot(snap);
                         s.settings_dirty = true;
-                        s.save_active_video_project();
+                        s.mark_project_unsaved();
                     }
                 }
                 Phase::Move => {}

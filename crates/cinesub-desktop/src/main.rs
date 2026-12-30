@@ -768,4 +768,5 @@ fn main() {
         true
     })
     .run();
+    cinesub_core::storage::cleanup_on_exit(true);
 }

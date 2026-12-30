@@ -52,6 +52,22 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                         if can_redo { BtnVariant::Outline } else { BtnVariant::Disabled },
                     )
                     .on_press(|s: &mut State| s.redo()),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "sync-save-btn",
+                        if s.has_unsaved_changes() { "Save Timing •" } else { "Save Timing" },
+                        if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Outline },
+                    )
+                    .help("Save synced subtitles & project permanently (Ctrl+S)")
+                    .on_press(|s: &mut State| {
+                        if !s.segments.is_empty() {
+                            s.export_current(s.settings.output_format);
+                        } else {
+                            s.save_all_changes("Sync & Timing");
+                        }
+                    }),
                 ),
         )
         .child(wysiwyg_stage_sized(s, p, "sync-pv", false, false, None, None, 224.0))

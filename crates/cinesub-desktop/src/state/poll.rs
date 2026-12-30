@@ -9,14 +9,15 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let mut finished_channel = false;
 
-    // Silent 30-second background Auto-Save & Crash-Recovery checkpoint while editing
+    // Silent 30-second disposable crash-recovery draft checkpoint (Tier 3 Cache — auto-expires;
+    // permanent projects are ONLY saved when the user explicitly clicks Save).
     if s.dirty && !s.segments.is_empty() && !s.input_path.text.trim().is_empty() {
         if s.last_autosave_now <= 0.0 {
             s.last_autosave_now = now;
         } else if now - s.last_autosave_now >= 30.0 {
-            s.save_active_video_project();
+            s.save_crash_draft();
             s.last_autosave_now = now;
-            s.last_autosave_label = Some("Auto-saved".to_string());
+            s.last_autosave_label = Some("Unsaved draft".to_string());
             changed = true;
         }
     }
@@ -649,7 +650,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 }
                 s.toast = Some(format!("Saved {}", out.display()));
                 s.load_completed_video_preview(&out);
-                s.save_active_video_project();
+                s.mark_project_unsaved();
                 s.refresh_recent_projects();
                 let was_full_auto = s.full_auto_stage.take().is_some();
                 let fname = out
@@ -776,7 +777,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                         }
                     }
                     s.dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 }
                 let male_info = if report.tagged_male > 0 {
                     format!("{} ♂ ({:.0}Hz)", report.tagged_male, report.avg_male_hz)
@@ -816,7 +817,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                         }
                     }
                     s.dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 }
                 let cl_n = report.clusters.len();
                 s.speaker_clusters_cache = report.clusters;
@@ -882,7 +883,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                             s.select_cue(found);
                         }
                     }
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                     let summary = format!(
                         "Rescued +{added} missed subtitle(s) from {regions_count} audio gap(s) · press Quick Fix to translate · Ctrl+Z to undo"
                     );
@@ -1007,7 +1008,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                     progress: frac.clamp(0.05, 0.99),
                     detail: format!("{done}/{total} cues translated (auto-saved)"),
                 };
-                s.save_active_video_project();
+                s.mark_project_unsaved();
             }
             BgMessage::TranslateFinished { lang, count, saved } => {
                 s.ai_running = false;
@@ -1027,7 +1028,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 if let Some(sel) = s.selected_index {
                     s.select_cue(sel);
                 }
-                s.save_active_video_project();
+                s.mark_project_unsaved();
                 s.refresh_tm_inspector();
                 s.notify_desktop("AI Fix & Translate Finished", &s.last_ai_summary.clone().unwrap_or_default());
                 finished_channel = true;
@@ -1108,7 +1109,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                     detail: format!("{done}/{total} cues fixed & translated (auto-saved)"),
                 };
                 // Crash-safe incremental batch persistence so zero work is lost if interrupted
-                s.save_active_video_project();
+                s.mark_project_unsaved();
             }
             BgMessage::AiStreamStatus(msg) => {
                 if let JobStatus::Running {
@@ -1162,7 +1163,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 if let Some(sel) = s.selected_index {
                     s.select_cue(sel);
                 }
-                s.save_active_video_project();
+                s.mark_project_unsaved();
                 s.refresh_tm_inspector();
                 s.notify_desktop("AI Fix & Translate Finished", &s.last_ai_summary.clone().unwrap_or_default());
                 finished_channel = true;
@@ -1191,7 +1192,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                         s.translation_editor.replace_text(translation);
                     }
                     s.dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 }
                 let tot_tok = prompt_tokens + completion_tokens;
                 let summary = if tot_tok > 0 {
@@ -1362,7 +1363,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                     if let Some(first_id) = s.segments.first().map(|x| x.index) {
                         s.select_cue(first_id);
                     }
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                     let speed = if res.total_s > 0.0 {
                         res.audio_duration_s / res.total_s
                     } else {

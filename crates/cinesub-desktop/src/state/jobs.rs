@@ -66,7 +66,7 @@ impl State {
     pub fn activate_whisper_model(&mut self, rel_path: &str) {
         self.settings.whisper_model_path = rel_path.to_string();
         self.whisper_model_input.replace_text(rel_path.to_string());
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         self.refresh_dependency_health();
         self.toast = Some(format!("Active Whisper model set to {rel_path}"));
     }
@@ -605,8 +605,17 @@ impl State {
         };
         match write_outputs_with_wrap(&self.segments, &base, fmt, self.settings.max_wrap_chars) {
             Ok(files) => {
+                self.save_project_permanently();
+                if self.settings_dirty {
+                    let mut global = self.settings.clone();
+                    global.logo = cinesub_core::edit::LogoOverlayConfig::default();
+                    global.blur_masks.clear();
+                    if global.save().is_ok() {
+                        self.settings_dirty = false;
+                    }
+                }
                 if let Some(first) = files.first() {
-                    self.toast = Some(format!("Saved {}", first.display()));
+                    self.toast = Some(format!("Saved {} & pinned project permanently.", first.display()));
                 }
                 self.saved_files = files;
                 self.dirty = false;

@@ -885,7 +885,7 @@ pub fn split_subtitle_at_index(
 // ─── Local Auto-Backup & Restore ─────────────────────────────────────────────
 
 pub fn backup_dir() -> PathBuf {
-    crate::platform::config_dir().join("backups")
+    crate::storage::backups_dir()
 }
 
 pub fn save_auto_backup(segments: &[TranscriptSegment], label: &str) -> Result<PathBuf> {
@@ -905,7 +905,7 @@ pub fn save_auto_backup(segments: &[TranscriptSegment], label: &str) -> Result<P
         .unwrap_or(0);
     let path = dir.join(format!("{secs}_{safe}.json"));
     let json = serde_json::to_string_pretty(segments)?;
-    std::fs::write(&path, json)?;
+    crate::platform::atomic_write(&path, json)?;
 
     // Prune older backups beyond 20 files
     if let Ok(entries) = std::fs::read_dir(&dir) {

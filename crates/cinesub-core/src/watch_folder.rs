@@ -55,11 +55,8 @@ impl WatchHistory {
 
     pub fn save(&self) -> Result<()> {
         let p = watch_history_path();
-        if let Some(parent) = p.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
         let json = serde_json::to_string_pretty(self)?;
-        std::fs::write(&p, json)
+        crate::platform::atomic_write(&p, json)
             .with_context(|| format!("Failed saving watch history {}", p.display()))
     }
 

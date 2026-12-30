@@ -26,35 +26,30 @@ impl State {
     pub fn select_source_language(&mut self, lang: SourceLanguage) {
         self.settings.source_lang = lang;
         self.settings_dirty = true;
-        let _ = self.settings.save();
         self.toast = Some(format!("Source language → {}", lang.label()));
     }
 
     pub fn select_genre_tone(&mut self, genre: GenreTone) {
         self.settings.genre_tone = genre;
         self.settings_dirty = true;
-        let _ = self.settings.save();
         self.toast = Some(format!("Genre & tone preset → {}", genre.label()));
     }
 
     pub fn select_ui_locale(&mut self, locale: UiLocale) {
         self.settings.ui_locale = locale;
         self.settings_dirty = true;
-        let _ = self.settings.save();
         self.toast = Some(format!("Interface language → {}", locale.label()));
     }
 
     pub fn set_social_caption_style(&mut self, style: SocialCaptionStyle) {
         self.settings.social_caption_style = style;
         self.settings_dirty = true;
-        let _ = self.settings.save();
         self.toast = Some(format!("9:16 Social Karaoke style → {}", style.label()));
     }
 
     pub fn toggle_social_karaoke_on_9x16(&mut self) {
         self.settings.use_social_karaoke_on_9x16 = !self.settings.use_social_karaoke_on_9x16;
         self.settings_dirty = true;
-        let _ = self.settings.save();
     }
 
     pub fn toggle_multilang_target(&mut self, lang: TargetLanguage) {
@@ -127,13 +122,12 @@ impl State {
         }
         self.reload_series_memory();
         self.settings_dirty = true;
-        let _ = self.settings.save();
     }
 
     pub fn start_walkthrough_tour(&mut self) {
         self.onboarding_open = false;
         self.settings.onboarding_completed = true;
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         self.walkthrough_active = true;
         self.walkthrough_step = 0;
         self.navigate_for_walkthrough_step(0);
@@ -162,7 +156,7 @@ impl State {
     pub fn finish_walkthrough_tour(&mut self) {
         self.walkthrough_active = false;
         self.settings.walkthrough_completed = true;
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         self.page = super::NavPage::Studio;
         self.toast = Some("Guided tour complete — you're ready to produce! (Press F1 anytime for shortcuts)".into());
     }

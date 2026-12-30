@@ -445,8 +445,7 @@ pub struct RecoverySession {
 }
 
 pub(super) fn recovery_session_path() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".config/cinesub-studio/active_session.json")
+    cinesub_core::storage::recovery_session_path()
 }
 
 pub(super) fn load_recovery_session() -> Option<RecoverySession> {
@@ -461,11 +460,8 @@ pub(super) fn load_recovery_session() -> Option<RecoverySession> {
 
 pub(super) fn save_recovery_session(sess: &RecoverySession) {
     let p = recovery_session_path();
-    if let Some(parent) = p.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
     if let Ok(json) = serde_json::to_string_pretty(sess) {
-        let _ = std::fs::write(p, json);
+        let _ = cinesub_core::platform::atomic_write(&p, json);
     }
 }
 
@@ -473,7 +469,7 @@ pub(super) fn clear_recovery_session() {
     let _ = std::fs::remove_file(recovery_session_path());
 }
 
-pub(super) fn video_project_file_path(media_path: &Path) -> PathBuf {
+fn media_path_hash(media_path: &Path) -> u64 {
     let canonical = std::fs::canonicalize(media_path).unwrap_or_else(|_| media_path.to_path_buf());
     let key = canonical.to_string_lossy();
     // Deterministic 64-bit FNV-1a hash of canonical media path
@@ -482,29 +478,46 @@ pub(super) fn video_project_file_path(media_path: &Path) -> PathBuf {
         hash ^= *b as u64;
         hash = hash.wrapping_mul(0x100000001b3);
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home)
-        .join(".config/cinesub-studio/projects")
-        .join(format!("{hash:016x}.json"))
+    hash
 }
 
+/// Tier 2 permanent user-saved project path (NEVER auto-deleted by retention cleanup).
+pub(super) fn video_project_file_path(media_path: &Path) -> PathBuf {
+    let hash = media_path_hash(media_path);
+    cinesub_core::storage::saved_projects_dir().join(format!("{hash:016x}.json"))
+}
+
+/// Tier 3 disposable unsaved working draft path (auto-deleted after retention TTL).
+pub(super) fn video_draft_file_path(media_path: &Path) -> PathBuf {
+    let hash = media_path_hash(media_path);
+    cinesub_core::storage::drafts_dir().join(format!("{hash:016x}.json"))
+}
+
+/// Tier 3 cached thumbnail PNG path (auto-deleted after retention TTL).
 pub(super) fn video_thumb_file_path(media_path: &Path) -> PathBuf {
-    let canonical = std::fs::canonicalize(media_path).unwrap_or_else(|_| media_path.to_path_buf());
-    let key = canonical.to_string_lossy();
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in key.as_bytes() {
-        hash ^= *b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home)
-        .join(".config/cinesub-studio/thumbs")
-        .join(format!("{hash:016x}.png"))
+    let hash = media_path_hash(media_path);
+    cinesub_core::storage::thumbs_dir().join(format!("{hash:016x}.png"))
 }
 
 pub(super) fn delete_video_project_file(media_path: &Path) {
     let _ = std::fs::remove_file(video_project_file_path(media_path));
+    let _ = std::fs::remove_file(video_draft_file_path(media_path));
     let _ = std::fs::remove_file(video_thumb_file_path(media_path));
+}
+
+pub(super) fn promote_draft_to_saved_project(media_path: &Path) -> bool {
+    let draft = video_draft_file_path(media_path);
+    let saved = video_project_file_path(media_path);
+    if !draft.is_file() {
+        return saved.is_file();
+    }
+    if let Ok(raw) = std::fs::read(&draft) {
+        if cinesub_core::platform::atomic_write(&saved, raw).is_ok() {
+            let _ = std::fs::remove_file(&draft);
+            return true;
+        }
+    }
+    false
 }
 
 #[derive(Clone, Debug)]
@@ -519,18 +532,30 @@ pub struct RecentProjectSummary {
     pub has_rendered_mp4: bool,
     pub exists_on_disk: bool,
     pub file_size_mb: u64,
+    /// `true` = explicitly saved by user in Tier 2 (`projects/`); `false` = auto-expiring Tier 3 draft.
+    pub is_saved_permanently: bool,
 }
 
-pub(super) fn scan_recent_projects() -> Vec<RecentProjectSummary> {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    let dir = PathBuf::from(home).join(".config/cinesub-studio/projects");
+fn collect_projects_from_dir(
+    dir: &Path,
+    is_saved_permanently: bool,
+    seen_hashes: &mut std::collections::HashSet<String>,
+    items: &mut Vec<(std::time::SystemTime, RecentProjectSummary)>,
+) {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
+        return;
     };
-    let mut items: Vec<(std::time::SystemTime, RecentProjectSummary)> = Vec::new();
     for entry in entries.flatten() {
         let p = entry.path();
         if p.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let stem = p
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
+        if !seen_hashes.insert(stem) {
             continue;
         }
         let mtime = entry
@@ -587,11 +612,30 @@ pub(super) fn scan_recent_projects() -> Vec<RecentProjectSummary> {
                 has_rendered_mp4,
                 exists_on_disk,
                 file_size_mb,
+                is_saved_permanently,
             },
         ));
     }
+}
+
+pub(super) fn scan_recent_projects() -> Vec<RecentProjectSummary> {
+    let mut items: Vec<(std::time::SystemTime, RecentProjectSummary)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    // Tier 2 saved projects take priority over Tier 3 unsaved drafts
+    collect_projects_from_dir(
+        &cinesub_core::storage::saved_projects_dir(),
+        true,
+        &mut seen,
+        &mut items,
+    );
+    collect_projects_from_dir(
+        &cinesub_core::storage::drafts_dir(),
+        false,
+        &mut seen,
+        &mut items,
+    );
     items.sort_by(|a, b| b.0.cmp(&a.0));
-    items.into_iter().take(8).map(|(_, s)| s).collect()
+    items.into_iter().take(12).map(|(_, s)| s).collect()
 }
 
 pub fn shorten_gpu(name: &str) -> String {

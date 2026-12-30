@@ -357,13 +357,13 @@ pub fn parse_source_text(raw: &str, fmt: SourceViewFormat) -> Result<Vec<Transcr
         SourceViewFormat::Ass => "ass",
         SourceViewFormat::Vtt => "vtt",
     };
-    let tmp = std::env::temp_dir().join(format!("cinesub_src_parse_{}.{ext}", std::process::id()));
-    std::fs::write(&tmp, raw).context("Failed to stage Source View text for parsing")?;
+    let tmp_guard = crate::storage::scratch_file("src_parse", ext);
+    let tmp = tmp_guard.path();
+    std::fs::write(tmp, raw).context("Failed to stage Source View text for parsing")?;
     let parsed = match fmt {
-        SourceViewFormat::Ass => parse_ass(&tmp),
-        SourceViewFormat::Srt | SourceViewFormat::Vtt => parse_srt(&tmp),
+        SourceViewFormat::Ass => parse_ass(tmp),
+        SourceViewFormat::Srt | SourceViewFormat::Vtt => parse_srt(tmp),
     };
-    let _ = std::fs::remove_file(&tmp);
     let segs = parsed?;
     if segs.is_empty() && !raw.trim().is_empty() {
         anyhow::bail!(

@@ -370,6 +370,14 @@ pub struct AppSettings {
     pub update_github_repo: String,
     #[serde(default)]
     pub update_manifest_url: String,
+
+    // L. 4-Tier Storage & Auto-Cleanup Retention Policy
+    #[serde(default)]
+    pub retention_days: cinesub_core::storage::RetentionDays,
+    #[serde(default = "default_true_setting")]
+    pub prune_missing_video_drafts: bool,
+    #[serde(default = "default_true_setting")]
+    pub clean_previews_on_startup: bool,
 }
 
 fn default_github_repo() -> String {
@@ -492,6 +500,9 @@ impl Default for AppSettings {
             watch_config: cinesub_core::watch_folder::WatchConfig::default(),
             update_github_repo: default_github_repo(),
             update_manifest_url: String::new(),
+            retention_days: cinesub_core::storage::RetentionDays::Days30,
+            prune_missing_video_drafts: true,
+            clean_previews_on_startup: true,
         }
     }
 }
@@ -518,15 +529,20 @@ impl AppSettings {
         Self::default()
     }
 
+    pub fn cleanup_policy(&self) -> cinesub_core::storage::CleanupPolicy {
+        cinesub_core::storage::CleanupPolicy {
+            retention: self.retention_days,
+            prune_missing_video_drafts: self.prune_missing_video_drafts,
+            clean_previews_on_startup: self.clean_previews_on_startup,
+        }
+    }
+
     pub fn save(&self) -> Result<(), String> {
         let path = Self::config_path();
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create config dir: {e}"))?;
-        }
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize settings: {e}"))?;
-        std::fs::write(&path, json).map_err(|e| format!("Failed to write settings: {e}"))
+        cinesub_core::platform::atomic_write(&path, json)
+            .map_err(|e| format!("Failed to write settings: {e}"))
     }
 
     pub fn export_profile_bundle(&self, custom_bibles: &[CustomSeriesBible], path: &Path) -> Result<(), String> {
@@ -590,9 +606,23 @@ impl AppSettings {
     pub fn resolve_model_path(&self, project_root: &Path, raw: &str) -> PathBuf {
         let p = PathBuf::from(raw.trim());
         if p.is_absolute() {
-            p
+            return p;
+        }
+        let local = project_root.join(&p);
+        if local.is_file() {
+            return local;
+        }
+        // Check OS-standard Tier 2 App Data models directory (`~/.local/share/cinesub-studio/models`)
+        let fname = p.file_name().unwrap_or_else(|| p.as_os_str());
+        let data_model = cinesub_core::storage::models_dir().join(fname);
+        if data_model.is_file() {
+            return data_model;
+        }
+        // Default new downloads to local workspace models dir when writable, else Tier 2 data models dir
+        if project_root.join("models").is_dir() {
+            local
         } else {
-            project_root.join(p)
+            data_model
         }
     }
 }

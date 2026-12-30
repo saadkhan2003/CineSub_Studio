@@ -69,7 +69,7 @@ impl State {
             }
         }
         self.dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!("Shifted {n} selected cues by {delta_ms:+}ms."));
     }
 
@@ -89,7 +89,7 @@ impl State {
             }
         }
         self.dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!(
             "Marked {n} selected cues as {}.",
             if is_music { "♪ Music" } else { "Voice" }
@@ -110,7 +110,7 @@ impl State {
         self.selected_indices.clear();
         self.selected_index = self.segments.first().map(|s| s.index);
         self.dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!("Deleted {n} selected cues (Ctrl+Z to undo)."));
     }
 
@@ -276,7 +276,7 @@ impl State {
             ));
         } else {
             self.dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
             self.toast = Some(format!(
                 "Auto-Synced subtitles by {offset_ms:+}ms (±{max_off:.0}s window · {:.0}% confidence · Ctrl+Z to undo).",
                 conf * 100.0
@@ -341,7 +341,7 @@ impl State {
         let key = self.series.cli_slug().to_string();
         let rules = self.multi_replace_input.text.clone();
         self.settings.series_replace_rules.insert(key, rules);
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         self.toast = Some(format!(
             "Saved batch replace rules for {}.",
             self.series.display_name()
@@ -395,7 +395,7 @@ impl State {
             seg.index = i + 1;
         }
         self.dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!("Adopted all {n} compare diff(s) (Ctrl+Z to undo)."));
     }
 }

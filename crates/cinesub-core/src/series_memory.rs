@@ -122,11 +122,9 @@ impl SeriesMemory {
     }
 
     pub fn save(&self) -> Result<()> {
-        let dir = series_memory_dir();
-        std::fs::create_dir_all(&dir)?;
         let path = memory_file_for(&self.series_slug);
         let json = serde_json::to_string_pretty(self)?;
-        std::fs::write(&path, json)
+        crate::platform::atomic_write(&path, json)
             .with_context(|| format!("Failed saving series memory {}", path.display()))
     }
 

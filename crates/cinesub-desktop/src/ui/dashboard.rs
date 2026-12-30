@@ -274,8 +274,10 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
     } else {
         for (idx, proj) in filtered_recent.iter().enumerate() {
             let p_open = proj.media_path.clone();
+            let p_pin = proj.media_path.clone();
             let p_del = proj.media_path.clone();
             let exists = proj.exists_on_disk;
+            let saved_perm = proj.is_saved_permanently;
             let thumb_box = if let Some(px) = s.recent_thumbs.get(&proj.media_path) {
                 el().w(p.sz(68.0))
                     .h(p.sz(40.0))
@@ -318,6 +320,15 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                                     row()
                                         .gap(5.0)
                                         .center_y()
+                                        .child(ui::badge(
+                                            p,
+                                            if saved_perm { "Saved" } else { "Unsaved Draft" },
+                                            if saved_perm {
+                                                BadgeVariant::Success
+                                            } else {
+                                                BadgeVariant::Warning
+                                            },
+                                        ))
                                         .child(ui::badge(
                                             p,
                                             if proj.cues > 0 {
@@ -385,6 +396,18 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                             short_preset_name(proj.series),
                             BadgeVariant::Secondary,
                         ))
+                        .child(if !saved_perm {
+                            ui::button_sm(
+                                p,
+                                format!("dash-proj-pin-{idx}"),
+                                "Save",
+                                BtnVariant::Primary,
+                            )
+                            .help("Save permanently (protected from auto-cleanup)")
+                            .on_press(move |s: &mut State| s.pin_recent_project(&p_pin))
+                        } else {
+                            el().w(0.0)
+                        })
                         .child(
                             ui::button_sm(
                                 p,

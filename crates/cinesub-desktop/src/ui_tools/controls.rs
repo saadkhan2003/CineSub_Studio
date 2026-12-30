@@ -149,7 +149,7 @@ fn number_control_with_draft(
                 s.number_prev_values.insert(key, current_before);
             }
             apply_field(s, new_val);
-            s.save_active_video_project();
+            s.mark_project_unsaved();
         })
         .wiring();
 
@@ -206,7 +206,7 @@ fn number_control_with_draft(
                     s.number_prev_values.insert(key, current_before);
                     s.ass_number_drafts.remove(key);
                     apply_revert(s, prev_val);
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                     s.toast = Some(format!("Reverted {label_rev} → {prev_txt}"));
                 }),
         );
@@ -275,7 +275,7 @@ fn number_control_with_draft(
                         s.push_design_undo_snapshot(pre.0);
                         s.number_prev_values.insert(key, pre.1);
                     }
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 }
                 SliderChangePhase::Cancel => {
                     s.slider_drag_snapshot = None;

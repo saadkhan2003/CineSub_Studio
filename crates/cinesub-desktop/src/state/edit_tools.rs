@@ -117,7 +117,7 @@ impl State {
         if sum.total() > 0 {
             self.dirty = true;
             self.reselect_after_mutation();
-            self.save_active_video_project();
+            self.mark_project_unsaved();
             self.toast = Some(format!(
                 "Consistency Auto-Fix: {} script · {} ♪/Ayah · {} glossary fixed (Ctrl+Z to undo)",
                 sum.urdu_script_fixed, sum.music_quran_fixed, sum.glossary_fixed
@@ -905,7 +905,7 @@ impl State {
         if changed > 0 {
             self.dirty = true;
             self.reselect_after_mutation();
-            self.save_active_video_project();
+            self.mark_project_unsaved();
             self.toast = Some(format!(
                 "Cleaned punctuation & trailing commas across {changed} cue(s)."
             ));

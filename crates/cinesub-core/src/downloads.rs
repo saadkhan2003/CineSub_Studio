@@ -258,14 +258,7 @@ pub fn delete_installed_item(
 }
 
 pub fn managed_tools_bin_dir() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    {
-        return crate::platform::config_dir().join("bin");
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        crate::platform::home_dir().join(".local/share/cinesub-studio/bin")
-    }
+    crate::storage::managed_bin_dir()
 }
 
 fn resolve_media_binary(name: &str) -> PathBuf {

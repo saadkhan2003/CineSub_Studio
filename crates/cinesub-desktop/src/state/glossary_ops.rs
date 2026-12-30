@@ -360,7 +360,7 @@ impl State {
             let n = self.series_memory.apply_asr_alias_fixes(&mut self.segments);
             if n > 0 {
                 self.dirty = true;
-                self.save_active_video_project();
+                self.mark_project_unsaved();
             }
             n
         } else {
@@ -389,7 +389,7 @@ impl State {
             let n = self.series_memory.apply_asr_alias_fixes(&mut self.segments);
             if n > 0 {
                 self.dirty = true;
-                self.save_active_video_project();
+                self.mark_project_unsaved();
             } else {
                 self.undo_stack.pop();
             }
@@ -425,7 +425,7 @@ impl State {
         let fixed = self.series_memory.apply_asr_alias_fixes(&mut self.segments);
         if fixed > 0 {
             self.dirty = true;
-            self.save_active_video_project();
+            self.mark_project_unsaved();
             self.toast = Some(format!("Corrected Whisper ASR typos in {fixed} cue(s) ✓"));
         } else {
             self.undo_stack.pop();

@@ -294,6 +294,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 next.push_str(t);
                 s.dropdown_search.replace_text(next);
                 s.dropdown_hover_idx = 0;
+                tx.scroll_to_y("dd-scroll-list", 0.0);
                 tx.focus("dd-search-input", false);
                 return true;
             }
@@ -302,6 +303,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 next.pop();
                 s.dropdown_search.replace_text(next);
                 s.dropdown_hover_idx = 0;
+                tx.scroll_to_y("dd-scroll-list", 0.0);
                 tx.focus("dd-search-input", false);
                 return true;
             }
@@ -317,7 +319,6 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 .insert(action_id.clone(), chord.clone());
             s.shortcut_capturing_action = None;
             s.settings_dirty = true;
-            let _ = s.settings.save();
             s.toast = Some(format!("Shortcut rebound: {action_id} → {chord}"));
             return true;
         }
@@ -427,15 +428,18 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             ('s', false, false) => {
                 match s.page {
-                    NavPage::Settings | NavPage::AssaDesigner => {
-                        s.save_settings();
-                    }
-                    _ => {
+                    NavPage::Studio
+                    | NavPage::SyncTiming
+                    | NavPage::EditQc
+                    | NavPage::CompareMerge => {
                         if !s.segments.is_empty() {
                             s.export_current(s.settings.output_format);
                         } else {
-                            s.save_settings();
+                            s.save_all_changes(s.page.title());
                         }
+                    }
+                    _ => {
+                        s.save_all_changes(s.page.title());
                     }
                 }
                 return true;
@@ -502,22 +506,22 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             // Workspace Panes & Appearance
             ('b', false, false) => {
                 s.settings.show_sidebar = !s.settings.show_sidebar;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return true;
             }
             ('i', true, false) => {
                 s.settings.show_right_panel = !s.settings.show_right_panel;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return true;
             }
             ('m', true, false) => {
                 s.settings.show_player = !s.settings.show_player;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return true;
             }
             ('w', true, false) => {
                 s.settings.show_waveform = !s.settings.show_waveform;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
                 return true;
             }
             ('l', false, false) => {
@@ -1118,7 +1122,7 @@ fn handle_studio_single_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool 
                 };
                 s.ass_preview_bilingual = s.settings.burn_track_mode == BurnTrackMode::Bilingual;
                 s.settings_dirty = true;
-                s.save_active_video_project();
+                s.mark_project_unsaved();
                 true
             }
             "/" => {
@@ -1325,7 +1329,7 @@ fn handle_assa_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                     s.push_design_undo("Reset Position");
                     s.settings.ass_style.set_position_offset(0, 0);
                     s.settings_dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                     s.toast = Some("Reset subtitle position to 0,0 (Ctrl+Z to undo).".into());
                 }
                 return true;
@@ -1335,7 +1339,7 @@ fn handle_assa_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                 let hi = *ass_limits::FONT_SIZE.end();
                 s.settings.ass_style.font_size = (s.settings.ass_style.font_size + 2).min(hi);
                 s.settings_dirty = true;
-                s.save_active_video_project();
+                s.mark_project_unsaved();
                 return true;
             }
             "-" => {
@@ -1343,7 +1347,7 @@ fn handle_assa_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                 let lo = *ass_limits::FONT_SIZE.start();
                 s.settings.ass_style.font_size = s.settings.ass_style.font_size.saturating_sub(2).max(lo);
                 s.settings_dirty = true;
-                s.save_active_video_project();
+                s.mark_project_unsaved();
                 return true;
             }
             "m" => {
@@ -1431,7 +1435,6 @@ fn handle_export_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
                 let cur = all.iter().position(|&p| p == s.settings.export_platform).unwrap_or(0);
                 s.settings.export_platform = all[(cur + 1) % all.len()];
                 s.settings_dirty = true;
-                let _ = s.settings.save();
                 s.toast = Some(format!("Platform preset: {}", s.settings.export_platform.label()));
                 true
             }

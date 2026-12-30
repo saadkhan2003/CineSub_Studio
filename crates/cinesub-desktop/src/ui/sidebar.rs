@@ -307,7 +307,7 @@ fn sidebar_brand_header(s: &State, p: &Palette) -> El {
         .help_keys(["Ctrl+B"])
         .on_press(|s: &mut State| {
             s.settings.show_sidebar = false;
-            let _ = s.settings.save();
+            s.settings_dirty = true;
         })
         .child(icon_el(Icon::PanelLeftClose, p.sz(16.0), p.fg_secondary));
 

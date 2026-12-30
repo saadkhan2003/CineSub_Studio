@@ -26,6 +26,7 @@ pub enum DropdownKind {
     BurnTrackMode,
     SocialCaptionStyle,
     CueAiProvider,
+    RetentionDays,
 }
 
 struct DropdownItem {
@@ -44,7 +45,15 @@ pub fn initial_dropdown_focus_idx(s: &State, kind: DropdownKind) -> usize {
     items.iter().position(|it| it.active).unwrap_or(0)
 }
 
-/// Handles Up / Down / PageUp / PageDown / Tab / Enter / Escape keyboard navigation
+fn reveal_dropdown_idx(items: &[DropdownItem], idx: usize, tx: &mut Tx) {
+    if idx == 0 {
+        tx.scroll_to_y("dd-scroll-list", 0.0);
+    } else if let Some(item) = items.get(idx) {
+        tx.scroll_into_view_in("dd-scroll-list", &item.key);
+    }
+}
+
+/// Handles Up / Down / PageUp / PageDown / Home / End / Tab / Enter / Escape keyboard navigation
 /// inside an open searchable dropdown, automatically scrolling the highlighted row into view.
 pub fn dropdown_handle_nav_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
     let Some(kind) = s.open_dropdown else {
@@ -61,7 +70,7 @@ pub fn dropdown_handle_nav_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) 
         Key::Down => {
             if !items.is_empty() {
                 s.dropdown_hover_idx = (s.dropdown_hover_idx + 1) % items.len();
-                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
+                reveal_dropdown_idx(&items, s.dropdown_hover_idx, tx);
             }
             true
         }
@@ -72,7 +81,21 @@ pub fn dropdown_handle_nav_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) 
                 } else {
                     (s.dropdown_hover_idx - 1).min(items.len() - 1)
                 };
-                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
+                reveal_dropdown_idx(&items, s.dropdown_hover_idx, tx);
+            }
+            true
+        }
+        Key::Home if s.dropdown_search.text.is_empty() => {
+            if !items.is_empty() {
+                s.dropdown_hover_idx = 0;
+                reveal_dropdown_idx(&items, 0, tx);
+            }
+            true
+        }
+        Key::End if s.dropdown_search.text.is_empty() => {
+            if !items.is_empty() {
+                s.dropdown_hover_idx = items.len() - 1;
+                reveal_dropdown_idx(&items, s.dropdown_hover_idx, tx);
             }
             true
         }
@@ -87,21 +110,21 @@ pub fn dropdown_handle_nav_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) 
                 } else {
                     (s.dropdown_hover_idx + 1) % items.len()
                 };
-                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
+                reveal_dropdown_idx(&items, s.dropdown_hover_idx, tx);
             }
             true
         }
         Key::PageDown => {
             if !items.is_empty() {
                 s.dropdown_hover_idx = (s.dropdown_hover_idx + 5).min(items.len() - 1);
-                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
+                reveal_dropdown_idx(&items, s.dropdown_hover_idx, tx);
             }
             true
         }
         Key::PageUp => {
             if !items.is_empty() {
                 s.dropdown_hover_idx = s.dropdown_hover_idx.saturating_sub(5);
-                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
+                reveal_dropdown_idx(&items, s.dropdown_hover_idx, tx);
             }
             true
         }
@@ -164,8 +187,10 @@ pub fn select_trigger(
                     }
                 });
                 tx.focus_when_shown("dd-search-input", false);
-                if let Some(ak) = active_key {
-                    tx.scroll_into_view(ak);
+                if s.dropdown_hover_idx > 0 {
+                    if let Some(ak) = active_key {
+                        tx.scroll_into_view_in("dd-scroll-list", ak);
+                    }
                 }
             }
         })
@@ -313,16 +338,14 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette, win_size: (f32, f32)) -> 
                 .grow(1.0)
                 .min_w(0.0)
                 .py(4.0)
-                .on_key_preview(|s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
-                    dropdown_handle_nav_key(s, ev, tx)
-                })
                 .on_submit(|s: &mut State, tx: &mut Tx| {
                     let ev = rune::KeyEvent::from(Key::Enter);
                     dropdown_handle_nav_key(s, &ev, tx);
                 })
-                .on_edit(|s: &mut State| {
+                .on_edit(|s: &mut State| &mut s.dropdown_search)
+                .on_input_change(|s: &mut State, tx: &mut Tx| {
                     s.dropdown_hover_idx = 0;
-                    &mut s.dropdown_search
+                    tx.scroll_to_y("dd-scroll-list", 0.0);
                 }),
         );
 
@@ -335,9 +358,11 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette, win_size: (f32, f32)) -> 
                 .center()
                 .cursor(Cursor::Pointer)
                 .hover_fill(p.hover)
-                .on_press(|s: &mut State| {
+                .on_press(|s: &mut State, tx: &mut Tx| {
                     s.dropdown_search.replace_text(String::new());
                     s.dropdown_hover_idx = 0;
+                    tx.scroll_to_y("dd-scroll-list", 0.0);
+                    tx.focus("dd-search-input", false);
                 })
                 .child(icon_el(Icon::Close, p.sz(12.0), p.fg_muted)),
         );
@@ -482,7 +507,6 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                         s.settings.target_lang = lang;
                         s.settings.ass_style.font_name = lang.default_font().to_string();
                         s.settings_dirty = true;
-                        let _ = s.settings.save();
                         s.close_dropdown();
                     }),
                 });
@@ -595,7 +619,6 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                             s.settings.source_lang = pr.default_source_lang();
                             s.reload_series_memory();
                             s.settings_dirty = true;
-                            let _ = s.settings.save();
                             s.close_dropdown();
                         }),
                     });
@@ -648,7 +671,6 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                     action: Box::new(move |s: &mut State| {
                         s.settings.video_encoder = enc;
                         s.settings_dirty = true;
-                        let _ = s.settings.save();
                         s.close_dropdown();
                     }),
                 });
@@ -670,7 +692,6 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                     action: Box::new(move |s: &mut State| {
                         s.settings.render_quality = q;
                         s.settings_dirty = true;
-                        let _ = s.settings.save();
                         s.close_dropdown();
                     }),
                 });
@@ -697,7 +718,6 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                     action: Box::new(move |s: &mut State| {
                         s.settings.export_platform = pl;
                         s.settings_dirty = true;
-                        let _ = s.settings.save();
                         s.close_dropdown();
                     }),
                 });
@@ -724,7 +744,6 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                     action: Box::new(move |s: &mut State| {
                         s.settings.burn_track_mode = mode;
                         s.settings_dirty = true;
-                        let _ = s.settings.save();
                         s.close_dropdown();
                     }),
                 });
@@ -791,6 +810,30 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                             s.cue_ai_model_override.replace_text(String::new());
                         }
                         s.close_dropdown();
+                    }),
+                });
+            }
+        }
+        DropdownKind::RetentionDays => {
+            for &rd in cinesub_core::storage::RetentionDays::ALL {
+                if !matches_q(query, &[rd.label(), rd.short_label(), rd.description()]) {
+                    continue;
+                }
+                out.push(DropdownItem {
+                    key: format!("dd-ret-{}", rd.short_label()),
+                    title: rd.label().to_string(),
+                    desc: rd.description().to_string(),
+                    badge: Some(rd.short_label().to_string()),
+                    active: s.settings.retention_days == rd,
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.settings.retention_days = rd;
+                        s.settings_dirty = true;
+                        s.close_dropdown();
+                        s.toast = Some(format!(
+                            "Auto-cleanup retention → {} (click Save Changes to persist)",
+                            rd.label()
+                        ));
                     }),
                 });
             }
@@ -893,4 +936,71 @@ fn dd_option_row(
         );
     }
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::NavPage;
+    use rune::{Env, KeyEvent, Runtime};
+
+    #[test]
+    fn dropdown_keyboard_up_down_search_and_enter_work_in_runtime() {
+        let mut init = State::new();
+        init.onboarding_open = false;
+        init.walkthrough_active = false;
+        init.page = NavPage::ExportBurn;
+        init.settings.video_encoder = VideoEncoderMode::AutoGpu;
+        init.settings_dirty = false;
+
+        let mut rt = Runtime::new(init, crate::ui::shell::view, (1440.0, 900.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+
+        // Open the Video Encoder dropdown
+        rt.click("eb-dd-enc");
+        rt.frame(0.016);
+        assert_eq!(rt.state.open_dropdown, Some(DropdownKind::VideoEncoder));
+        assert_eq!(rt.state.dropdown_hover_idx, 0);
+
+        // Press Down 4 times — must advance 0 -> 1 -> 2 -> 3 -> 4 (never stuck at 1!)
+        for expected in 1..=4 {
+            rt.key(KeyEvent::from(Key::Down));
+            rt.frame(0.016);
+            assert_eq!(
+                rt.state.dropdown_hover_idx,
+                expected,
+                "Down press #{expected} must advance highlight index"
+            );
+        }
+
+        // Press Up twice — must step 4 -> 3 -> 2
+        rt.key(KeyEvent::from(Key::Up));
+        rt.frame(0.016);
+        assert_eq!(rt.state.dropdown_hover_idx, 3);
+        rt.key(KeyEvent::from(Key::Up));
+        rt.frame(0.016);
+        assert_eq!(rt.state.dropdown_hover_idx, 2);
+
+        // Type "vaapi" into search — must filter list and reset highlight to 0
+        for ch in "vaapi".chars() {
+            rt.key(KeyEvent::from(Key::Text(ch.to_string())));
+            rt.frame(0.016);
+        }
+        assert_eq!(rt.state.dropdown_search.text, "vaapi");
+        assert_eq!(rt.state.dropdown_hover_idx, 0);
+
+        // Step Down once to select second VAAPI entry (VAAPI HEVC), then press Enter
+        rt.key(KeyEvent::from(Key::Down));
+        rt.frame(0.016);
+        assert_eq!(rt.state.dropdown_hover_idx, 1);
+
+        rt.key(KeyEvent::from(Key::Enter));
+        rt.frame(0.016);
+        assert_eq!(rt.state.open_dropdown, None, "Enter must select and close dropdown");
+        assert_eq!(rt.state.settings.video_encoder, VideoEncoderMode::GpuVaapiHevc);
+        assert!(
+            rt.state.settings_dirty,
+            "Dropdown selection must mark settings_dirty (explicit Save only)"
+        );
+    }
 }

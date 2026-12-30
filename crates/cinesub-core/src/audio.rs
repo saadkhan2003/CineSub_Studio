@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 /// Extracts 16 kHz mono 16-bit PCM WAV from any video/audio file using FFmpeg.
@@ -13,7 +13,8 @@ pub fn extract_audio_to_f32(
         bail!("Input file not found: {}", input.display());
     }
 
-    let tmp_wav = make_temp_wav_path(input, "16k");
+    let tmp_wav_guard = make_temp_wav_guard(input, "16k");
+    let tmp_wav = tmp_wav_guard.path();
 
     let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
     cmd.arg("-hide_banner")
@@ -52,14 +53,10 @@ pub fn extract_audio_to_f32(
         .context("Failed to execute `ffmpeg`. Make sure FFmpeg is installed and in PATH.")?;
 
     if !status.success() {
-        let _ = std::fs::remove_file(&tmp_wav);
         bail!("FFmpeg failed to extract audio from {}", input.display());
     }
 
-    let samples = read_mono_wav_as_f32(&tmp_wav, 16_000);
-    let _ = std::fs::remove_file(&tmp_wav);
-
-    let samples = samples?;
+    let samples = read_mono_wav_as_f32(tmp_wav, 16_000)?;
     let duration = samples.len() as f64 / 16_000.0;
     Ok((samples, duration))
 }
@@ -74,7 +71,8 @@ pub fn extract_stereo_44k(
         bail!("Input file not found: {}", input.display());
     }
 
-    let tmp_wav = make_temp_wav_path(input, "44k_stereo");
+    let tmp_wav_guard = make_temp_wav_guard(input, "44k_stereo");
+    let tmp_wav = tmp_wav_guard.path();
 
     let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
     cmd.arg("-hide_banner")
@@ -108,13 +106,10 @@ pub fn extract_stereo_44k(
         .context("Failed to execute `ffmpeg` for 44.1 kHz stereo extraction.")?;
 
     if !status.success() {
-        let _ = std::fs::remove_file(&tmp_wav);
         bail!("FFmpeg failed to extract 44.1 kHz stereo from {}", input.display());
     }
 
-    let res = read_stereo_wav_as_f32(&tmp_wav, 44_100);
-    let _ = std::fs::remove_file(&tmp_wav);
-    let (left, right) = res?;
+    let (left, right) = read_stereo_wav_as_f32(tmp_wav, 44_100)?;
     let duration = left.len() as f64 / 44_100.0;
     Ok((left, right, duration))
 }
@@ -123,11 +118,12 @@ pub fn extract_stereo_44k(
 /// with EBU broadcast loudness leveling so quiet vocals transcribe cleanly without
 /// amplifying silent gaps.
 pub fn resample_mono_44k_to_16k(samples_44k: &[f32], normalize_vocals: bool) -> Result<Vec<f32>> {
-    let pid = std::process::id();
-    let in_wav = std::env::temp_dir().join(format!("cinesub_vocals_44k_{pid}.wav"));
-    let out_wav = std::env::temp_dir().join(format!("cinesub_vocals_16k_{pid}.wav"));
+    let in_guard = crate::storage::scratch_file("vocals_44k", "wav");
+    let out_guard = crate::storage::scratch_file("vocals_16k", "wav");
+    let in_wav = in_guard.path();
+    let out_wav = out_guard.path();
 
-    write_mono_wav(&in_wav, samples_44k, 44_100)?;
+    write_mono_wav(in_wav, samples_44k, 44_100)?;
 
     let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
     cmd.arg("-hide_banner")
@@ -137,7 +133,7 @@ pub fn resample_mono_44k_to_16k(samples_44k: &[f32], normalize_vocals: bool) -> 
         .arg("2")
         .arg("-y")
         .arg("-i")
-        .arg(&in_wav);
+        .arg(in_wav);
 
     if normalize_vocals {
         cmd.arg("-af")
@@ -150,21 +146,18 @@ pub fn resample_mono_44k_to_16k(samples_44k: &[f32], normalize_vocals: bool) -> 
         .arg("16000")
         .arg("-c:a")
         .arg("pcm_s16le")
-        .arg(&out_wav);
+        .arg(out_wav);
 
     let status = cmd
         .status()
         .context("Failed to execute `ffmpeg` to resample separated vocals to 16 kHz")?;
 
-    let _ = std::fs::remove_file(&in_wav);
+    drop(in_guard);
     if !status.success() {
-        let _ = std::fs::remove_file(&out_wav);
         bail!("FFmpeg failed to resample vocals to 16 kHz");
     }
 
-    let samples_16k = read_mono_wav_as_f32(&out_wav, 16_000);
-    let _ = std::fs::remove_file(&out_wav);
-    samples_16k
+    read_mono_wav_as_f32(out_wav, 16_000)
 }
 
 pub fn write_mono_wav(path: &Path, samples: &[f32], sample_rate: u32) -> Result<()> {
@@ -232,11 +225,14 @@ fn read_stereo_wav_as_f32(path: &Path, expected_sr: u32) -> Result<(Vec<f32>, Ve
     Ok((left, right))
 }
 
-fn make_temp_wav_path(input: &Path, tag: &str) -> PathBuf {
-    let pid = std::process::id();
-    let stem = input
+fn make_temp_wav_guard(input: &Path, tag: &str) -> crate::storage::ScratchFile {
+    let stem: String = input
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or("audio");
-    std::env::temp_dir().join(format!("cinesub_studio_{pid}_{tag}_{stem}.wav"))
+        .unwrap_or("audio")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(24)
+        .collect();
+    crate::storage::scratch_file(&format!("audio_{tag}_{stem}"), "wav")
 }

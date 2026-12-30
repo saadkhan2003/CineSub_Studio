@@ -662,8 +662,7 @@ impl Default for CustomSeriesBible {
 }
 
 pub fn custom_bibles_path() -> std::path::PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    std::path::PathBuf::from(home).join(".config/cinesub-studio/custom_bibles.json")
+    crate::platform::config_dir().join("custom_bibles.json")
 }
 
 pub fn load_custom_bibles() -> Vec<CustomSeriesBible> {
@@ -675,11 +674,9 @@ pub fn load_custom_bibles() -> Vec<CustomSeriesBible> {
 
 pub fn save_custom_bibles(bibles: &[CustomSeriesBible]) -> Result<()> {
     let path = custom_bibles_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     let json = serde_json::to_string_pretty(bibles)?;
-    std::fs::write(&path, json).with_context(|| format!("Failed writing {}", path.display()))
+    crate::platform::atomic_write(&path, json)
+        .with_context(|| format!("Failed writing {}", path.display()))
 }
 
 pub fn export_bible_json(bible: &CustomSeriesBible, path: &Path) -> Result<()> {

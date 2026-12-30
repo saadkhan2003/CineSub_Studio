@@ -89,20 +89,44 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
         .filter(|seg| seg.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
         .count();
 
+    let tr_unsaved = s.has_unsaved_changes();
     let left_cfg = ui::card_padded(p, "tr-card-lang", 14.0)
         .grow(1.05)
         .min_w(0.0)
-        .child(ui::card_header(
-            p,
-            "AI Proofread & Translate",
-            &format!(
-                "{} → {} · {} · {} cues",
-                s.source_lang_code(),
-                s.target_lang_code(),
-                s.series.display_name(),
-                s.segments.len()
-            ),
-        ))
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(text("AI Proofread & Translate").font(p.font_h2()).color(p.fg))
+                        .child(
+                            text(format!(
+                                "{} → {} · {} · {} cues",
+                                s.source_lang_code(),
+                                s.target_lang_code(),
+                                s.series.display_name(),
+                                s.segments.len()
+                            ))
+                            .font(p.font_small())
+                            .color(p.fg_muted),
+                        ),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "tr-save-cfg",
+                        if tr_unsaved { "Save •" } else { "Save" },
+                        if tr_unsaved { BtnVariant::Primary } else { BtnVariant::Outline },
+                    )
+                    .help("Save AI provider, model, language & translated cues permanently")
+                    .on_press(|s: &mut State| s.save_all_changes("AI Translator")),
+                ),
+        )
         .child(row().w_full().gap(8.0).child(src_dd.grow(1.0)).child(tgt_dd.grow(1.0)))
         .child(genre_dd)
         .child(
@@ -226,7 +250,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
             ui::switch_pill(p, "tr-biling-pill", s.settings.bilingual_export)
                 .on_press(|s: &mut State| {
                     s.settings.bilingual_export = !s.settings.bilingual_export;
-                    let _ = s.settings.save();
+                    s.settings_dirty = true;
                 }),
         ))
         .child(ui::separator(p))

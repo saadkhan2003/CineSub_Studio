@@ -10,6 +10,7 @@ pub mod platform;
 pub mod separate;
 pub mod series_memory;
 pub mod speaker;
+pub mod storage;
 pub mod subtitle;
 pub mod transcribe;
 pub mod translate;

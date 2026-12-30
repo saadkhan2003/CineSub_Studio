@@ -147,7 +147,9 @@ pub struct State {
     pub filter: SegmentFilter,
     pub saved_files: Vec<PathBuf>,
     pub dirty: bool,
+    pub project_saved_permanently: bool,
     pub toast: Option<String>,
+    pub storage_report: cinesub_core::storage::StorageUsageReport,
 
     // Embedded Video & Audio Player + Waveform + Shot Cuts + Native GPU Images
     pub player: Option<Player>,
@@ -377,12 +379,20 @@ pub struct State {
 impl State {
     pub fn new() -> Self {
         let root = detect_project_root();
+        // One-time safe migration from legacy `~/.config/cinesub-studio/{projects,thumbs,backups,...}`
+        // into OS-standard Tier 2 (Data) and Tier 3 (Cache) directories.
+        cinesub_core::storage::migrate_legacy_config_storage();
+
         let is_first_run = !AppSettings::config_path().exists();
         let mut settings = AppSettings::load();
         if is_first_run {
             settings.onboarding_completed = false;
             settings.walkthrough_completed = false;
         }
+        // Automatic startup retention cleanup & dead-PID scratch orphan sweep
+        let _ = cinesub_core::storage::run_retention_cleanup(&settings.cleanup_policy());
+        let storage_report =
+            cinesub_core::storage::inspect_storage_usage(Some(&root.join("models")));
         let hw_encoders_detected = cinesub_core::edit::detect_available_hw_encoders();
 
         // Fill API key from env if settings.api_key is blank
@@ -568,7 +578,9 @@ impl State {
             filter: SegmentFilter::All,
             saved_files: Vec::new(),
             dirty: false,
+            project_saved_permanently: false,
             toast: None,
+            storage_report,
             player: None,
             player_path: None,
             player_audio_only: false,

@@ -245,7 +245,7 @@ impl State {
             }
         }
         self.layout_picker_open = false;
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         self.toast = Some(format!(
             "Studio Layout {}/9: {}",
             layout.number(),
@@ -264,7 +264,7 @@ impl State {
             118.0
         };
         self.settings.editor_bar_height = 148.0;
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         self.toast = Some("Reset all Studio panel dividers to default sizes".to_string());
     }
 

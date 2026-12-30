@@ -390,7 +390,7 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             .px(6.0)
             .on_press(|s: &mut State| {
                 s.settings.show_player = !s.settings.show_player;
-                let _ = s.settings.save();
+                s.settings_dirty = true;
             }),
         );
 

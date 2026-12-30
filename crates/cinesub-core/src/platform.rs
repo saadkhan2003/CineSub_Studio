@@ -60,6 +60,91 @@ pub fn config_dir() -> PathBuf {
     }
 }
 
+/// Returns the per-user permanent application data directory for CineSub Studio
+/// (saved projects, downloaded AI models, managed FFmpeg/FFprobe, Translation Memory).
+pub fn data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let t = local.trim();
+            if !t.is_empty() {
+                return PathBuf::from(t).join("cinesub-studio");
+            }
+        }
+        return home_dir().join("AppData").join("Local").join("cinesub-studio");
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        return home_dir()
+            .join("Library")
+            .join("Application Support")
+            .join("cinesub-studio");
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+            let t = xdg.trim();
+            if !t.is_empty() {
+                return PathBuf::from(t).join("cinesub-studio");
+            }
+        }
+        home_dir().join(".local").join("share").join("cinesub-studio")
+    }
+}
+
+/// Returns the per-user disposable cache directory for CineSub Studio
+/// (unsaved drafts, thumbnails, rolling auto-backups, preview clips).
+pub fn cache_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        return data_dir().join("Cache");
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        return home_dir()
+            .join("Library")
+            .join("Caches")
+            .join("cinesub-studio");
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_CACHE_HOME") {
+            let t = xdg.trim();
+            if !t.is_empty() {
+                return PathBuf::from(t).join("cinesub-studio");
+            }
+        }
+        home_dir().join(".cache").join("cinesub-studio")
+    }
+}
+
+/// Atomically writes `bytes` to `path` via a sibling temporary file + rename so crashes
+/// or power loss can never leave behind a truncated/corrupted settings or project file.
+pub fn atomic_write(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file");
+    let tmp_path = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
+    std::fs::write(&tmp_path, bytes.as_ref())?;
+    if let Err(err) = std::fs::rename(&tmp_path, path) {
+        // On Windows, rename over an existing file can fail if locked; fall back safely.
+        let _ = std::fs::remove_file(path);
+        if std::fs::rename(&tmp_path, path).is_err() {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
 /// Opens a file, folder, or URL using the host OS default handler.
 pub fn open_path(path: &Path) -> bool {
     #[cfg(target_os = "windows")]

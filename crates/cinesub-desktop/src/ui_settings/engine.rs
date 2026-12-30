@@ -41,7 +41,6 @@ pub(super) fn tab_engine(s: &State, p: &Palette, compact: bool) -> El {
                 s.settings.threads = 3;
                 s.settings.gpu_yield_ms = 180;
                 s.settings_dirty = true;
-                let _ = s.settings.save();
             }),
         )
         .child(
@@ -62,7 +61,6 @@ pub(super) fn tab_engine(s: &State, p: &Palette, compact: bool) -> El {
                 s.settings.threads = 4;
                 s.settings.gpu_yield_ms = 40;
                 s.settings_dirty = true;
-                let _ = s.settings.save();
             }),
         )
         .child(
@@ -83,7 +81,6 @@ pub(super) fn tab_engine(s: &State, p: &Palette, compact: bool) -> El {
                 s.settings.threads = 4;
                 s.settings.gpu_yield_ms = 0;
                 s.settings_dirty = true;
-                let _ = s.settings.save();
             }),
         );
 
@@ -233,7 +230,6 @@ pub(super) fn tab_audio_vad(s: &State, p: &Palette, compact: bool) -> El {
                                 s.settings.separate_vocals =
                                     mode == cinesub_core::VocalIsolationMode::FullVocals;
                                 s.settings_dirty = true;
-                                let _ = s.settings.save();
                             })
                         })),
                 )

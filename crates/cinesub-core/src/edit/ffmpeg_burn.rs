@@ -162,7 +162,8 @@ pub fn remux_soft_subtitles_to_path(
     if !media_path.exists() {
         bail!("Media file not found: {}", media_path.display());
     }
-    let tmp_ass = std::env::temp_dir().join(format!("cinesub_mux_{}.ass", std::process::id()));
+    let tmp_ass_guard = crate::storage::scratch_file("mux", "ass");
+    let tmp_ass = tmp_ass_guard.path().to_path_buf();
     let (sub_file, remove_tmp) = prepare_burn_ass_file(
         segments,
         track,
@@ -249,22 +250,20 @@ pub fn extract_embedded_subtitles(media_path: &Path) -> Result<Vec<TranscriptSeg
     if !media_path.exists() {
         bail!("Media file not found: {}", media_path.display());
     }
-    let tmp_srt = std::env::temp_dir().join(format!("cinesub_ext_{}.srt", std::process::id()));
+    let tmp_srt_guard = crate::storage::scratch_file("ext", "srt");
+    let tmp_srt = tmp_srt_guard.path();
     let status = Command::new(crate::downloads::resolve_ffmpeg_bin())
         .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
         .arg(media_path)
         .args(["-map", "0:s:0", "-c:s", "srt"])
-        .arg(&tmp_srt)
+        .arg(tmp_srt)
         .status()
         .context("Failed to run ffmpeg for embedded subtitle extraction")?;
 
     if !status.success() || !tmp_srt.exists() {
-        let _ = std::fs::remove_file(&tmp_srt);
         bail!("No embedded text subtitle track found in this video.");
     }
-    let segs = parse_srt(&tmp_srt)?;
-    let _ = std::fs::remove_file(&tmp_srt);
-    Ok(segs)
+    parse_srt(tmp_srt)
 }
 
 /// Fast lightweight audio waveform envelope (0.0..=1.0 per bar) extracted via FFmpeg
@@ -357,7 +356,9 @@ pub fn preview_video_at_cue(
     if !media_path.exists() {
         bail!("Media file not found: {}", media_path.display());
     }
-    let tmp_ass = std::env::temp_dir().join("cinesub_studio_live_preview.ass");
+    let prev_dir = crate::storage::previews_dir();
+    let _ = std::fs::create_dir_all(&prev_dir);
+    let tmp_ass = prev_dir.join("live_preview.ass");
     write_ass_styled(segments, &tmp_ass, bilingual, max_wrap_chars, style)?;
 
     let start_s = (start_ms.max(0) as f64) / 1000.0;
@@ -954,7 +955,8 @@ where
         segments.to_vec()
     };
 
-    let tmp_ass = std::env::temp_dir().join(format!("cinesub_burn_{}.ass", std::process::id()));
+    let tmp_ass_guard = crate::storage::scratch_file("burn", "ass");
+    let tmp_ass = tmp_ass_guard.path().to_path_buf();
     let (ass_path, remove_tmp) = if let Some((social_style, target_lang)) = extra.social_karaoke {
         let use_translation = matches!(
             track,
@@ -1401,9 +1403,10 @@ pub fn render_exact_burn_preview_frame(
     if !media_path.exists() {
         bail!("Media file not found: {}", media_path.display());
     }
-    let pid = std::process::id();
-    let tmp_ass = std::env::temp_dir().join(format!("cinesub_prev_{pid}.ass"));
-    let tmp_png = std::env::temp_dir().join(format!("cinesub_prev_{pid}.png"));
+    let tmp_ass_guard = crate::storage::scratch_file("prev", "ass");
+    let tmp_png_guard = crate::storage::scratch_file("prev", "png");
+    let tmp_ass = tmp_ass_guard.path().to_path_buf();
+    let tmp_png = tmp_png_guard.path().to_path_buf();
     let (ass_path, remove_tmp) = prepare_burn_ass_file(
         segments,
         track,

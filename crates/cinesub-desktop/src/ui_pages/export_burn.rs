@@ -71,10 +71,32 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
         "OFF (enable to watermark MP4)".to_string()
     };
 
+    let eb_unsaved = s.has_unsaved_changes();
     let mut burn_card = ui::card_padded(p, "eb-burn-card", 16.0)
         .w_full()
         .gap(10.0)
-        .child(ui::card_header(p, "Burn Subtitles & Logo onto Video (MP4 / MKV)", ""))
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(
+                    text("Burn Subtitles & Logo onto Video (MP4 / MKV)")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
+                .child(spacer())
+                .child(
+                    ui::button_sm(
+                        p,
+                        "eb-save-preset",
+                        if eb_unsaved { "Save Settings •" } else { "Save Settings" },
+                        if eb_unsaved { BtnVariant::Primary } else { BtnVariant::Outline },
+                    )
+                    .help("Save encoder, quality, track & project settings permanently")
+                    .on_press(|s: &mut State| s.save_all_changes("Export & Burn settings")),
+                ),
+        )
         .child(
             row()
                 .w_full()
@@ -293,7 +315,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                             ui::switch_pill(p, "eb-norm-lufs", s.settings.normalize_loudness)
                                 .on_press(|s: &mut State| {
                                     s.settings.normalize_loudness = !s.settings.normalize_loudness;
-                                    let _ = s.settings.save();
+                                    s.settings_dirty = true;
                                 }),
                         )
                         .child(
@@ -307,7 +329,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                                 .on_press(|s: &mut State| {
                                     s.settings.post_render_open_folder =
                                         !s.settings.post_render_open_folder;
-                                    let _ = s.settings.save();
+                                    s.settings_dirty = true;
                                 }),
                         )
                         .child(
@@ -376,7 +398,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                                 .on_press(|s: &mut State| {
                                     s.settings.intro_clip_path.clear();
                                     s.settings.outro_clip_path.clear();
-                                    let _ = s.settings.save();
+                                    s.settings_dirty = true;
                                 })
                         } else {
                             el()

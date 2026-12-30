@@ -163,7 +163,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                             cinesub_core::subtitle::BurnTrackMode::OriginalOnly;
                                         s.ass_preview_bilingual = false;
                                         s.settings_dirty = true;
-                                        s.save_active_video_project();
+                                        s.mark_project_unsaved();
                                     }),
                                 )
                                 .child(
@@ -184,7 +184,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                             cinesub_core::subtitle::BurnTrackMode::TranslatedOnly;
                                         s.ass_preview_bilingual = false;
                                         s.settings_dirty = true;
-                                        s.save_active_video_project();
+                                        s.mark_project_unsaved();
                                     }),
                                 )
                                 .child(
@@ -205,7 +205,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                             cinesub_core::subtitle::BurnTrackMode::Bilingual;
                                         s.ass_preview_bilingual = true;
                                         s.settings_dirty = true;
-                                        s.save_active_video_project();
+                                        s.mark_project_unsaved();
                                     }),
                                 )
                         }),
@@ -553,7 +553,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                     s.push_design_undo("Reset Position");
                                     s.settings.ass_style.set_position_offset(0, 0);
                                     s.settings_dirty = true;
-                                    s.save_active_video_project();
+                                    s.mark_project_unsaved();
                                 }
                             }),
                         )
@@ -1183,11 +1183,11 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                             ui::button_sm(
                                 p,
                                 "as-save-btn",
-                                if s.settings_dirty { "Save Style •" } else { "Save Style" },
-                                BtnVariant::Outline,
+                                if s.has_unsaved_changes() { "Save Style •" } else { "Save Style" },
+                                if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Outline },
                             )
                             .grow(1.0)
-                            .on_press(|s: &mut State| s.save_settings()),
+                            .on_press(|s: &mut State| s.save_all_changes("ASSA style")),
                         )
                         .child(
                             ui::button_sm(p, "as-exp-ass", "Export .ASS", BtnVariant::Secondary)
@@ -1221,16 +1221,16 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                     ui::button_sm_kbd(
                         p,
                         "lg-pg-save",
-                        if s.settings_dirty {
+                        if s.has_unsaved_changes() {
                             "Save Layout •"
                         } else {
                             "Save Layout"
                         },
                         "⌃S",
-                        BtnVariant::Secondary,
+                        if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Secondary },
                     )
                     .grow(1.0)
-                    .on_press(|s: &mut State| s.save_settings()),
+                    .on_press(|s: &mut State| s.save_all_changes("Logo layout")),
                 )
                 .child(
                     ui::button_sm(p, "lg-pg-burn", "Burn to Video →", BtnVariant::Primary)
@@ -1277,7 +1277,7 @@ fn line_mode_button(p: &Palette, label: &str, single_line: bool, current: bool) 
         .on_press(move |s: &mut State| {
             s.settings.ass_style.single_line = single_line;
             s.settings_dirty = true;
-            s.save_active_video_project();
+            s.mark_project_unsaved();
         })
 }
 
@@ -1299,7 +1299,7 @@ fn canvas_tool(
                 {
                     s.settings.ass_style.border_style = AssBorderStyle::OpaqueBox;
                     s.settings_dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 }
                 s.ass_canvas_tool = Some(tool);
             }
@@ -1386,7 +1386,7 @@ fn color_picker(p: &Palette, target: AssColorTarget, (r, g, b): (u8, u8, u8), la
             write_color(s, hsv);
             s.sync_text_settings();
             s.settings_dirty = true;
-            s.save_active_video_project();
+            s.mark_project_unsaved();
         });
     let pure = Hsv::new(hsv.h, 1.0, 1.0).to_color();
     let thumb = |x, y, color| {

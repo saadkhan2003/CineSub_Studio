@@ -29,6 +29,16 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
         .gap(6.0)
         .center_y()
         .child(
+            ui::button_sm(
+                p,
+                "bq-save-cfg",
+                if s.settings_dirty { "Save Settings •" } else { "Save Settings" },
+                if s.settings_dirty { BtnVariant::Primary } else { BtnVariant::Outline },
+            )
+            .help("Save batch pipeline & watch folder settings permanently")
+            .on_press(|s: &mut State| s.save_all_changes("Batch Queue settings")),
+        )
+        .child(
             ui::button_sm(p, "bq-add-files", "+ Episodes", BtnVariant::Outline)
                 .on_press(|s: &mut State| s.start_file_picker(false, true)),
         )
@@ -95,7 +105,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                     ui::switch_pill(p, "bq-split-pill", s.settings.batch_auto_split).on_press(
                         |s: &mut State| {
                             s.settings.batch_auto_split = !s.settings.batch_auto_split;
-                            let _ = s.settings.save();
+                            s.settings_dirty = true;
                         },
                     ),
                 )
@@ -126,7 +136,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                             !(s.settings.batch_ai_translate || s.settings.auto_translate_after);
                         s.settings.batch_ai_translate = next;
                         s.settings.auto_translate_after = next;
-                        let _ = s.settings.save();
+                        s.settings_dirty = true;
                     }),
                 )
                 .child(
@@ -149,7 +159,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                     ui::switch_pill(p, "bq-burn-pill", s.settings.batch_burn_mp4).on_press(
                         |s: &mut State| {
                             s.settings.batch_burn_mp4 = !s.settings.batch_burn_mp4;
-                            let _ = s.settings.save();
+                            s.settings_dirty = true;
                         },
                     ),
                 )
@@ -173,7 +183,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                     ui::switch_pill(p, "bq-biling-pill", s.settings.bilingual_export)
                         .on_press(|s: &mut State| {
                             s.settings.bilingual_export = !s.settings.bilingual_export;
-                            let _ = s.settings.save();
+                            s.settings_dirty = true;
                         }),
                 )
                 .child(
@@ -196,7 +206,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                     ui::switch_pill(p, "bq-notify-pill", s.settings.notify_on_complete)
                         .on_press(|s: &mut State| {
                             s.settings.notify_on_complete = !s.settings.notify_on_complete;
-                            let _ = s.settings.save();
+                            s.settings_dirty = true;
                         }),
                 )
                 .child(
@@ -350,7 +360,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                     .on_press(|s: &mut State| {
                         s.settings.watch_config.auto_entity_scout =
                             !s.settings.watch_config.auto_entity_scout;
-                        let _ = s.settings.save();
+                        s.settings_dirty = true;
                     }),
                 )
                 .child(
@@ -372,7 +382,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                     .on_press(|s: &mut State| {
                         s.settings.watch_config.auto_qc_fix =
                             !s.settings.watch_config.auto_qc_fix;
-                        let _ = s.settings.save();
+                        s.settings_dirty = true;
                     }),
                 )
                 .child(
@@ -394,7 +404,7 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                     .on_press(|s: &mut State| {
                         s.settings.watch_config.move_processed =
                             !s.settings.watch_config.move_processed;
-                        let _ = s.settings.save();
+                        s.settings_dirty = true;
                     }),
                 ),
         );

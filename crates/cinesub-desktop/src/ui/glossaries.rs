@@ -50,7 +50,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                     s.settings.genre_tone = preset.default_genre();
                     s.settings.source_lang = preset.default_source_lang();
                     s.reload_series_memory();
-                    let _ = s.settings.save();
+                    s.settings_dirty = true;
                 })
                 .child(
                     text(preset.display_name())
@@ -301,6 +301,16 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
             Some(
                 row()
                     .gap(6.0)
+                    .child(
+                        ui::button_sm(
+                            p,
+                            "gl-save-all",
+                            if s.has_unsaved_changes() { "Save Glossaries •" } else { "Save Glossaries" },
+                            if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Outline },
+                        )
+                        .help("Save selected glossary, series defaults & project permanently")
+                        .on_press(|s: &mut State| s.save_all_changes("Glossaries")),
+                    )
                     .child(
                         ui::button_sm(p, "gl-new-cb", "+ New Series", BtnVariant::Outline)
                             .on_press(|s: &mut State| s.create_custom_bible(false)),

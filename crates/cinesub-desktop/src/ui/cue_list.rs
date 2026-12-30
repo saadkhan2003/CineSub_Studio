@@ -508,7 +508,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     s.settings.burn_track_mode = BurnTrackMode::OriginalOnly;
                     s.ass_preview_bilingual = false;
                     s.settings_dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 })
                 .child(
                     text(if s.source_lang_code() == lang_code_up {
@@ -541,7 +541,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     s.settings.burn_track_mode = BurnTrackMode::TranslatedOnly;
                     s.ass_preview_bilingual = false;
                     s.settings_dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 })
                 .child(
                     text(&lang_code_up).font(p.font_micro()).color(
@@ -568,7 +568,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     s.settings.burn_track_mode = BurnTrackMode::Bilingual;
                     s.ass_preview_bilingual = true;
                     s.settings_dirty = true;
-                    s.save_active_video_project();
+                    s.mark_project_unsaved();
                 })
                 .child(
                     text("Both").font(p.font_micro()).color(

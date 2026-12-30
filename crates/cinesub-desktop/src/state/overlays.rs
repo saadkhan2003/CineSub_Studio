@@ -92,7 +92,7 @@ impl State {
             self.logo_start_input.replace_text(value);
         }
         self.sync_text_settings();
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!("Logo {} set to {time:.3} s.", if end { "end" } else { "start" }));
     }
 
@@ -238,7 +238,7 @@ impl State {
         self.settings.blur_masks.push(mask);
         self.sync_blur_inputs_from_selected();
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!("Added “{label}”."));
     }
 
@@ -264,7 +264,7 @@ impl State {
         self.selected_blur_mask_id = Some(next_id);
         self.sync_blur_inputs_from_selected();
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
     }
 
     #[allow(dead_code)]
@@ -276,7 +276,7 @@ impl State {
         self.selected_blur_mask_id = self.settings.blur_masks.last().map(|m| m.id);
         self.sync_blur_inputs_from_selected();
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some("Removed blur mask.".to_string());
     }
 
@@ -340,7 +340,7 @@ impl State {
                 self.settings.logo.logo_path = path.to_string_lossy().into_owned();
                 self.settings.logo.enabled = true;
                 self.settings_dirty = true;
-                self.save_active_video_project();
+                self.mark_project_unsaved();
                 self.toast = Some(format!(
                     "Loaded logo {} (saved for this video only)",
                     path.file_name().and_then(|n| n.to_str()).unwrap_or("image")
@@ -357,7 +357,7 @@ impl State {
         self.settings.logo.logo_path.clear();
         self.settings.logo.enabled = false;
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some("Removed logo overlay for this video.".to_string());
     }
 
@@ -374,7 +374,7 @@ impl State {
         self.sync_logo_inputs_from_settings();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some("Reset logo position, size, opacity & timing to defaults (Ctrl+Z to undo).".to_string());
     }
 

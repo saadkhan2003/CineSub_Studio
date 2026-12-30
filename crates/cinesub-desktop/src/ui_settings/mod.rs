@@ -36,6 +36,13 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
             ui::button_sm(p, "btn-reset-settings", "Reset Defaults", BtnVariant::Outline)
                 .on_press(|s: &mut State| s.reset_settings()),
         )
+        .child(if s.settings_dirty {
+            ui::button_sm(p, "btn-discard-settings", "Discard", BtnVariant::Ghost)
+                .help("Discard unsaved settings and reload saved config")
+                .on_press(|s: &mut State| s.discard_unsaved_settings())
+        } else {
+            el().w(0.0)
+        })
         .child(
             ui::button(
                 p,
@@ -56,7 +63,7 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
             ("Vocal Separation & Silero VAD Thresholds", "vocal separate kim vad silence speech audio stems dialogue filter", SettingsTab::AudioVad),
             ("Whisper Beam Size, Music Detection & Word Wrap", "whisper beam music harmonic wrap words cue series default", SettingsTab::WhisperMusic),
             ("AI Translation Provider, Model, API Key & Bilingual", "translate ai provider acp codex opencode antigravity gemini openai ollama model api key urdu english bilingual", SettingsTab::Translation),
-            ("Model Paths, Keyboard Shortcuts & Portable Profile", "paths models format shortcuts rebind keybinding profile backup cinesubprofile update version", SettingsTab::Paths),
+            ("Model Paths, Storage Cleanup, Shortcuts & Portable Profile", "paths models format storage cleanup retention cache temp draft delete shortcuts rebind keybinding profile backup cinesubprofile update version", SettingsTab::Paths),
         ];
         INDEX
             .iter()

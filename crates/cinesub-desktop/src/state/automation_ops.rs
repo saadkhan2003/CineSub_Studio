@@ -80,7 +80,7 @@ impl State {
             self.speaker_clusters_cache = summarize_speakers(&self.segments);
             self.dirty = true;
             self.reselect_after_mutation();
-            self.save_active_video_project();
+            self.mark_project_unsaved();
             self.toast = Some(format!(
                 "Labeled {n} cue(s) as \"{new_name}\" (Ctrl+Z to undo)."
             ));
@@ -93,8 +93,7 @@ impl State {
         self.push_design_undo("Toggle Speaker Colors");
         self.settings.ass_style.color_code_speakers = !self.settings.ass_style.color_code_speakers;
         self.settings_dirty = true;
-        let _ = self.settings.save();
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(if self.settings.ass_style.color_code_speakers {
             "Speaker Color-Coding ON (distinct character colors in Studio & .ASS burn).".into()
         } else {
@@ -159,7 +158,7 @@ impl State {
         } else {
             self.toast = Some("Watch Folder paused.".into());
         }
-        let _ = self.settings.save();
+        self.settings_dirty = true;
     }
 
     pub fn open_watch_folder(&mut self) {
@@ -191,7 +190,7 @@ impl State {
         self.watch_folder_input.replace_text(s.clone());
         self.settings.watch_config.folder_path = s;
         self.watch_scanner.reset();
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         self.toast = Some(format!("Watch Folder set to {}", dir.display()));
     }
 
@@ -247,7 +246,7 @@ impl State {
         }
         let manifest = self.update_manifest_input.text.trim().to_string();
         self.settings.update_manifest_url = manifest.clone();
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         let repo = self.settings.update_github_repo.clone();
         let cur_ver = env!("CARGO_PKG_VERSION").to_string();
 

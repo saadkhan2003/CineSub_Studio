@@ -936,19 +936,20 @@ pub fn decode_image_rgba(path: &Path, max_dim: u32) -> Result<(u32, u32, Vec<u8>
         .unwrap_or("")
         .to_lowercase();
 
-    let tmp_png = std::env::temp_dir().join(format!("cinesub_logo_{}.png", std::process::id()));
+    let tmp_png_guard = crate::storage::scratch_file("logo_svg", "png");
+    let tmp_png = tmp_png_guard.path();
     let source_path = if ext == "svg" {
         let st = Command::new("convert")
             .args(["-background", "none"])
             .arg(path)
             .args(["-resize", &format!("{max_dim}x{max_dim}")])
-            .arg(&tmp_png)
+            .arg(tmp_png)
             .status()
             .context("Failed to rasterize SVG logo with `convert`")?;
         if !st.success() {
             bail!("Failed to convert SVG logo");
         }
-        tmp_png.as_path()
+        tmp_png
     } else {
         path
     };

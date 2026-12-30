@@ -41,6 +41,22 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
                 ))
                 .child(spacer())
                 .child(
+                    ui::button_sm(
+                        p,
+                        "cmp-save-btn",
+                        if s.has_unsaved_changes() { "Save Merged •" } else { "Save Merged" },
+                        if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Outline },
+                    )
+                    .help("Save merged subtitles & project permanently (Ctrl+S)")
+                    .on_press(|s: &mut State| {
+                        if !s.segments.is_empty() {
+                            s.export_current(s.settings.output_format);
+                        } else {
+                            s.save_all_changes("Compare & Merge");
+                        }
+                    }),
+                )
+                .child(
                     ui::button_sm(p, "cmp-open-btn", "Open Compare File", BtnVariant::Primary)
                         .on_press(|s: &mut State| s.start_compare_sub_picker()),
                 )

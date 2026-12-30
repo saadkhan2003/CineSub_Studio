@@ -614,7 +614,7 @@ fn step_four_ai_provider(s: &State, p: &Palette) -> El {
                 .on_press(move |s: &mut State| {
                     s.api_model.replace_text(id.clone());
                     s.settings.api_model = id.clone();
-                    let _ = s.settings.save();
+                    s.settings_dirty = true;
                 }),
             );
         }

@@ -289,6 +289,9 @@ pub struct TmEntry {
     pub fixed_tr: String,
     #[serde(default)]
     pub translation: String,
+    /// Unix epoch seconds of last write/use for deterministic LRU eviction.
+    #[serde(default)]
+    pub last_used_s: u64,
 }
 
 #[derive(Default)]
@@ -300,7 +303,7 @@ pub struct TranslationMemory {
 
 impl TranslationMemory {
     fn cache_path() -> Option<PathBuf> {
-        Some(crate::platform::config_dir().join("tm_cache.json"))
+        Some(crate::storage::tm_cache_path())
     }
 
     pub fn load() -> Self {
@@ -399,9 +402,19 @@ impl TranslationMemory {
         if key.is_empty() || translation.trim().is_empty() {
             return;
         }
+        let now_s = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         if self.map.len() > 20_000 {
-            let to_remove: Vec<String> = self.map.keys().take(2_000).cloned().collect();
-            for k in to_remove {
+            // Deterministic LRU eviction: remove the 2,000 oldest-used entries
+            let mut entries: Vec<(u64, String)> = self
+                .map
+                .iter()
+                .map(|(k, v)| (v.last_used_s, k.clone()))
+                .collect();
+            entries.sort_by_key(|(ts, _)| *ts);
+            for (_, k) in entries.into_iter().take(2_000) {
                 self.map.remove(&k);
             }
         }
@@ -410,6 +423,7 @@ impl TranslationMemory {
             TmEntry {
                 fixed_tr,
                 translation,
+                last_used_s: now_s,
             },
         );
         self.dirty = true;

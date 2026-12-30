@@ -244,7 +244,6 @@ pub(super) fn tab_whisper_music(s: &State, p: &Palette, compact: bool) -> El {
                                 s.settings.strip_trailing_commas,
                             );
                             s.settings_dirty = true;
-                            let _ = s.settings.save();
                         }),
                 )),
         )

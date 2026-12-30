@@ -1,5 +1,7 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
+use crate::ui::dropdown::{DropdownKind, select_trigger};
+use cinesub_core::storage::format_bytes;
 use cinesub_core::subtitle::OutputFormat;
 use rune::{El, col, row, spacer, text, text_input};
 
@@ -120,6 +122,7 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                         ),
                 ),
         )
+        .child(storage_cleanup_card(s, p, pad))
         .child({
             let mut sc_list = col().w_full().gap(5.0);
             for &(act_id, label, default_key) in crate::shortcuts::REBINDABLE_ACTIONS {
@@ -202,7 +205,7 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                                 .on_press(|s: &mut State| {
                                     s.settings.custom_shortcuts.clear();
                                     s.shortcut_capturing_action = None;
-                                    let _ = s.settings.save();
+                                    s.settings_dirty = true;
                                     s.toast = Some("Reset all shortcuts to defaults.".to_string());
                                 }),
                         ),
@@ -435,6 +438,185 @@ fn model_path_row(
                 .border(1.0, p.border)
                 .focus_border(p.ring)
                 .on_edit(accessor),
+        )
+}
+
+fn storage_cleanup_card(s: &State, p: &Palette, pad: f32) -> El {
+    let r = &s.storage_report;
+    let cleanable_str = format_bytes(r.cleanable_bytes());
+    let total_str = format_bytes(r.total_bytes());
+
+    let stat_row = |key: &str, title: &str, sub: &str, files: usize, bytes: u64, accent_badge: bool| -> El {
+        row()
+            .key(key)
+            .w_full()
+            .center_y()
+            .gap(8.0)
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(1.0)
+                    .child(text(title).font(p.font_small()).color(p.fg))
+                    .child(text(sub).font(p.font_micro()).color(p.fg_muted)),
+            )
+            .child(ui::badge(
+                p,
+                format!("{files} file{} · {}", if files == 1 { "" } else { "s" }, format_bytes(bytes)),
+                if accent_badge {
+                    BadgeVariant::Success
+                } else if bytes > 0 {
+                    BadgeVariant::Secondary
+                } else {
+                    BadgeVariant::Secondary
+                },
+            ))
+    };
+
+    ui::card_padded(p, "card-storage-cleanup", pad)
+        .gap(10.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(text("Storage & Auto-Cleanup Policy").font(p.font_h2()).color(p.fg))
+                        .child(
+                            text("Permanent user-saved projects & config are never auto-deleted. Only temporary previews, caches & unsaved drafts expire.")
+                                .font(p.font_small())
+                                .color(p.fg_muted)
+                                .wrap(),
+                        ),
+                )
+                .child(ui::badge(
+                    p,
+                    format!("{cleanable_str} cleanable · {total_str} total"),
+                    BadgeVariant::Accent,
+                ))
+                .child(
+                    ui::button_sm(p, "st-refresh-btn", "Refresh", BtnVariant::Outline)
+                        .on_press(|s: &mut State| s.refresh_storage_report()),
+                ),
+        )
+        .child(select_trigger(
+            p,
+            "st-dd-retention",
+            Some("AUTO-DELETE UNSAVED DRAFTS, THUMBS & BACKUPS AFTER"),
+            s.settings.retention_days.label(),
+            Some((s.settings.retention_days.short_label(), BadgeVariant::Accent)),
+            DropdownKind::RetentionDays,
+            s.open_dropdown == Some(DropdownKind::RetentionDays),
+        ))
+        .child(ui::setting_row(
+            p,
+            "st-sw-missing",
+            "Auto-remove unsaved drafts for deleted videos",
+            "Cleans cached drafts & thumbnails when the source MP4 is removed from disk (never touches permanently Saved projects)",
+            ui::switch_pill(p, "st-sw-missing-pill", s.settings.prune_missing_video_drafts)
+                .on_press(|s: &mut State| {
+                    s.settings.prune_missing_video_drafts = !s.settings.prune_missing_video_drafts;
+                    s.settings_dirty = true;
+                }),
+        ))
+        .child(ui::setting_row(
+            p,
+            "st-sw-previews",
+            "Auto-wipe 10s test clips & live temp files on startup/exit",
+            "Keeps cache/previews and /tmp/cinesub-studio clean automatically",
+            ui::switch_pill(p, "st-sw-previews-pill", s.settings.clean_previews_on_startup)
+                .on_press(|s: &mut State| {
+                    s.settings.clean_previews_on_startup = !s.settings.clean_previews_on_startup;
+                    s.settings_dirty = true;
+                }),
+        ))
+        .child(ui::separator(p))
+        .child(stat_row(
+            "st-row-temp",
+            "Temp Scratch & 10s Preview Clips",
+            "Auto-wiped on startup/exit · Tier 3/4",
+            r.temp_and_previews.files,
+            r.temp_and_previews.bytes,
+            false,
+        ))
+        .child(stat_row(
+            "st-row-thumbs",
+            "Video Thumbnails Cache",
+            "Regenerated automatically · Auto-expires",
+            r.thumbs.files,
+            r.thumbs.bytes,
+            false,
+        ))
+        .child(stat_row(
+            "st-row-backups",
+            "Rolling Auto-Backups",
+            "Auto-expires by retention policy (max 20)",
+            r.backups.files,
+            r.backups.bytes,
+            false,
+        ))
+        .child(stat_row(
+            "st-row-drafts",
+            "Unsaved Working Drafts",
+            "Auto-expires unless you click Save",
+            r.unsaved_drafts.files,
+            r.unsaved_drafts.bytes,
+            false,
+        ))
+        .child(stat_row(
+            "st-row-saved",
+            "Saved Projects (Permanent)",
+            "Protected — deleted only when you click Delete",
+            r.saved_projects.files,
+            r.saved_projects.bytes,
+            true,
+        ))
+        .child(stat_row(
+            "st-row-tm",
+            "Translation Memory (LRU Cache)",
+            "Tier 2 App Data · speeds up repeat phrases",
+            r.tm_cache.files,
+            r.tm_cache.bytes,
+            true,
+        ))
+        .child(stat_row(
+            "st-row-models",
+            "AI Models & Managed FFmpeg",
+            "Whisper · Silero VAD · Kim_Vocal_2 · FFmpeg",
+            r.models_and_tools.files,
+            r.models_and_tools.bytes,
+            true,
+        ))
+        .child(
+            row()
+                .w_full()
+                .pt(4.0)
+                .gap(6.0)
+                .child(
+                    ui::button_sm(p, "st-clean-temp", "Clean Temp & Caches", BtnVariant::Outline)
+                        .on_press(|s: &mut State| s.clean_temp_storage()),
+                )
+                .child(
+                    ui::button_sm(p, "st-clear-drafts", "Clear Unsaved Drafts", BtnVariant::Outline)
+                        .on_press(|s: &mut State| s.clear_unsaved_drafts_now()),
+                )
+                .child(
+                    ui::button_sm(p, "st-run-policy", "Run Auto-Cleanup Now", BtnVariant::AccentSoft)
+                        .on_press(|s: &mut State| s.run_retention_cleanup_now()),
+                )
+                .child(spacer())
+                .child(
+                    ui::button_sm(p, "st-open-data", "Open Data Folder", BtnVariant::Ghost)
+                        .on_press(|s: &mut State| {
+                            let d = cinesub_core::platform::data_dir();
+                            let _ = std::fs::create_dir_all(&d);
+                            s.open_path_in_file_manager(&d);
+                        }),
+                ),
         )
 }
 

@@ -1,6 +1,6 @@
 use super::types::{
     RecoverySession, VideoProjectState, clear_recovery_session, save_recovery_session,
-    scan_recent_projects, toggle_html_wrap, video_project_file_path,
+    scan_recent_projects, toggle_html_wrap, video_draft_file_path, video_project_file_path,
 };
 use super::{
     ExportPreviewMode, JobStatus, NavPage, State, StudioViewMode, load_pixels_from_path,
@@ -14,16 +14,26 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
 impl State {
-    // ─── Per-Video Project Isolation (Separate Logo, Style & Subtitles per Video) ─
+    // ─── Per-Video Project Isolation (Tier 2 Permanent Save vs Tier 3 Unsaved Draft) ─
 
-    pub fn save_active_video_project(&self) {
+    /// Marks the active workspace as having unsaved changes without writing permanent files.
+    /// Permanent files are ONLY written when the user explicitly clicks a Save button or Ctrl+S.
+    pub fn mark_project_unsaved(&mut self) {
+        self.dirty = true;
+    }
+
+    pub fn has_unsaved_changes(&self) -> bool {
+        self.dirty || self.settings_dirty
+    }
+
+    fn build_active_project_snapshot(&self) -> Option<(PathBuf, VideoProjectState)> {
         let raw = self.input_path.text.trim();
         if raw.is_empty() {
-            return;
+            return None;
         }
         let media_path = Path::new(raw);
         if !media_path.exists() {
-            return;
+            return None;
         }
         let qc = self.qc_report();
         let qc_pass_pct = if self.segments.is_empty() {
@@ -37,27 +47,35 @@ impl State {
             .as_ref()
             .filter(|p| p.exists())
             .map(|p| p.to_string_lossy().to_string());
-        let proj = VideoProjectState {
-            media_path: raw.to_string(),
-            series: self.series,
-            target_lang: self.settings.target_lang,
-            logo: self.settings.logo.clone(),
-            extra_logos: self.settings.extra_logos.clone(),
-            blur_masks: self.settings.blur_masks.clone(),
-            ass_style: self.settings.ass_style.clone(),
-            burn_track_mode: self.settings.burn_track_mode,
-            burn_external_sub_path: self.settings.burn_external_sub_path.clone(),
-            episode_notes: self.episode_notes.text.clone(),
-            segments: self.segments.clone(),
-            qc_pass_pct,
-            rendered_mp4,
+        Some((
+            media_path.to_path_buf(),
+            VideoProjectState {
+                media_path: raw.to_string(),
+                series: self.series,
+                target_lang: self.settings.target_lang,
+                logo: self.settings.logo.clone(),
+                extra_logos: self.settings.extra_logos.clone(),
+                blur_masks: self.settings.blur_masks.clone(),
+                ass_style: self.settings.ass_style.clone(),
+                burn_track_mode: self.settings.burn_track_mode,
+                burn_external_sub_path: self.settings.burn_external_sub_path.clone(),
+                episode_notes: self.episode_notes.text.clone(),
+                segments: self.segments.clone(),
+                qc_pass_pct,
+                rendered_mp4,
+            },
+        ))
+    }
+
+    /// Writes a disposable Tier 3 crash-recovery draft (`~/.cache/cinesub-studio/drafts/`).
+    /// Auto-deleted by the retention policy; never overwrites a user-saved permanent project.
+    pub fn save_crash_draft(&self) {
+        let Some((media_path, proj)) = self.build_active_project_snapshot() else {
+            return;
         };
-        let path = video_project_file_path(media_path);
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(json) = serde_json::to_string_pretty(&proj) {
-            let _ = std::fs::write(path, json);
+        let draft_path = video_draft_file_path(&media_path);
+        if let Ok(json) = serde_json::to_string(&proj) {
+            let _ = cinesub_core::platform::atomic_write(&draft_path, json);
         }
         let translated = self
             .segments
@@ -70,10 +88,160 @@ impl State {
             .unwrap_or("video")
             .to_string();
         save_recovery_session(&RecoverySession {
-            media_path: media_path.to_path_buf(),
+            media_path,
             filename,
             cues: self.segments.len(),
             translated,
+        });
+    }
+
+    /// Explicitly saves the active video project permanently to Tier 2 (`projects/`).
+    /// Protected from retention auto-cleanup until the user deletes it.
+    pub fn save_project_permanently(&mut self) -> bool {
+        let Some((media_path, proj)) = self.build_active_project_snapshot() else {
+            return false;
+        };
+        let path = video_project_file_path(&media_path);
+        if let Ok(json) = serde_json::to_string_pretty(&proj) {
+            if cinesub_core::platform::atomic_write(&path, json).is_ok() {
+                // Remove disposable draft now that the project is permanently saved
+                let _ = std::fs::remove_file(video_draft_file_path(&media_path));
+                self.project_saved_permanently = true;
+                self.dirty = false;
+                let translated = self
+                    .segments
+                    .iter()
+                    .filter(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
+                    .count();
+                let filename = media_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("video")
+                    .to_string();
+                save_recovery_session(&RecoverySession {
+                    media_path,
+                    filename,
+                    cues: self.segments.len(),
+                    translated,
+                });
+                self.refresh_recent_projects();
+                self.refresh_storage_report();
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Unified explicit Save triggered by page Save buttons or Ctrl+S:
+    /// saves settings (if modified) and permanently saves the active project (if media is loaded).
+    pub fn save_all_changes(&mut self, page_context: &str) {
+        self.sync_selected_editor_to_cue();
+        self.sync_text_settings();
+        self.settings.clamp();
+        cinesub_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
+
+        let saved_proj = self.save_project_permanently();
+        let mut global = self.settings.clone();
+        global.logo = LogoOverlayConfig::default();
+        global.blur_masks.clear();
+        match global.save() {
+            Ok(()) => {
+                self.settings_dirty = false;
+                self.dirty = false;
+                self.last_autosave_label = Some("Saved".to_string());
+                self.refresh_storage_report();
+                self.toast = Some(if saved_proj {
+                    format!("Saved {page_context} & pinned project permanently.")
+                } else {
+                    format!("Saved {page_context}.")
+                });
+            }
+            Err(e) => {
+                self.toast = Some(e);
+            }
+        }
+    }
+
+    /// Discards unsaved settings changes by reloading `settings.json` from disk.
+    pub fn discard_unsaved_settings(&mut self) {
+        let current_logo = self.settings.logo.clone();
+        let current_extra = self.settings.extra_logos.clone();
+        let current_blur = self.settings.blur_masks.clone();
+        self.settings = AppSettings::load();
+        self.settings.logo = current_logo;
+        self.settings.extra_logos = current_extra;
+        self.settings.blur_masks = current_blur;
+        self.series = self.settings.default_series;
+        self.api_endpoint.replace_text(self.settings.api_endpoint.clone());
+        self.api_model.replace_text(self.settings.api_model.clone());
+        self.api_key.replace_text(self.settings.api_key.clone());
+        self.whisper_model_input
+            .replace_text(self.settings.whisper_model_path.clone());
+        self.vad_model_input
+            .replace_text(self.settings.vad_model_path.clone());
+        self.vocal_model_input
+            .replace_text(self.settings.vocal_model_path.clone());
+        self.watch_folder_input
+            .replace_text(self.settings.watch_config.folder_path.clone());
+        self.update_manifest_input
+            .replace_text(self.settings.update_manifest_url.clone());
+        self.sync_ass_inputs_from_settings();
+        self.refresh_sys_info();
+        self.settings_dirty = false;
+        self.toast = Some("Discarded unsaved settings changes.".to_string());
+    }
+
+    pub fn refresh_storage_report(&mut self) {
+        self.storage_report = cinesub_core::storage::inspect_storage_usage(Some(
+            &self.project_root.join("models"),
+        ));
+    }
+
+    pub fn clean_temp_storage(&mut self) {
+        let res = cinesub_core::storage::clean_temp_and_caches();
+        self.recent_thumbs.clear();
+        self.refresh_storage_report();
+        self.toast = Some(if res.removed_files > 0 {
+            format!(
+                "Cleaned {} temp/cache files ({} freed).",
+                res.removed_files,
+                cinesub_core::storage::format_bytes(res.freed_bytes)
+            )
+        } else {
+            "Temp & cache folders are already clean.".to_string()
+        });
+    }
+
+    pub fn clear_unsaved_drafts_now(&mut self) {
+        let res = cinesub_core::storage::clear_unsaved_drafts();
+        self.refresh_recent_projects();
+        self.refresh_storage_report();
+        self.toast = Some(if res.removed_files > 0 {
+            format!(
+                "Cleared {} unsaved draft(s) ({} freed). Saved projects untouched.",
+                res.removed_files,
+                cinesub_core::storage::format_bytes(res.freed_bytes)
+            )
+        } else {
+            "No unsaved drafts to clear.".to_string()
+        });
+    }
+
+    pub fn run_retention_cleanup_now(&mut self) {
+        let res = cinesub_core::storage::run_retention_cleanup(&self.settings.cleanup_policy());
+        self.refresh_recent_projects();
+        self.refresh_storage_report();
+        self.toast = Some(if res.removed_files > 0 {
+            format!(
+                "Auto-cleanup removed {} expired item(s) ({} freed).",
+                res.removed_files,
+                cinesub_core::storage::format_bytes(res.freed_bytes)
+            )
+        } else {
+            format!(
+                "Everything is within your {} retention window.",
+                self.settings.retention_days.label()
+            )
         });
     }
 
@@ -142,7 +310,7 @@ impl State {
         self.sync_selected_editor_to_cue();
         self.sync_text_settings();
         if self.player_path.as_deref() != Some(path) {
-            self.save_active_video_project();
+            self.mark_project_unsaved();
         }
 
         // 2. Reset all per-video state so NOTHING bleeds from the previous video
@@ -168,6 +336,7 @@ impl State {
         self.export_preview_mode = ExportPreviewMode::LiveWysiwyg;
         self.last_rendered_video = None;
         self.dirty = false;
+        self.project_saved_permanently = false;
         self.status = JobStatus::Idle;
         self.logo_pixels = None;
         self.logo_aspect = 1.0;
@@ -180,38 +349,44 @@ impl State {
         self.settings.burn_external_sub_path.clear();
         self.episode_notes.replace_text("");
 
-        // 3. Restore ONLY this exact video's saved project (if previously edited)
-        let proj_path = video_project_file_path(path);
-        let restored = if let Ok(raw) = std::fs::read_to_string(&proj_path) {
-            if let Ok(proj) = serde_json::from_str::<VideoProjectState>(&raw) {
-                self.series = proj.series;
-                self.settings.target_lang = proj.target_lang;
-                self.settings.logo = proj.logo;
-                self.settings.extra_logos = proj.extra_logos;
-                self.settings.blur_masks = proj.blur_masks;
-                self.selected_blur_mask_id = self.settings.blur_masks.first().map(|m| m.id);
-                self.settings.ass_style = proj.ass_style;
-                self.settings.burn_track_mode = proj.burn_track_mode;
-                self.settings.burn_external_sub_path = proj.burn_external_sub_path;
-                self.episode_notes.replace_text(proj.episode_notes);
-                self.segments = proj.segments;
-                if !self.settings.logo.logo_path.trim().is_empty()
-                    && Path::new(self.settings.logo.logo_path.trim()).exists()
+        // 3. Restore this video's permanently saved project (Tier 2) or unsaved crash draft (Tier 3)
+        let saved_path = video_project_file_path(path);
+        let draft_path = video_draft_file_path(path);
+        let (loaded_proj, from_saved) = if let Ok(raw) = std::fs::read_to_string(&saved_path) {
+            (serde_json::from_str::<VideoProjectState>(&raw).ok(), true)
+        } else if let Ok(raw) = std::fs::read_to_string(&draft_path) {
+            (serde_json::from_str::<VideoProjectState>(&raw).ok(), false)
+        } else {
+            (None, false)
+        };
+        let restored = if let Some(proj) = loaded_proj {
+            self.series = proj.series;
+            self.settings.target_lang = proj.target_lang;
+            self.settings.logo = proj.logo;
+            self.settings.extra_logos = proj.extra_logos;
+            self.settings.blur_masks = proj.blur_masks;
+            self.selected_blur_mask_id = self.settings.blur_masks.first().map(|m| m.id);
+            self.settings.ass_style = proj.ass_style;
+            self.settings.burn_track_mode = proj.burn_track_mode;
+            self.settings.burn_external_sub_path = proj.burn_external_sub_path;
+            self.episode_notes.replace_text(proj.episode_notes);
+            self.segments = proj.segments;
+            self.project_saved_permanently = from_saved;
+            self.dirty = !from_saved;
+            if !self.settings.logo.logo_path.trim().is_empty()
+                && Path::new(self.settings.logo.logo_path.trim()).exists()
+            {
+                if let Some((px, asp)) =
+                    load_pixels_from_path(Path::new(self.settings.logo.logo_path.trim()), 256)
                 {
-                    if let Some((px, asp)) =
-                        load_pixels_from_path(Path::new(self.settings.logo.logo_path.trim()), 256)
-                    {
-                        self.logo_pixels = Some(px);
-                        self.logo_aspect = asp;
-                    }
+                    self.logo_pixels = Some(px);
+                    self.logo_aspect = asp;
                 }
-                if let Some(first) = self.segments.first().map(|s| s.index) {
-                    self.select_cue(first);
-                }
-                true
-            } else {
-                false
             }
+            if let Some(first) = self.segments.first().map(|s| s.index) {
+                self.select_cue(first);
+            }
+            true
         } else {
             false
         };
@@ -236,11 +411,18 @@ impl State {
             .and_then(|n| n.to_str())
             .unwrap_or("media");
         self.toast = Some(if restored {
-            format!(
-                "Restored project for {fname} ({} cues{})",
-                self.segments.len(),
-                if self.settings.logo.enabled { " · logo" } else { "" }
-            )
+            if self.project_saved_permanently {
+                format!(
+                    "Restored saved project for {fname} ({} cues{})",
+                    self.segments.len(),
+                    if self.settings.logo.enabled { " · logo" } else { "" }
+                )
+            } else {
+                format!(
+                    "Restored unsaved draft for {fname} ({} cues) — click Save to keep permanently",
+                    self.segments.len()
+                )
+            }
         } else {
             format!("Opened fresh workspace for {fname}")
         });
@@ -258,7 +440,6 @@ impl State {
         if (clamped - self.settings.text_scale).abs() > 0.001 {
             self.settings.text_scale = clamped;
             self.settings_dirty = true;
-            let _ = self.settings.save();
             self.toast = Some(format!("UI & text scale set to {}%", self.zoom_percent()));
         }
     }
@@ -266,23 +447,23 @@ impl State {
     pub fn set_zoom(&mut self, scale: f32) {
         self.settings.text_scale = scale.clamp(0.80, 1.50);
         self.settings_dirty = false;
-        let _ = self.settings.save();
+        self.settings_dirty = true;
         self.toast = Some(format!("UI & text scale set to {}%", self.zoom_percent()));
     }
 
     pub fn set_theme(&mut self, theme: ThemeMode) {
         self.settings.theme = theme;
-        let _ = self.settings.save();
+        self.settings_dirty = true;
     }
 
     pub fn toggle_theme(&mut self) {
         self.settings.theme = self.settings.theme.toggle_light_dark();
-        let _ = self.settings.save();
+        self.settings_dirty = true;
     }
 
     pub fn set_accent(&mut self, accent: AccentColor) {
         self.settings.accent = accent;
-        let _ = self.settings.save();
+        self.settings_dirty = true;
     }
 
     /// Copies live text-field buffers into `settings`. Returns `true` when any setting changed
@@ -463,7 +644,7 @@ impl State {
             self.toast = Some(format!("Cue #{:02} speaker → {cleaned} (AI gender & tone active)", idx + 1));
         }
         self.dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
     }
 
     pub fn set_selected_speaker_gender(&mut self, gender: char) {
@@ -491,7 +672,7 @@ impl State {
         self.segments[idx].actor = Some(updated.clone());
         self.actor_editor.replace_text(updated.clone());
         self.dirty = true;
-        self.save_active_video_project();
+        self.mark_project_unsaved();
         self.toast = Some(format!(
             "Cue #{:02} gender tag → {updated} (enforces Urdu/Arabic verb gender)",
             idx + 1
@@ -552,24 +733,7 @@ impl State {
     }
 
     pub fn save_settings(&mut self) {
-        self.sync_text_settings();
-        self.settings.clamp();
-        cinesub_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
-        // Save per-video logo, .ASS style & cues to this video's isolated project file
-        self.save_active_video_project();
-        // Keep global settings.json clean of per-video logo & blur masks so they never leak across videos
-        let mut global = self.settings.clone();
-        global.logo = LogoOverlayConfig::default();
-        global.blur_masks.clear();
-        match global.save() {
-            Ok(()) => {
-                self.settings_dirty = false;
-                self.toast = Some("Saved settings & active video project.".to_string());
-            }
-            Err(e) => {
-                self.toast = Some(e);
-            }
-        }
+        self.save_all_changes("settings");
     }
 
     pub fn reset_settings(&mut self) {
@@ -677,7 +841,6 @@ impl State {
         self.settings.api_model = model_id.to_string();
         self.api_model.replace_text(model_id);
         self.settings_dirty = true;
-        let _ = self.settings.save();
         self.toast = Some(format!("Selected model: {model_id}"));
     }
 

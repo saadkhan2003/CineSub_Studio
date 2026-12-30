@@ -87,16 +87,34 @@ impl DownloadableId {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::WhisperTurbo => "Fast 5× real-time GPU global 99-language speech & lyrics model (~548 MB)",
-            Self::WhisperLargeV3 => "Maximum-accuracy 99-language model for noisy, accented, or CJK/Arabic audio (~1.03 GB)",
-            Self::WhisperDistilEn => "2× faster English-only model ideal for Hollywood movies, podcasts & YouTube (~750 MB)",
-            Self::WhisperMedium => "Balanced 99-language model for 6–8 GB RAM laptops & clean dialogue (~539 MB)",
-            Self::WhisperSmall => "Ultra-lightweight 99-language model for 4–8 GB RAM or CPU-only laptops (~190 MB)",
+            Self::WhisperTurbo => {
+                "Fast 5× real-time GPU global 99-language speech & lyrics model (~548 MB)"
+            }
+            Self::WhisperLargeV3 => {
+                "Maximum-accuracy 99-language model for noisy, accented, or CJK/Arabic audio (~1.03 GB)"
+            }
+            Self::WhisperDistilEn => {
+                "2× faster English-only model ideal for Hollywood movies, podcasts & YouTube (~750 MB)"
+            }
+            Self::WhisperMedium => {
+                "Balanced 99-language model for 6–8 GB RAM laptops & clean dialogue (~539 MB)"
+            }
+            Self::WhisperSmall => {
+                "Ultra-lightweight 99-language model for 4–8 GB RAM or CPU-only laptops (~190 MB)"
+            }
             Self::SileroVad => "Neural voice-activity detector for clean speech chunking (~865 KB)",
-            Self::KimVocal2 => "MDX-Net vocal/music stem separator for clean ♪ lyrics & dialogue (~64 MB)",
-            Self::FontJameelNastaleeq => "Authentic Pakistani Urdu Nastaleeq calligraphy for broadcast .ASS styling",
-            Self::FontNotoNastaliq => "Google Noto Nastaliq Urdu open-source fallback font (~440 KB)",
-            Self::FfmpegSuite => "Self-contained FFmpeg + FFprobe with libass for audio, waveforms & MP4 burn-in (~95 MB)",
+            Self::KimVocal2 => {
+                "MDX-Net vocal/music stem separator for clean ♪ lyrics & dialogue (~64 MB)"
+            }
+            Self::FontJameelNastaleeq => {
+                "Authentic Pakistani Urdu Nastaleeq calligraphy for broadcast .ASS styling"
+            }
+            Self::FontNotoNastaliq => {
+                "Google Noto Nastaliq Urdu open-source fallback font (~440 KB)"
+            }
+            Self::FfmpegSuite => {
+                "Self-contained FFmpeg + FFprobe with libass for audio, waveforms & MP4 burn-in (~95 MB)"
+            }
             Self::OllamaModel => "100% offline free AI translator model via local Ollama server",
         }
     }
@@ -201,7 +219,10 @@ pub struct ItemHealth {
 impl ItemHealth {
     pub fn size_display(&self) -> String {
         if self.size_bytes >= 1024 * 1024 * 1024 {
-            format!("{:.2} GB", self.size_bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+            format!(
+                "{:.2} GB",
+                self.size_bytes as f64 / (1024.0 * 1024.0 * 1024.0)
+            )
         } else if self.size_bytes >= 1024 * 1024 {
             format!("{:.1} MB", self.size_bytes as f64 / (1024.0 * 1024.0))
         } else if self.size_bytes >= 1024 {
@@ -276,7 +297,11 @@ impl DependencyHealth {
             out.push(DownloadableId::KimVocal2);
         }
         if !self.active_whisper.installed
-            && let Some(id) = self.active_whisper.path.as_deref().and_then(catalog_whisper_id)
+            && let Some(id) = self
+                .active_whisper
+                .path
+                .as_deref()
+                .and_then(catalog_whisper_id)
         {
             out.push(id);
         }
@@ -325,8 +350,7 @@ pub fn delete_installed_item(
         bail!("Item is not installed at {}", path.display());
     }
     let mut freed = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    fs::remove_file(&path)
-        .with_context(|| format!("Failed deleting {}", path.display()))?;
+    fs::remove_file(&path).with_context(|| format!("Failed deleting {}", path.display()))?;
     if id == DownloadableId::FfmpegSuite {
         let ffprobe = managed_tools_bin_dir().join("ffprobe");
         if ffprobe.is_file() {
@@ -459,7 +483,10 @@ fn model_id(path: &Path) -> Option<DownloadableId> {
 }
 
 pub fn inspect_model(path: &Path) -> ItemHealth {
-    check_model_file(path, model_id(path).map_or(1, DownloadableId::min_valid_bytes))
+    check_model_file(
+        path,
+        model_id(path).map_or(1, DownloadableId::min_valid_bytes),
+    )
 }
 
 pub fn resolve_model_path(project_root: &Path, configured: &Path) -> PathBuf {
@@ -471,7 +498,9 @@ fn resolve_model_path_in(project_root: &Path, managed: &Path, configured: &Path)
         return configured.to_path_buf();
     };
     let preferred = project_root.join(configured);
-    if inspect_model(&preferred).installed || (configured.is_absolute() && model_id(configured).is_none()) {
+    if inspect_model(&preferred).installed
+        || (configured.is_absolute() && model_id(configured).is_none())
+    {
         return preferred;
     }
     let workspace = project_root.join("models").join(name);
@@ -480,14 +509,23 @@ fn resolve_model_path_in(project_root: &Path, managed: &Path, configured: &Path)
     [workspace, managed.clone()]
         .into_iter()
         .find(|path| inspect_model(path).installed)
-        .unwrap_or_else(|| if preferred.is_file() { preferred } else { managed })
+        .unwrap_or_else(|| {
+            if preferred.is_file() {
+                preferred
+            } else {
+                managed
+            }
+        })
 }
 
 fn whisper_catalog_path(id: DownloadableId, root: &Path, active: &Path) -> PathBuf {
     if catalog_whisper_id(active) == Some(id) {
         return active.to_path_buf();
     }
-    resolve_model_path(root, Path::new(id.whisper_rel_path().expect("Whisper catalog model")))
+    resolve_model_path(
+        root,
+        Path::new(id.whisper_rel_path().expect("Whisper catalog model")),
+    )
 }
 
 fn whisper_health_at(id: DownloadableId, root: &Path, active: &Path) -> ItemHealth {
@@ -536,7 +574,10 @@ fn check_font_installed(query: &str, fc_cache_output: &str) -> ItemHealth {
         }
     }
     // Cross-platform filesystem fallback (Windows & macOS don't ship fc-list by default)
-    let compact_query: String = q_low.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let compact_query: String = q_low
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
     #[allow(unused_mut)]
     let mut search_dirs = vec![user_fonts_dir()];
     #[cfg(target_os = "windows")]
@@ -558,9 +599,13 @@ fn check_font_installed(query: &str, fc_cache_output: &str) -> ItemHealth {
                     .and_then(|n| n.to_str())
                     .unwrap_or("")
                     .to_lowercase();
-                let compact_name: String =
-                    fname.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-                if fname.contains(&q_low) || (!compact_query.is_empty() && compact_name.contains(&compact_query)) {
+                let compact_name: String = fname
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .collect();
+                if fname.contains(&q_low)
+                    || (!compact_query.is_empty() && compact_name.contains(&compact_query))
+                {
                     let sz = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
                     return ItemHealth {
                         installed: true,
@@ -634,9 +679,12 @@ pub fn detect_dependency_health(
         .unwrap_or_default();
 
     let whisper_turbo = whisper_health_at(DownloadableId::WhisperTurbo, project_root, whisper_path);
-    let whisper_large_v3 = whisper_health_at(DownloadableId::WhisperLargeV3, project_root, whisper_path);
-    let whisper_distil_en = whisper_health_at(DownloadableId::WhisperDistilEn, project_root, whisper_path);
-    let whisper_medium = whisper_health_at(DownloadableId::WhisperMedium, project_root, whisper_path);
+    let whisper_large_v3 =
+        whisper_health_at(DownloadableId::WhisperLargeV3, project_root, whisper_path);
+    let whisper_distil_en =
+        whisper_health_at(DownloadableId::WhisperDistilEn, project_root, whisper_path);
+    let whisper_medium =
+        whisper_health_at(DownloadableId::WhisperMedium, project_root, whisper_path);
     let whisper_small = whisper_health_at(DownloadableId::WhisperSmall, project_root, whisper_path);
     let silero_vad = check_model_file(vad_path, DownloadableId::SileroVad.min_valid_bytes());
     let kim_vocal = check_model_file(vocal_path, DownloadableId::KimVocal2.min_valid_bytes());
@@ -816,8 +864,8 @@ where
         .unwrap_or(0);
 
     let mut reader = resp.body_mut().as_reader();
-    let mut file =
-        File::create(&part_path).with_context(|| format!("Cannot write {}", part_path.display()))?;
+    let mut file = File::create(&part_path)
+        .with_context(|| format!("Cannot write {}", part_path.display()))?;
 
     let mut buf = vec![0u8; 64 * 1024];
     let mut downloaded = 0u64;
@@ -949,15 +997,12 @@ where
     F: FnMut(DownloadProgress),
 {
     let bin_dir = managed_tools_bin_dir();
-    fs::create_dir_all(&bin_dir)
-        .with_context(|| format!("Cannot create {}", bin_dir.display()))?;
+    fs::create_dir_all(&bin_dir).with_context(|| format!("Cannot create {}", bin_dir.display()))?;
 
     #[cfg(target_os = "windows")]
     {
-        let archive_path = std::env::temp_dir().join(format!(
-            "vellum_ffmpeg_suite_{}.zip",
-            std::process::id()
-        ));
+        let archive_path =
+            std::env::temp_dir().join(format!("vellum_ffmpeg_suite_{}.zip", std::process::id()));
         let dl = download_http_with_progress(
             DownloadableId::FfmpegSuite,
             DownloadableId::FfmpegSuite.url(),
@@ -985,10 +1030,8 @@ where
             status_text: "Extracting ffmpeg.exe & ffprobe.exe...".to_string(),
         });
 
-        let unpack_dir = std::env::temp_dir().join(format!(
-            "vellum_ffmpeg_unpack_{}",
-            std::process::id()
-        ));
+        let unpack_dir =
+            std::env::temp_dir().join(format!("vellum_ffmpeg_unpack_{}", std::process::id()));
         let _ = fs::remove_dir_all(&unpack_dir);
         fs::create_dir_all(&unpack_dir)?;
 
@@ -1004,7 +1047,10 @@ where
         let _ = fs::remove_file(&archive_path);
         if !status.success() {
             let _ = fs::remove_dir_all(&unpack_dir);
-            bail!("Failed to extract Windows FFmpeg zip (exit {:?})", status.code());
+            bail!(
+                "Failed to extract Windows FFmpeg zip (exit {:?})",
+                status.code()
+            );
         }
 
         // Locate extracted */bin/ffmpeg.exe and */bin/ffprobe.exe
@@ -1026,7 +1072,10 @@ where
         let _ = fs::remove_dir_all(&unpack_dir);
         let ffmpeg_out = bin_dir.join("ffmpeg.exe");
         if !found_ffmpeg || !ffmpeg_out.is_file() {
-            bail!("Extracted zip did not contain ffmpeg.exe at {}", ffmpeg_out.display());
+            bail!(
+                "Extracted zip did not contain ffmpeg.exe at {}",
+                ffmpeg_out.display()
+            );
         }
 
         on_progress(DownloadProgress {
@@ -1045,7 +1094,8 @@ where
     #[cfg(target_os = "macos")]
     {
         let ff_zip = std::env::temp_dir().join(format!("vellum_ffmpeg_{}.zip", std::process::id()));
-        let fp_zip = std::env::temp_dir().join(format!("vellum_ffprobe_{}.zip", std::process::id()));
+        let fp_zip =
+            std::env::temp_dir().join(format!("vellum_ffprobe_{}.zip", std::process::id()));
         let dl1 = download_http_with_progress(
             DownloadableId::FfmpegSuite,
             DownloadableId::FfmpegSuite.url(),
@@ -1099,7 +1149,10 @@ where
                 .context("Failed to run `unzip` for portable macOS FFmpeg")?;
             let _ = fs::remove_file(z);
             if !st.success() {
-                bail!("Failed to unzip macOS FFmpeg archive (exit {:?})", st.code());
+                bail!(
+                    "Failed to unzip macOS FFmpeg archive (exit {:?})",
+                    st.code()
+                );
             }
         }
         let ffmpeg_out = bin_dir.join("ffmpeg");
@@ -1117,7 +1170,10 @@ where
             }
         }
         if !ffmpeg_out.is_file() {
-            bail!("Extracted archive did not contain ffmpeg at {}", ffmpeg_out.display());
+            bail!(
+                "Extracted archive did not contain ffmpeg at {}",
+                ffmpeg_out.display()
+            );
         }
         on_progress(DownloadProgress {
             id: DownloadableId::FfmpegSuite,
@@ -1134,10 +1190,8 @@ where
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let archive_path = std::env::temp_dir().join(format!(
-            "vellum_ffmpeg_suite_{}.tar.xz",
-            std::process::id()
-        ));
+        let archive_path =
+            std::env::temp_dir().join(format!("vellum_ffmpeg_suite_{}.tar.xz", std::process::id()));
 
         let dl = download_http_with_progress(
             DownloadableId::FfmpegSuite,
@@ -1171,13 +1225,21 @@ where
             .arg(&archive_path)
             .arg("-C")
             .arg(&bin_dir)
-            .args(["--strip-components=2", "--wildcards", "*/bin/ffmpeg", "*/bin/ffprobe"])
+            .args([
+                "--strip-components=2",
+                "--wildcards",
+                "*/bin/ffmpeg",
+                "*/bin/ffprobe",
+            ])
             .status()
             .context("Failed to run `tar` to extract portable FFmpeg archive")?;
         let _ = fs::remove_file(&archive_path);
 
         if !status.success() {
-            bail!("Failed to extract ffmpeg/ffprobe from static archive (exit {:?})", status.code());
+            bail!(
+                "Failed to extract ffmpeg/ffprobe from static archive (exit {:?})",
+                status.code()
+            );
         }
 
         let ffmpeg_out = bin_dir.join("ffmpeg");
@@ -1193,7 +1255,10 @@ where
         }
 
         if !ffmpeg_out.is_file() {
-            bail!("Extracted archive did not contain ffmpeg binary at {}", ffmpeg_out.display());
+            bail!(
+                "Extracted archive did not contain ffmpeg binary at {}",
+                ffmpeg_out.display()
+            );
         }
 
         on_progress(DownloadProgress {
@@ -1381,7 +1446,10 @@ mod tests {
         assert!(h.whisper_turbo.installed);
         assert!(!h.active_whisper.installed);
         assert!(!h.is_fully_ready());
-        assert!(h.missing_core_ids().contains(&DownloadableId::WhisperMedium));
+        assert!(
+            h.missing_core_ids()
+                .contains(&DownloadableId::WhisperMedium)
+        );
     }
 
     #[test]
@@ -1429,8 +1497,14 @@ mod tests {
             .unwrap()
             .set_len(DownloadableId::WhisperTurbo.min_valid_bytes())
             .unwrap();
-        assert_eq!(resolve_model_path_in(&root, &managed, &stale), managed_model);
-        assert_eq!(resolve_model_path_in(&root, &managed, relative), managed_model);
+        assert_eq!(
+            resolve_model_path_in(&root, &managed, &stale),
+            managed_model
+        );
+        assert_eq!(
+            resolve_model_path_in(&root, &managed, relative),
+            managed_model
+        );
 
         fs::remove_file(&managed_model).unwrap();
         assert!(!inspect_model(&resolve_model_path_in(&root, &managed, relative)).installed);

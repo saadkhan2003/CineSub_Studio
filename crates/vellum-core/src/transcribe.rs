@@ -56,10 +56,7 @@ where
     F: FnMut(ProgressEvent),
 {
     if !cfg.model_path.exists() {
-        bail!(
-            "Whisper model not found at: {}",
-            cfg.model_path.display()
-        );
+        bail!("Whisper model not found at: {}", cfg.model_path.display());
     }
 
     if cfg.quiet_logs {
@@ -134,11 +131,12 @@ where
 
         let total_chunks = chunks.len();
         for (i, chunk) in chunks.iter().enumerate() {
-            let chunk_audio = normalize_chunk_for_whisper(&samples[chunk.start_sample..chunk.end_sample]);
+            let chunk_audio =
+                normalize_chunk_for_whisper(&samples[chunk.start_sample..chunk.end_sample]);
             let params = build_full_params(cfg);
-            state
-                .full(params, &chunk_audio)
-                .with_context(|| format!("Whisper failed on VAD chunk {}/{}", i + 1, total_chunks))?;
+            state.full(params, &chunk_audio).with_context(|| {
+                format!("Whisper failed on VAD chunk {}/{}", i + 1, total_chunks)
+            })?;
 
             let prev_len = raw_segments.len();
             for seg in state.as_iter() {
@@ -327,7 +325,9 @@ fn extract_sentence_segments(
             // 1. Standard sentence boundary (. ? ! …)
             let split_sentence = ends_sentence && !next_is_dot && char_len >= 4;
             // 2. Natural vocal pause / musical breath between sung lines (>= 550 ms gap)
-            let pause_gap_ms = next_tok.map(|(_, nt0, _)| (*nt0 - cur_end).max(0)).unwrap_or(0);
+            let pause_gap_ms = next_tok
+                .map(|(_, nt0, _)| (*nt0 - cur_end).max(0))
+                .unwrap_or(0);
             let split_pause = pause_gap_ms >= 550 && char_len >= 10 && word_count >= 2;
             // 3. Sung lyric / clause break on comma or semicolon when phrase is long enough
             let split_clause =
@@ -337,11 +337,12 @@ fn extract_sentence_segments(
                 (span_ms >= 4_800 && word_count >= 3 && char_len >= 20) || char_len >= 68;
 
             if split_sentence || split_pause || split_clause || split_cap {
-                let cleaned_lead = trimmed.trim_start_matches(|c| matches!(c, ',' | ';' | ':' | ' '));
+                let cleaned_lead = trimmed.trim_start_matches([',', ';', ':', ' ']);
                 let normalized = normalize_turkish_text(cleaned_lead);
                 if !normalized.is_empty() {
                     let e_ms = cur_end.max(s_ms + 250).min(chunk_end_ms);
-                    let word_ts = collect_word_timestamps(&tokens[cur_tok_start_idx..=idx], s_ms, e_ms);
+                    let word_ts =
+                        collect_word_timestamps(&tokens[cur_tok_start_idx..=idx], s_ms, e_ms);
                     out.push(TranscriptSegment {
                         index: out.len() + 1,
                         start_ms: s_ms,
@@ -481,8 +482,13 @@ fn detect_vad_chunks(
     vad_ctx_params.set_use_gpu(false);
 
     let vad_path_str = vad_model_path.to_string_lossy();
-    let mut vad_ctx = WhisperVadContext::new(vad_path_str.as_ref(), vad_ctx_params)
-        .with_context(|| format!("Failed to load Silero VAD model: {}", vad_model_path.display()))?;
+    let mut vad_ctx =
+        WhisperVadContext::new(vad_path_str.as_ref(), vad_ctx_params).with_context(|| {
+            format!(
+                "Failed to load Silero VAD model: {}",
+                vad_model_path.display()
+            )
+        })?;
 
     let mut vad_params = WhisperVadParams::new();
     vad_params.set_threshold(threshold.clamp(0.05, 0.95));
@@ -568,7 +574,9 @@ pub fn peaks_from_16k_samples(samples: &[f32], target_bars: usize) -> Vec<f32> {
     let mut global_max = 0.0f32;
     for i in 0..bars {
         let a = (i as f64 * step).floor() as usize;
-        let b = (((i + 1) as f64 * step).ceil() as usize).min(samples.len()).max(a + 1);
+        let b = (((i + 1) as f64 * step).ceil() as usize)
+            .min(samples.len())
+            .max(a + 1);
         let mut p = 0.0f32;
         for &s in &samples[a..b] {
             let v = s.abs();
@@ -611,7 +619,9 @@ pub fn detect_missing_speech_gaps(
     for seg in segments {
         let a_ms = (seg.start_ms - 250).max(0);
         let b_ms = (seg.end_ms + 250).min(total_ms);
-        let i0 = ((a_ms as f64) / ms_per_bar).floor().clamp(0.0, (n - 1) as f64) as usize;
+        let i0 = ((a_ms as f64) / ms_per_bar)
+            .floor()
+            .clamp(0.0, (n - 1) as f64) as usize;
         let i1 = ((b_ms as f64) / ms_per_bar).ceil().clamp(0.0, n as f64) as usize;
         for flag in &mut covered[i0..i1.min(n)] {
             *flag = true;
@@ -721,7 +731,9 @@ fn extract_mono_16k_slice(
     }
     Ok(Some(
         out.stdout
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
             .collect(),
     ))
@@ -758,7 +770,7 @@ fn extract_separated_vocals_16k_slice(
     }
     let mut left = Vec::with_capacity(out.stdout.len() / 4);
     let mut right = Vec::with_capacity(out.stdout.len() / 4);
-    for frame in out.stdout.chunks_exact(4) {
+    for frame in out.stdout.as_chunks::<4>().0 {
         left.push(i16::from_le_bytes([frame[0], frame[1]]) as f32 / 32768.0);
         right.push(i16::from_le_bytes([frame[2], frame[3]]) as f32 / 32768.0);
     }
@@ -800,10 +812,7 @@ where
         bail!("Media file not found: {}", media_path.display());
     }
     if !cfg.model_path.exists() {
-        bail!(
-            "Whisper model not found at: {}",
-            cfg.model_path.display()
-        );
+        bail!("Whisper model not found at: {}", cfg.model_path.display());
     }
     if regions_ms.is_empty() {
         return Ok(Vec::new());
@@ -931,13 +940,7 @@ where
 
         let mut raw_slice: Vec<TranscriptSegment> = Vec::new();
         for seg in state.as_iter() {
-            let _ = extract_sentence_segments(
-                &ctx,
-                &seg,
-                pad_start_ms,
-                pad_end_ms,
-                &mut raw_slice,
-            );
+            let _ = extract_sentence_segments(&ctx, &seg, pad_start_ms, pad_end_ms, &mut raw_slice);
         }
 
         let cleaned = clean_segments(raw_slice);
@@ -1060,7 +1063,11 @@ mod rescue_tests {
         ];
 
         let gaps = detect_missing_speech_gaps(&peaks, 20.0, &segs, 1800);
-        assert_eq!(gaps.len(), 1, "should find exactly 1 uncovered speech gap: {gaps:?}");
+        assert_eq!(
+            gaps.len(),
+            1,
+            "should find exactly 1 uncovered speech gap: {gaps:?}"
+        );
         assert!(gaps[0].start_ms >= 7800 && gaps[0].start_ms <= 8200);
         assert!(gaps[0].end_ms >= 11300 && gaps[0].end_ms <= 11700);
 
@@ -1099,7 +1106,10 @@ mod rescue_tests {
         // 40s gap is split into <=22s rescue regions.
         assert!(gaps.len() >= 2, "expected long gap to split: {gaps:?}");
         assert!(gaps.iter().all(|g| g.end_ms - g.start_ms <= 22_000));
-        assert!(gaps.iter().all(|g| g.start_ms >= 9_500 && g.end_ms <= 50_500));
+        assert!(
+            gaps.iter()
+                .all(|g| g.start_ms >= 9_500 && g.end_ms <= 50_500)
+        );
         // Merging a duplicate overlapping cue should not add twice.
         let mut segs = vec![TranscriptSegment {
             index: 1,
@@ -1263,7 +1273,10 @@ mod rescue_tests {
             t0.elapsed().as_secs_f64(),
             rescued
         );
-        assert!(!rescued.is_empty(), "expected rescued Turkish dialogue in 16.2s..23.0s");
+        assert!(
+            !rescued.is_empty(),
+            "expected rescued Turkish dialogue in 16.2s..23.0s"
+        );
 
         let (voice_tags, voice_report) =
             crate::speaker::detect_voice_genders_for_segments(media, &rescued, true)

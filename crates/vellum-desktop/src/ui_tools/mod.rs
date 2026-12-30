@@ -4,9 +4,7 @@ mod logo_panel;
 mod qc_cards;
 mod sync_cards;
 
-pub(crate) use controls::{
-    kv_line, visual_number_control, visual_optional_number_control,
-};
+pub(crate) use controls::{kv_line, visual_number_control, visual_optional_number_control};
 pub(crate) use edit_cards::build_edit_card_set;
 pub(crate) use logo_panel::style_logo_tab;
 pub(crate) use qc_cards::build_qc_card_set;

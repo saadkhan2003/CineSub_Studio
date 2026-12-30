@@ -196,7 +196,10 @@ pub fn compute_stats(segments: &[TranscriptSegment], max_wrap_chars: usize) -> S
         if s.is_music {
             music_cues += 1;
         }
-        if s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()) {
+        if s.translation
+            .as_deref()
+            .is_some_and(|t| !t.trim().is_empty())
+        {
             translated_cues += 1;
         }
         if s.end_ms > max_end_ms {
@@ -224,4 +227,3 @@ pub fn compute_stats(segments: &[TranscriptSegment], max_wrap_chars: usize) -> S
         netflix_pass_pct: (clean_cues as f64 / n as f64) * 100.0,
     }
 }
-

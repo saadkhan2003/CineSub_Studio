@@ -37,7 +37,7 @@ cat > "${HOME}/.local/share/applications/vellum.desktop" <<DESKTOP_EOF
 [Desktop Entry]
 Type=Application
 Name=Vellum
-Comment=Enterprise Subtitle & AI Localization Suite
+Comment=Subtitle & AI Localization Suite
 Exec=${DEST}/bin/vellum %F
 Icon=${DEST}/assets/vellum-256.png
 Terminal=false

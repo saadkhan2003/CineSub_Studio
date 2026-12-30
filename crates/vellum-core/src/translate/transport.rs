@@ -1,5 +1,8 @@
 use super::cache::{ChatMessage, ChatRequest, ChatResponse, estimate_bpe_tokens};
-use super::config::{TranslateConfig, detect_agent_protocol, resolve_antigravity_binary, resolve_codex_binary, resolve_opencode_binary};
+use super::config::{
+    TranslateConfig, detect_agent_protocol, resolve_antigravity_binary, resolve_codex_binary,
+    resolve_opencode_binary,
+};
 use crate::acp::{AgentProtocolKind, PersistentAgentSession};
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
@@ -195,4 +198,3 @@ pub(super) fn call_llm_batch(
             .to_string())
     }
 }
-

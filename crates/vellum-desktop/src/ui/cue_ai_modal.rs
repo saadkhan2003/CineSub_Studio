@@ -1,8 +1,8 @@
 use super::dropdown::{DropdownKind, select_trigger};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
-use vellum_core::subtitle::format_short_ts;
 use rune::{Cursor, El, col, el, row, spacer, text, text_input};
+use vellum_core::subtitle::format_short_ts;
 
 /// Modal overlay for fixing or re-translating ONE specific translated subtitle cue with AI,
 /// with or without an optional extra prompt, using either the Studio's pre-default selected
@@ -111,12 +111,7 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
 
     // 5 one-click quick instruction presets (execute immediately or with your extra note)
     let quick_styles = [
-        (
-            "cai-q-auto",
-            "Auto Fix",
-            None,
-            BtnVariant::Outline,
-        ),
+        ("cai-q-auto", "Auto Fix", None, BtnVariant::Outline),
         (
             "cai-q-short",
             "Shorter (1 Line)",
@@ -126,31 +121,35 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
         (
             "cai-q-nat",
             "More Natural",
-            Some("Rewrite into completely natural, idiomatic broadcast phrasing, never literal word-for-word"),
+            Some(
+                "Rewrite into completely natural, idiomatic broadcast phrasing, never literal word-for-word",
+            ),
             BtnVariant::Outline,
         ),
         (
             "cai-q-royal",
             "Cinematic / Elevated",
-            Some("Elevate the diction into natural, eloquent cinema broadcast dialogue matching the active genre & tone"),
+            Some(
+                "Elevate the diction into natural, eloquent cinema broadcast dialogue matching the active genre & tone",
+            ),
             BtnVariant::Outline,
         ),
         (
             "cai-q-retrans",
             "Re-translate Fresh",
-            Some("Ignore the existing translation and translate completely fresh from the original dialogue"),
+            Some(
+                "Ignore the existing translation and translate completely fresh from the original dialogue",
+            ),
             BtnVariant::Outline,
         ),
     ];
     let mut quick_row = row().w_full().gap(5.0).center_y();
     for (k, lbl, instr, variant) in quick_styles {
-        quick_row = quick_row.child(
-            ui::button_sm(p, k, lbl, variant)
-                .grow(1.0)
-                .on_press(move |s: &mut State| {
-                    s.start_single_cue_ai_fix(instr);
-                }),
-        );
+        quick_row = quick_row.child(ui::button_sm(p, k, lbl, variant).grow(1.0).on_press(
+            move |s: &mut State| {
+                s.start_single_cue_ai_fix(instr);
+            },
+        ));
     }
 
     let modal_card = col()

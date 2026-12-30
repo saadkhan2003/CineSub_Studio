@@ -1,20 +1,20 @@
 # Install or Upgrade Vellum
 
-Vellum installers are available from [GitHub Releases](https://github.com/saadkhan2003/Vellum/releases/latest). Version 2.0.6 is the latest release. Version 2.0.1 was the first published release under the Vellum name; earlier installers are listed as CineSub Studio.
+Vellum installers are available from [GitHub Releases](https://github.com/saadkhan2003/Vellum/releases/latest). Version 2.1.0 is the latest release. Version 2.0.1 was the first published release under the Vellum name; earlier installers are listed as CineSub Studio.
 
 ## Linux x86_64
 
-- For Debian or Ubuntu, run `sudo apt install ./vellum_2.0.6_amd64.deb` from the download folder. Open Vellum from the app menu.
-- For the AppImage, run `chmod +x Vellum-2.0.6-x86_64.AppImage`, then launch it with `./Vellum-2.0.6-x86_64.AppImage`.
+- For Debian or Ubuntu, run `sudo apt install ./vellum_2.1.0_amd64.deb` from the download folder. Open Vellum from the app menu.
+- For the AppImage, run `chmod +x Vellum-2.1.0-x86_64.AppImage`, then launch it with `./Vellum-2.1.0-x86_64.AppImage`.
 - For the portable archive, extract it and run `./bin/vellum` from the extracted folder. Run `./scripts/install-desktop.sh` if you want an app menu entry.
 
 ## Windows x64
 
-Open `Vellum-2.0.6-windows-x86_64-setup.exe` for the installed version. For the portable version, extract `Vellum-2.0.6-windows-x86_64-portable.zip` and open `vellum.exe` inside it. Keep the extracted `assets` folder alongside the executable.
+Open `Vellum-2.1.0-windows-x86_64-setup.exe` for the installed version. For the portable version, extract `Vellum-2.1.0-windows-x86_64-portable.zip` and open `vellum.exe` inside it. Keep the extracted `assets` folder alongside the executable.
 
 ## macOS Apple Silicon
 
-Open `Vellum-2.0.6-macos-arm64.dmg` and drag Vellum into Applications. If macOS reports a signing issue, consult the [release signing guide](SIGNING.md) for the signing and notarization setup.
+Open `Vellum-2.1.0-macos-arm64.dmg` and drag Vellum into Applications. Windows Authenticode and Apple Developer ID/notarization signing are only active when the corresponding release secrets are configured; see the [release signing guide](SIGNING.md). If macOS reports a signing issue on an unsigned build, consult that guide.
 
 ## First launch and upgrades
 
@@ -25,3 +25,9 @@ When upgrading from CineSub Studio, Vellum looks for settings, glossaries, saved
 ## Verify a download
 
 Compare the file’s SHA-256 hash with the entry for its exact filename in the release’s `SHA256SUMS` asset. Use `sha256sum <file>` on Linux, `shasum -a 256 <file>` on macOS, or `Get-FileHash -Algorithm SHA256 <file>` in Windows PowerShell.
+
+For stronger verification, check the Ed25519 signature on `SHA256SUMS` (`SHA256SUMS.sig`), the Linux GPG signatures (`SHA256SUMS.asc`, `*.deb.asc`), and the GitHub SLSA provenance attestations. The exact commands and the release public key are in the [release verification guide](RELEASE_VERIFICATION.md). The in-app updater verifies the signed metadata and the SHA-256 digest automatically and refuses updates without them.
+
+## Managed deployment
+
+For silent Windows installs, Intune/SCCM, Linux fleet package deployment, pre-seeded settings, and proxy/offline guidance, see the [deployment guide](DEPLOYMENT.md).

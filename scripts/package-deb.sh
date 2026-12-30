@@ -24,6 +24,8 @@ mkdir -p \
   "$PKG_DIR/usr/share/icons/hicolor/256x256/apps" \
   "$PKG_DIR/usr/share/icons/hicolor/512x512/apps" \
   "$PKG_DIR/usr/share/icons/hicolor/scalable/apps" \
+  "$PKG_DIR/usr/share/metainfo" \
+  "$PKG_DIR/usr/share/doc/vellum" \
   "$PKG_DIR/usr/share/vellum/assets"
 
 install -m 0755 "$ROOT_DIR/bin/vellum" "$PKG_DIR/usr/bin/vellum"
@@ -37,13 +39,18 @@ done
   "$ROOT_DIR/assets/vellum.svg" \
   "$PKG_DIR/usr/share/icons/hicolor/scalable/apps/vellum.svg"
 cp -r "$ROOT_DIR/assets/"* "$PKG_DIR/usr/share/vellum/assets/"
+install -m 0644 "$ROOT_DIR/assets/vellum.appdata.xml" \
+  "$PKG_DIR/usr/share/metainfo/io.github.saadkhan2003.Vellum.metainfo.xml"
+for doc in LICENSE EULA.md PRIVACY.md SECURITY.md THIRD_PARTY_NOTICES.md THIRD_PARTY_CRATES.md; do
+  [ -f "$ROOT_DIR/$doc" ] && install -m 0644 "$ROOT_DIR/$doc" "$PKG_DIR/usr/share/doc/vellum/$doc"
+done
 
 cat > "$PKG_DIR/usr/share/applications/vellum.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Version=1.0
 Name=Vellum
-GenericName=Enterprise Subtitle & Localization Suite
+GenericName=Subtitle & Localization Suite
 Comment=Vulkan GPU transcription, AI translation, Speaker Diarization, .ASS Designer & MP4 Mastering
 Exec=/usr/bin/vellum %F
 Icon=vellum
@@ -67,7 +74,7 @@ Maintainer: Vellum <releases@vellum.studio>
 Homepage: https://github.com/saadkhan2003/Vellum
 Depends: libc6, libvulkan1, libass9
 Recommends: ffmpeg, mpv, zenity
-Description: Enterprise Vulkan GPU Subtitle, AI Localization & Mastering Suite
+Description: Vulkan GPU Subtitle, AI Localization & Mastering Suite
  Native Rust + Vulkan GPU desktop suite for cinema, broadcast, and global streaming.
  Includes 99-language Whisper GPU transcription, vocal/music separation, Speaker Diarization,
  Living Series Memory, Watch Folder automation, broadcast .ASS Designer, and MP4 burn-in.
@@ -89,7 +96,7 @@ cat > "$OUT_DIR/latest.json" <<EOF
   "version": "${VERSION}",
   "published_at": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
   "html_url": "https://github.com/saadkhan2003/Vellum/releases/tag/v${VERSION}",
-  "notes": "Vellum v${VERSION} — Enterprise Release",
+  "notes": "Vellum v${VERSION} — Multi-Platform Release",
   "linux_deb_url": "https://github.com/saadkhan2003/Vellum/releases/download/v${VERSION}/$(basename "$DEB_FILE")",
   "sha256": "${SHA}"
 }

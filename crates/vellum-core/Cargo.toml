@@ -11,6 +11,7 @@ hound.workspace = true
 libloading = "0.8.9"
 ort.workspace = true
 regex.workspace = true
+ring.workspace = true
 rustfft.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -24,3 +25,6 @@ whisper-rs = { version = "0.16", features = ["vulkan"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { version = "0.16", features = ["metal"] }
+
+[lints]
+workspace = true

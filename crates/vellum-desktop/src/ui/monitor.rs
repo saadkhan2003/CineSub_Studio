@@ -4,8 +4,8 @@ use super::studio_layouts::MonitorSizing;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{State, StudioDockTab};
 use crate::ui_pages::{SubtitleOverlayCfg, subtitle_overlay};
-use vellum_core::subtitle::{BurnTrackMode, format_short_ts};
 use rune::{Color, Cursor, Drag, El, Phase, SurfaceFit, Tx, col, el, row, text};
+use vellum_core::subtitle::{BurnTrackMode, format_short_ts};
 
 /// Reusable tactile video seek / scrub bar (click anywhere or drag forward/backward)
 /// used across Studio Monitor, ASSA Designer, Logo & Mosaic, Export & Burn, and Sync & Timing.
@@ -24,8 +24,16 @@ pub fn video_scrubber_bar(
     } else {
         ui::rgba(255, 255, 255, 0.16)
     };
-    let thumb_ring = if p.is_light { p.card } else { ui::rgb(12, 13, 18) };
-    let thumb_fill = if p.is_light { accent } else { ui::rgb(248, 250, 252) };
+    let thumb_ring = if p.is_light {
+        p.card
+    } else {
+        ui::rgb(12, 13, 18)
+    };
+    let thumb_fill = if p.is_light {
+        accent
+    } else {
+        ui::rgb(248, 250, 252)
+    };
 
     el().key(key)
         .w_full()
@@ -118,13 +126,11 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                         s.source_lang_code()
                     })
                     .font(p.font_micro())
-                    .color(
-                        if track_mode == BurnTrackMode::OriginalOnly {
-                            p.accent_fg
-                        } else {
-                            p.fg_muted
-                        },
-                    ),
+                    .color(if track_mode == BurnTrackMode::OriginalOnly {
+                        p.accent_fg
+                    } else {
+                        p.fg_muted
+                    }),
                 ),
         )
         .child(
@@ -144,15 +150,13 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                     s.settings_dirty = true;
                     s.mark_project_unsaved();
                 })
-                .child(
-                    text(&tr_code).font(p.font_micro()).color(
-                        if track_mode == BurnTrackMode::TranslatedOnly {
-                            p.accent_fg
-                        } else {
-                            p.fg_muted
-                        },
-                    ),
-                ),
+                .child(text(&tr_code).font(p.font_micro()).color(
+                    if track_mode == BurnTrackMode::TranslatedOnly {
+                        p.accent_fg
+                    } else {
+                        p.fg_muted
+                    },
+                )),
         )
         .child(
             el().key("mon-trk-both")
@@ -171,15 +175,13 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                     s.settings_dirty = true;
                     s.mark_project_unsaved();
                 })
-                .child(
-                    text("Both").font(p.font_micro()).color(
-                        if track_mode == BurnTrackMode::Bilingual {
-                            p.accent_fg
-                        } else {
-                            p.fg_muted
-                        },
-                    ),
-                ),
+                .child(text("Both").font(p.font_micro()).color(
+                    if track_mode == BurnTrackMode::Bilingual {
+                        p.accent_fg
+                    } else {
+                        p.fg_muted
+                    },
+                )),
         );
     let mon_track_pills = ui::studio_control(p, mon_track_pills, "mon-track-pills");
 
@@ -198,7 +200,11 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
         .fill(p.sidebar)
         .child(ui::badge(
             p,
-            if s.player_audio_only { "AUDIO" } else { "MONITOR" },
+            if s.player_audio_only {
+                "AUDIO"
+            } else {
+                "MONITOR"
+            },
             if s.player_audio_only {
                 BadgeVariant::Accent
             } else {
@@ -290,12 +296,11 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
             };
             let bh = (amp * p.sz(44.0)).clamp(4.0, p.sz(44.0));
             let played = (frac as f64) <= play_frac;
-            spectrum = spectrum.child(
-                el().grow(1.0)
-                    .h(bh)
-                    .radius(1.5)
-                    .fill(if played { p.accent } else { ui::rgb(52, 52, 64) }),
-            );
+            spectrum = spectrum.child(el().grow(1.0).h(bh).radius(1.5).fill(if played {
+                p.accent
+            } else {
+                ui::rgb(52, 52, 64)
+            }));
         }
 
         video_frame = video_frame.child(
@@ -342,26 +347,31 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                 .layer_opacity(alpha)
                 .rotate(rot_rad)
                 .pixels_fit(lpx, SurfaceFit::Fill)
-                .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
-                    Phase::Down => {
-                        let (cx, cy, _, _) =
-                            s.settings.logo.resolve_rect(s.video_size.0, s.video_size.1, s.logo_aspect);
-                        d.data_xy = [cx as f32, cy as f32];
-                    }
-                    Phase::Move => {
-                        if !d.cancelled {
-                            let px_per_pt = (lw as f32) / d.w.max(1.0);
-                            let nx = (d.data_xy[0] + d.dx * px_per_pt).round() as i32;
-                            let ny = (d.data_xy[1] + d.dy * px_per_pt).round() as i32;
-                            s.move_logo_to_video_px(nx, ny);
+                .on_drag(
+                    move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                        Phase::Down => {
+                            let (cx, cy, _, _) = s.settings.logo.resolve_rect(
+                                s.video_size.0,
+                                s.video_size.1,
+                                s.logo_aspect,
+                            );
+                            d.data_xy = [cx as f32, cy as f32];
                         }
-                    }
-                    Phase::Up => {
-                        if !d.cancelled {
-                            s.mark_project_unsaved();
+                        Phase::Move => {
+                            if !d.cancelled {
+                                let px_per_pt = (lw as f32) / d.w.max(1.0);
+                                let nx = (d.data_xy[0] + d.dx * px_per_pt).round() as i32;
+                                let ny = (d.data_xy[1] + d.dy * px_per_pt).round() as i32;
+                                s.move_logo_to_video_px(nx, ny);
+                            }
                         }
-                    }
-                });
+                        Phase::Up => {
+                            if !d.cancelled {
+                                s.mark_project_unsaved();
+                            }
+                        }
+                    },
+                );
 
             if style_open {
                 logo_el = logo_el.border(1.0, p.accent);
@@ -482,7 +492,11 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                 "tr-play",
                 if is_playing { Icon::Pause } else { Icon::Play },
                 "",
-                if is_playing { BtnVariant::AccentSoft } else { BtnVariant::Primary },
+                if is_playing {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Primary
+                },
             )
             .w(p.sz(32.0))
             .h(p.sz(32.0))
@@ -529,7 +543,11 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
             .on_press(|s: &mut State| s.toggle_mute()),
         )
         .child(if !compact_tr {
-            let vf = if is_muted { 0.0 } else { s.player_volume.clamp(0.0, 1.0) };
+            let vf = if is_muted {
+                0.0
+            } else {
+                s.player_volume.clamp(0.0, 1.0)
+            };
             el().key("tr-vol-slider")
                 .w(p.sz(54.0))
                 .h(16.0)
@@ -546,9 +564,14 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                         .radius(2.0)
                         .fill(p.muted)
                         .child(
-                            el().pin_frac(Some(0.0), Some(0.0), Some((1.0 - vf).clamp(0.0, 1.0)), Some(0.0))
-                                .radius(2.0)
-                                .fill(p.accent),
+                            el().pin_frac(
+                                Some(0.0),
+                                Some(0.0),
+                                Some((1.0 - vf).clamp(0.0, 1.0)),
+                                Some(0.0),
+                            )
+                            .radius(2.0)
+                            .fill(p.accent),
                         ),
                 )
         } else {
@@ -586,4 +609,3 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
         MonitorSizing::Flex(g) => pane.grow(g).min_w(0.0).min_h(0.0).w_full().h_full(),
     }
 }
-

@@ -1,9 +1,11 @@
+use super::canvas_edit::{logo_target, subtitle_arrange_target};
 use crate::shadcn::{self as ui, BadgeVariant, Palette};
 use crate::state::State;
-use super::canvas_edit::{logo_target, subtitle_arrange_target};
-use vellum_core::subtitle::{AssAlignment, AssEffect, AssStyleConfig, BurnTrackMode, TranscriptSegment};
-use std::cell::RefCell;
 use rune::{Color, El, Pixels, SurfaceFit, col, el, row, spacer, text};
+use std::cell::RefCell;
+use vellum_core::subtitle::{
+    AssAlignment, AssEffect, AssStyleConfig, BurnTrackMode, TranscriptSegment,
+};
 
 // ─── Shared Large 16:9 WYSIWYG Preview Stage (ASSA & Logo Designer) ──────────
 
@@ -111,7 +113,11 @@ fn karaoke_spans(
     for (i, ch) in text_str.char_indices() {
         if ch == ' ' {
             if i > start {
-                let c = if word_idx < filled_words { primary } else { secondary };
+                let c = if word_idx < filled_words {
+                    primary
+                } else {
+                    secondary
+                };
                 spans.push(rune::Span::new(start, i).color(ui::rgb(c.0, c.1, c.2)));
             }
             word_idx += 1;
@@ -119,7 +125,11 @@ fn karaoke_spans(
         }
     }
     if start < text_str.len() {
-        let c = if word_idx < filled_words { primary } else { secondary };
+        let c = if word_idx < filled_words {
+            primary
+        } else {
+            secondary
+        };
         spans.push(rune::Span::new(start, text_str.len()).color(ui::rgb(c.0, c.1, c.2)));
     }
     spans
@@ -197,7 +207,12 @@ fn build_ass_pill(
                 0.0,
                 0.0,
                 blur,
-                ui::rgba(ctx.outline_rgb.0, ctx.outline_rgb.1, ctx.outline_rgb.2, 0.95),
+                ui::rgba(
+                    ctx.outline_rgb.0,
+                    ctx.outline_rgb.1,
+                    ctx.outline_rgb.2,
+                    0.95,
+                ),
             );
         }
         if ctx.has_shadow {
@@ -341,7 +356,16 @@ fn subtitle_bitmap_overlay(
     SUBTITLE_BITMAP.with(|cache| {
         let mut cache = cache.borrow_mut();
         if cache.as_ref().is_none_or(|cached| {
-            !cached.key.matches(cue, end_ms, track, style, wrap, size, time, max_words_per_line)
+            !cached.key.matches(
+                cue,
+                end_ms,
+                track,
+                style,
+                wrap,
+                size,
+                time,
+                max_words_per_line,
+            )
         }) {
             let segment = TranscriptSegment {
                 index: 1,
@@ -354,15 +378,21 @@ fn subtitle_bitmap_overlay(
                 no_speech_prob: 0.0,
                 words: Vec::new(),
             };
-            let result =
-                vellum_core::subtitle::render_ass_overlay(&[segment], track, wrap, style, size, time)
-                    .map_err(|_| ())?
-                    .map(|(rgba, rect)| {
-                        (
-                            Pixels::from_rgba(rect[2] as u32, rect[3] as u32, rgba),
-                            rect,
-                        )
-                    });
+            let result = vellum_core::subtitle::render_ass_overlay(
+                &[segment],
+                track,
+                wrap,
+                style,
+                size,
+                time,
+            )
+            .map_err(|_| ())?
+            .map(|(rgba, rect)| {
+                (
+                    Pixels::from_rgba(rect[2] as u32, rect[3] as u32, rgba),
+                    rect,
+                )
+            });
             *cache = Some(SubtitleBitmap {
                 key: SubtitleBitmapKey {
                     start_ms: cue.start_ms,
@@ -426,16 +456,21 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
     };
     let font_lower = font_name.to_ascii_lowercase();
     let is_nastaleeq = font_lower.contains("nastaleeq") || font_lower.contains("nastaliq");
-    let font_stack = if font_name.eq_ignore_ascii_case(vellum_core::subtitle::JAMEEL_NOORI_NASTALEEQ) {
-        format!("{font_name}, Noto Nastaliq Urdu, Noto Naskh Arabic, Inter")
-    } else {
-        format!("{font_name}, Noto Naskh Arabic, Inter")
-    };
+    let font_stack =
+        if font_name.eq_ignore_ascii_case(vellum_core::subtitle::JAMEEL_NOORI_NASTALEEQ) {
+            format!("{font_name}, Noto Nastaliq Urdu, Noto Naskh Arabic, Inter")
+        } else {
+            format!("{font_name}, Noto Naskh Arabic, Inter")
+        };
     let family = rune::tok::Family::intern(&font_stack);
 
     let fsize = style.font_size;
-    let msize = fsize.saturating_sub(2).max(*vellum_core::subtitle::ass_limits::FONT_SIZE.start());
-    let tsize = fsize.saturating_sub(6).max(*vellum_core::subtitle::ass_limits::FONT_SIZE.start());
+    let msize = fsize
+        .saturating_sub(2)
+        .max(*vellum_core::subtitle::ass_limits::FONT_SIZE.start());
+    let tsize = fsize
+        .saturating_sub(6)
+        .max(*vellum_core::subtitle::ass_limits::FONT_SIZE.start());
     let unit = cfg.unit.clamp(0.05, 1.0);
     let sx = style.scale_x as f32 / 100.0;
     let sy = style.scale_y as f32 / 100.0;
@@ -485,8 +520,8 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
         })
     } else if s.segments.is_empty() && cfg.sample_when_empty {
         let is_music = override_music.unwrap_or(false);
-        let is_urdu = is_nastaleeq
-            || s.settings.target_lang == vellum_core::translate::TargetLanguage::Urdu;
+        let is_urdu =
+            is_nastaleeq || s.settings.target_lang == vellum_core::translate::TargetLanguage::Urdu;
         let default_tr = if is_urdu {
             if is_music {
                 "رات کے سناٹے میں ایک مدھم سی دھن گونج رہی ہے۔"
@@ -558,7 +593,11 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
     };
     let format_line = |raw: &str, chars| {
         if style.single_line {
-            raw.replace(r"\N", " ").replace(r"\n", " ").split_whitespace().collect::<Vec<_>>().join(" ")
+            raw.replace(r"\N", " ")
+                .replace(r"\n", " ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
         } else {
             vellum_core::subtitle::wrap_subtitle_words(raw, chars, max_words)
         }
@@ -594,14 +633,22 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
         match style.effect {
             AssEffect::None => None,
             AssEffect::Fade => Some(format!("FX Fade · {{\\fad({fi},{fo})}}")),
-            AssEffect::BlurGlow => Some(format!("FX Glow · {{\\blur{:.1}\\fad({fi},{fo})}}", style.blur.max(2.0))),
+            AssEffect::BlurGlow => Some(format!(
+                "FX Glow · {{\\blur{:.1}\\fad({fi},{fo})}}",
+                style.blur.max(2.0)
+            )),
             AssEffect::PopIn => Some(format!(
                 "FX Pop-In · {{\\fscx86\\t(0,{},\\fscx100)\\fad({},{fo})}}",
                 fi.clamp(80, 320),
                 fi.min(120)
             )),
-            AssEffect::SlideUp => Some(format!("FX Slide Up · {{\\move(+26y→0,{}ms)\\fad({fi},{fo})}}", fi.clamp(120, 420))),
-            AssEffect::Typewriter => Some(format!("FX Typewriter · word alpha reveal · \\fad(0,{fo})")),
+            AssEffect::SlideUp => Some(format!(
+                "FX Slide Up · {{\\move(+26y→0,{}ms)\\fad({fi},{fo})}}",
+                fi.clamp(120, 420)
+            )),
+            AssEffect::Typewriter => {
+                Some(format!("FX Typewriter · word alpha reveal · \\fad(0,{fo})"))
+            }
             AssEffect::Karaoke => Some(format!(
                 "FX Karaoke · {{\\{}{karaoke_per_cs}}} per word",
                 if style.karaoke_smooth { "kf" } else { "k" }
@@ -645,15 +692,11 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
             || style.shadow_y.abs() > 0.05);
     let custom_shadow_xy = style.shadow_x.abs() > 0.05 || style.shadow_y.abs() > 0.05;
     let shadow_off = if custom_shadow_xy {
-        (
-            style.shadow_x * unit,
-            style.shadow_y * unit,
-        )
+        (style.shadow_x * unit, style.shadow_y * unit)
     } else {
         (0.0, style.shadow_depth * unit)
     };
-    let shadow_blur_pt =
-        ((style.blur * 2.2 + style.shadow_depth * 1.8) * unit).clamp(0.5, 28.0);
+    let shadow_blur_pt = ((style.blur * 2.2 + style.shadow_depth * 1.8) * unit).clamp(0.5, 28.0);
     let align = match style.alignment {
         AssAlignment::TopLeft | AssAlignment::MiddleLeft | AssAlignment::BottomLeft => {
             rune::Align::Start
@@ -741,7 +784,11 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
         strikeout: style.strikeout,
         color: main_color,
         outline_scale: 1.0,
-        pop: if style.effect == AssEffect::PopIn { 0.93 } else { 1.0 },
+        pop: if style.effect == AssEffect::PopIn {
+            0.93
+        } else {
+            1.0
+        },
         fade: style.effect == AssEffect::Fade,
         glow: style.effect == AssEffect::BlurGlow,
     };
@@ -967,7 +1014,9 @@ pub(super) fn wysiwyg_stage_sized(
                 Some(1.0 - (y + h as i32) as f32 / vh_f),
             )
             .child(
-                el().key("logo-image").w_full().h_full()
+                el().key("logo-image")
+                    .w_full()
+                    .h_full()
                     .layer_opacity(live_logo_op.clamp(0.05, 1.0))
                     .rotate(s.settings.logo.rotation_deg.to_radians())
                     .pixels_fit(pixels, SurfaceFit::Fill),
@@ -1028,14 +1077,20 @@ pub(super) fn wysiwyg_stage_sized(
         && let Some(gesture) = &s.ass_canvas_drag
     {
         if gesture.snap[0] {
-            frame = frame.child(el().key("subtitle-guide-x")
-                .pin_frac(Some(0.5), Some(0.0), None, Some(0.0))
-                .w(1.0).fill(accent));
+            frame = frame.child(
+                el().key("subtitle-guide-x")
+                    .pin_frac(Some(0.5), Some(0.0), None, Some(0.0))
+                    .w(1.0)
+                    .fill(accent),
+            );
         }
         if gesture.snap[1] {
-            frame = frame.child(el().key("subtitle-guide-y")
-                .pin_frac(Some(0.0), Some(0.5), Some(0.0), None)
-                .h(1.0).fill(accent));
+            frame = frame.child(
+                el().key("subtitle-guide-y")
+                    .pin_frac(Some(0.0), Some(0.5), Some(0.0), None)
+                    .h(1.0)
+                    .fill(accent),
+            );
         }
     }
     let sub_overlay = subtitle_overlay(
@@ -1098,4 +1153,3 @@ pub(super) fn wysiwyg_stage_sized(
         .clip_rounded(p.r_md)
         .child(frame)
 }
-

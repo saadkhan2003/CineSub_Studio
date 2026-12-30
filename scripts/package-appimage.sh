@@ -18,6 +18,8 @@ mkdir -p \
   "$APPDIR/usr/bin" \
   "$APPDIR/usr/share/applications" \
   "$APPDIR/usr/share/icons/hicolor/256x256/apps" \
+  "$APPDIR/usr/share/metainfo" \
+  "$APPDIR/usr/share/doc/vellum" \
   "$APPDIR/usr/share/vellum/assets"
 
 install -m 0755 "$ROOT_DIR/bin/vellum" "$APPDIR/usr/bin/vellum"
@@ -26,12 +28,17 @@ install -m 0644 "$ROOT_DIR/assets/vellum-256.png" "$APPDIR/vellum.png"
 install -m 0644 "$ROOT_DIR/assets/vellum-256.png" \
   "$APPDIR/usr/share/icons/hicolor/256x256/apps/vellum.png"
 cp -r "$ROOT_DIR/assets/"* "$APPDIR/usr/share/vellum/assets/"
+install -m 0644 "$ROOT_DIR/assets/vellum.appdata.xml" \
+  "$APPDIR/usr/share/metainfo/io.github.saadkhan2003.Vellum.metainfo.xml"
+for doc in LICENSE EULA.md PRIVACY.md SECURITY.md THIRD_PARTY_NOTICES.md THIRD_PARTY_CRATES.md; do
+  [ -f "$ROOT_DIR/$doc" ] && install -m 0644 "$ROOT_DIR/$doc" "$APPDIR/usr/share/doc/vellum/$doc"
+done
 
 cat > "$APPDIR/vellum.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Vellum
-Comment=Enterprise Vulkan GPU Subtitle, AI Localization & Mastering Suite
+Comment=Vulkan GPU Subtitle, AI Localization & Mastering Suite
 Exec=vellum %F
 Icon=vellum
 Categories=AudioVideo;Video;AudioVideoEditing;

@@ -119,7 +119,8 @@ mod tests {
         assert!(segs[0].end_ms <= segs[1].start_ms - 84);
         assert!(segs[2].end_ms - segs[2].start_ms <= 7000);
 
-        let hits = find_and_replace_regex(&mut segs, r"hünkar\w+", "Sultanım", true, false, false).unwrap();
+        let hits = find_and_replace_regex(&mut segs, r"hünkar\w+", "Sultanım", true, false, false)
+            .unwrap();
         assert_eq!(hits, 1);
         assert!(segs[0].text.contains("Sultanım"));
     }
@@ -198,9 +199,12 @@ mod tests {
     #[ignore]
     fn test_live_ffmpeg_burn_remux_and_shots() {
         let clip = std::path::PathBuf::from("/tmp/cinesub_qa_clip.mp4");
-        let logo_png = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../assets/vellum-256.png");
-        assert!(clip.exists(), "Create /tmp/cinesub_qa_clip.mp4 before running");
+        let logo_png =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/vellum-256.png");
+        assert!(
+            clip.exists(),
+            "Create /tmp/cinesub_qa_clip.mp4 before running"
+        );
         assert!(logo_png.exists());
 
         // 1. Video resolution probe
@@ -213,19 +217,17 @@ mod tests {
         println!("Detected {} shot changes: {:?}", shots.len(), shots);
 
         // 3. Soft-sub MKV remux + embedded subtitle extraction round-trip
-        let segs = vec![
-            TranscriptSegment {
-                index: 1,
-                start_ms: 400,
-                end_ms: 4_800,
-                text: "Ömrüm yolunuza feda olsun hünkarım.".to_string(),
-                translation: Some("May my life be sacrificed in your path, My Sultan.".to_string()),
-                is_music: false,
-                no_speech_prob: 0.01,
-                actor: Some("Bali Bey".to_string()),
-                words: Vec::new(),
-            },
-        ];
+        let segs = vec![TranscriptSegment {
+            index: 1,
+            start_ms: 400,
+            end_ms: 4_800,
+            text: "Ömrüm yolunuza feda olsun hünkarım.".to_string(),
+            translation: Some("May my life be sacrificed in your path, My Sultan.".to_string()),
+            is_music: false,
+            no_speech_prob: 0.01,
+            actor: Some("Bali Bey".to_string()),
+            words: Vec::new(),
+        }];
         let mut style = AssStyleConfig::default();
         style.primary_color = crate::subtitle::AssColorPreset::Gold;
         style.border_style = AssBorderStyle::OpaqueBox;
@@ -256,7 +258,8 @@ mod tests {
         logo.start_sec = Some(0.0);
         logo.end_sec = Some(10.0);
 
-        let burned_mp4 = burn_subtitles_and_logo_mp4(&clip, &segs, true, 42, &style, &logo, 1.0, 3).unwrap();
+        let burned_mp4 =
+            burn_subtitles_and_logo_mp4(&clip, &segs, true, 42, &style, &logo, 1.0, 3).unwrap();
         assert!(burned_mp4.exists() && std::fs::metadata(&burned_mp4).unwrap().len() > 20_000);
         println!("Burned MP4 successfully: {}", burned_mp4.display());
         std::fs::copy(&burned_mp4, "/tmp/cinesub_qa_burned.mp4").unwrap();
@@ -266,8 +269,8 @@ mod tests {
     #[ignore]
     fn test_live_urdu_nastaleeq_burn() {
         let clip = std::path::PathBuf::from("/tmp/cinesub_qa_clip.mp4");
-        let logo_png = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../assets/vellum-256.png");
+        let logo_png =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/vellum-256.png");
         assert!(clip.exists());
 
         let segs = vec![TranscriptSegment {
@@ -316,14 +319,19 @@ mod tests {
 
     #[test]
     fn test_source_view_roundtrip_and_compare_merge() {
-        use crate::subtitle::{AssStyleConfig, SourceViewFormat, parse_source_text, render_source_text};
+        use crate::subtitle::{
+            AssStyleConfig, SourceViewFormat, parse_source_text, render_source_text,
+        };
         let cues = sample_cues();
         let style = AssStyleConfig::default();
 
         // Source View roundtrip across SRT, ASS, VTT
         for fmt in SourceViewFormat::ALL {
             let raw = render_source_text(&cues, *fmt, BurnTrackMode::OriginalOnly, 42, &style);
-            assert!(!raw.trim().is_empty(), "Source View render empty for {fmt:?}");
+            assert!(
+                !raw.trim().is_empty(),
+                "Source View render empty for {fmt:?}"
+            );
             let parsed = parse_source_text(&raw, *fmt).unwrap();
             assert_eq!(parsed.len(), cues.len(), "Cue count mismatch for {fmt:?}");
         }
@@ -350,7 +358,8 @@ mod tests {
             no_speech_prob: 0.0,
             words: Vec::new(),
         }];
-        let (merged, matched) = merge_subtitles_by_timecode(&cues, &urdu, MergeSubMode::AttachAsTranslation);
+        let (merged, matched) =
+            merge_subtitles_by_timecode(&cues, &urdu, MergeSubMode::AttachAsTranslation);
         assert_eq!(matched, 1);
         assert_eq!(merged[0].translation.as_deref(), Some("سلام حضور۔"));
     }
@@ -409,7 +418,8 @@ mod tests {
         assert!(!fc.contains("[bm_v2]"));
 
         mosaic.style = BlurEffectStyle::SolidCover;
-        let (solid_parts, solid_pad) = build_blur_masks_filtergraph("[0:v]", &[mosaic.clone()], 1920, 1080);
+        let (solid_parts, solid_pad) =
+            build_blur_masks_filtergraph("[0:v]", &[mosaic.clone()], 1920, 1080);
         assert_eq!(solid_pad, "[bm_v0]");
         assert!(solid_parts.join(";").contains("0x0A0D14@0.25"));
 
@@ -427,30 +437,72 @@ mod tests {
             let (p, out) = build_blur_masks_filtergraph("[0:v]", &[m], 1920, 1080);
             let joined = p.join(";");
             assert_eq!(out, "[bm_v0]");
-            assert!(joined.contains("alphamerge=shortest=1"), "Missing ellipse+feather alphamerge for {mq:?}");
-            assert!(joined.contains("colorchannelmixer=aa=0.85"), "Missing opacity for {mq:?}");
+            assert!(
+                joined.contains("alphamerge=shortest=1"),
+                "Missing ellipse+feather alphamerge for {mq:?}"
+            );
+            assert!(
+                joined.contains("colorchannelmixer=aa=0.85"),
+                "Missing opacity for {mq:?}"
+            );
         }
     }
 
     #[test]
     fn test_commercial_engines_diff_autosync_keyframes_presets_and_bible() {
         // 1. Word-level inline diff
-        let (lt, rt) = word_diff("Benim adım Sultan Mehmed", "Benim adım Fatih Sultan Mehmed Han");
+        let (lt, rt) = word_diff(
+            "Benim adım Sultan Mehmed",
+            "Benim adım Fatih Sultan Mehmed Han",
+        );
         assert!(lt.iter().all(|t| t.kind == DiffTokenKind::Equal));
-        assert!(rt.iter().any(|t| t.text == "Fatih" && t.kind == DiffTokenKind::Added));
-        assert!(rt.iter().any(|t| t.text == "Han" && t.kind == DiffTokenKind::Added));
+        assert!(
+            rt.iter()
+                .any(|t| t.text == "Fatih" && t.kind == DiffTokenKind::Added)
+        );
+        assert!(
+            rt.iter()
+                .any(|t| t.text == "Han" && t.kind == DiffTokenKind::Added)
+        );
 
         // 2. Auto-sync subtitles to audio peaks (detect +1.5s shift)
         let mut peaks = vec![0.02_f32; 400]; // 20s @ 20 bars/sec
         // Speech active at 3.5s..7.5s (bars 70..150) and 11.5s..14.5s (bars 230..290)
-        for p in &mut peaks[70..150] { *p = 0.85; }
-        for p in &mut peaks[230..290] { *p = 0.90; }
+        for p in &mut peaks[70..150] {
+            *p = 0.85;
+        }
+        for p in &mut peaks[230..290] {
+            *p = 0.90;
+        }
         let mut segs = vec![
-            TranscriptSegment { index: 1, start_ms: 2000, end_ms: 6000, text: "A".into(), translation: None, actor: None, is_music: false, no_speech_prob: 0.0, words: Vec::new() },
-            TranscriptSegment { index: 2, start_ms: 10000, end_ms: 13000, text: "B".into(), translation: None, actor: None, is_music: false, no_speech_prob: 0.0, words: Vec::new() },
+            TranscriptSegment {
+                index: 1,
+                start_ms: 2000,
+                end_ms: 6000,
+                text: "A".into(),
+                translation: None,
+                actor: None,
+                is_music: false,
+                no_speech_prob: 0.0,
+                words: Vec::new(),
+            },
+            TranscriptSegment {
+                index: 2,
+                start_ms: 10000,
+                end_ms: 13000,
+                text: "B".into(),
+                translation: None,
+                actor: None,
+                is_music: false,
+                no_speech_prob: 0.0,
+                words: Vec::new(),
+            },
         ];
         let (offset_ms, conf) = auto_sync_subtitles_to_peaks(&mut segs, &peaks, 20.0, 4.0);
-        assert!((offset_ms - 1500).abs() <= 150, "expected ~+1500ms, got {offset_ms}ms");
+        assert!(
+            (offset_ms - 1500).abs() <= 150,
+            "expected ~+1500ms, got {offset_ms}ms"
+        );
         assert!(conf > 0.1, "expected positive confidence, got {conf}");
 
         // 3. Mask keyframes + fades filtergraph
@@ -459,7 +511,11 @@ mod tests {
         km.fade_out_ms = 400;
         km.start_sec = Some(1.0);
         km.end_sec = Some(10.0);
-        km.keyframes.push(MaskKeyframe { time_s: 5.0, x_px: 80, y_px: 60 });
+        km.keyframes.push(MaskKeyframe {
+            time_s: 5.0,
+            x_px: 80,
+            y_px: 60,
+        });
         assert_eq!(km.resolve_rect_at(1920, 1080, 2.0).0, 1620);
         assert_eq!(km.resolve_rect_at(1920, 1080, 6.0).0, 80);
         let (parts, _) = build_blur_masks_filtergraph("[0:v]", &[km], 1920, 1080);
@@ -501,7 +557,9 @@ mod tests {
 
     #[test]
     fn test_enterprise_assa_pro_controls_render_and_roundtrip() {
-        use crate::subtitle::{AssBorderStyle, AssEffect, AssTextTransform, BurnTrackMode, write_ass_for_track};
+        use crate::subtitle::{
+            AssBorderStyle, AssEffect, AssTextTransform, BurnTrackMode, write_ass_for_track,
+        };
         let segs = vec![TranscriptSegment {
             index: 1,
             start_ms: 1000,

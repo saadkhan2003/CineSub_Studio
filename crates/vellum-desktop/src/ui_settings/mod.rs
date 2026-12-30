@@ -7,13 +7,13 @@ mod whisper_music;
 use crate::shadcn::{self as ui, BtnVariant, Palette};
 use crate::state::{SettingsTab, State};
 use crate::ui::icons::{Icon, icon_el};
-use rune::tok::motion;
 use appearance::tab_appearance;
 use engine::{tab_audio_vad, tab_engine};
 use paths::tab_paths;
+use rune::tok::motion;
+use rune::{Cursor, El, ScrollSpec, col, el, row, text, text_input};
 use translation::tab_translation;
 use whisper_music::tab_whisper_music;
-use rune::{Cursor, El, ScrollSpec, col, el, row, text, text_input};
 
 /// Full-page Settings view (accessed from sidebar).
 pub fn page_settings(s: &State, p: &Palette) -> El {
@@ -23,9 +23,14 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
         .gap(6.0)
         .center_y()
         .child(
-            ui::button_sm(p, "btn-hdr-exp-prof", "Export .vellumprofile", BtnVariant::Outline)
-                .help("Export full portable Studio profile (Settings, Styles, Logo Presets, Bibles)")
-                .on_press(|s: &mut State| s.pick_export_profile()),
+            ui::button_sm(
+                p,
+                "btn-hdr-exp-prof",
+                "Export .vellumprofile",
+                BtnVariant::Outline,
+            )
+            .help("Export full portable Studio profile (Settings, Styles, Logo Presets, Bibles)")
+            .on_press(|s: &mut State| s.pick_export_profile()),
         )
         .child(
             ui::button_sm(p, "btn-hdr-imp-prof", "Import Profile", BtnVariant::Outline)
@@ -33,8 +38,13 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
                 .on_press(|s: &mut State| s.pick_import_profile()),
         )
         .child(
-            ui::button_sm(p, "btn-reset-settings", "Reset Defaults", BtnVariant::Outline)
-                .on_press(|s: &mut State| s.reset_settings()),
+            ui::button_sm(
+                p,
+                "btn-reset-settings",
+                "Reset Defaults",
+                BtnVariant::Outline,
+            )
+            .on_press(|s: &mut State| s.reset_settings()),
         )
         .child(if s.settings_dirty {
             ui::button_sm(
@@ -53,7 +63,10 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
                 p,
                 "btn-save-settings",
                 if s.settings_dirty {
-                    format!("{} •", crate::i18n::t(s.settings.ui_locale, "btn.save_changes"))
+                    format!(
+                        "{} •",
+                        crate::i18n::t(s.settings.ui_locale, "btn.save_changes")
+                    )
                 } else {
                     crate::i18n::t(s.settings.ui_locale, "btn.save_changes").to_string()
                 },
@@ -67,12 +80,36 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
         Vec::new()
     } else {
         const INDEX: &[(&str, &str, SettingsTab)] = &[
-            ("Theme, Accent, Corner Radius & UI Scale", "theme dark light oled accent color radius scale font density sidebar", SettingsTab::Appearance),
-            ("Vulkan GPU Acceleration & Threads", "gpu vulkan cpu threads yield device dtw performance", SettingsTab::Engine),
-            ("Vocal Separation & Silero VAD Thresholds", "vocal separate kim vad silence speech audio stems dialogue filter", SettingsTab::AudioVad),
-            ("Whisper Beam Size, Music Detection & Word Wrap", "whisper beam music harmonic wrap words cue series default", SettingsTab::WhisperMusic),
-            ("AI Translation Provider, Model, API Key & Bilingual", "translate ai provider acp codex opencode antigravity gemini openai ollama model api key urdu english bilingual", SettingsTab::Translation),
-            ("Model Paths, Storage Cleanup, Shortcuts & Portable Profile", "paths models format storage cleanup retention cache temp draft delete shortcuts rebind keybinding profile backup vellumprofile update version", SettingsTab::Paths),
+            (
+                "Theme, Accent, Corner Radius & UI Scale",
+                "theme dark light oled accent color radius scale font density sidebar",
+                SettingsTab::Appearance,
+            ),
+            (
+                "Vulkan GPU Acceleration & Threads",
+                "gpu vulkan cpu threads yield device dtw performance",
+                SettingsTab::Engine,
+            ),
+            (
+                "Vocal Separation & Silero VAD Thresholds",
+                "vocal separate kim vad silence speech audio stems dialogue filter",
+                SettingsTab::AudioVad,
+            ),
+            (
+                "Whisper Beam Size, Music Detection & Word Wrap",
+                "whisper beam music harmonic wrap words cue series default",
+                SettingsTab::WhisperMusic,
+            ),
+            (
+                "AI Translation Provider, Model, API Key & Bilingual",
+                "translate ai provider acp codex opencode antigravity gemini openai ollama model api key urdu english bilingual",
+                SettingsTab::Translation,
+            ),
+            (
+                "Model Paths, Storage Cleanup, Shortcuts & Portable Profile",
+                "paths models format storage cleanup retention cache temp draft delete shortcuts rebind keybinding profile backup vellumprofile update version",
+                SettingsTab::Paths,
+            ),
         ];
         INDEX
             .iter()
@@ -96,7 +133,10 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
             text_input(&s.settings_search, p.font_body())
                 .key("settings-search-in")
                 .label("Search settings")
-                .placeholder("Search settings (e.g. vulkan, language, vad, storage, shortcuts, whisper)...", p.fg_muted)
+                .placeholder(
+                    "Search settings (e.g. vulkan, language, vad, storage, shortcuts, whisper)...",
+                    p.fg_muted,
+                )
                 .color(p.fg)
                 .grow(1.0)
                 .min_w(0.0)
@@ -125,7 +165,11 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
                 p,
                 format!("set-hit-{hi}"),
                 format!("{} → {}", tab.label(), title),
-                if s.settings_tab == t_go { BtnVariant::Primary } else { BtnVariant::AccentSoft },
+                if s.settings_tab == t_go {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::AccentSoft
+                },
             )
             .on_press(move |s: &mut State| s.settings_tab = t_go),
         );
@@ -171,7 +215,6 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
 /// Embedded `Pipeline` tab inside Studio's right dock — flat Figma/Linear inspector
 /// with every episode engine, GPU/CPU, audio/VAD, Whisper, ♪ music, and translation control.
 #[allow(dead_code)]
-
 fn settings_tab_bar(s: &State, p: &Palette, compact: bool) -> El {
     let r_inner = p.r_sm.min(2.0);
     if compact {
@@ -212,11 +255,11 @@ fn settings_tab_bar(s: &State, p: &Palette, compact: bool) -> El {
                         )
                         .motion(motion::SNAPPY)
                         .on_press(move |s: &mut State| s.settings_tab = tab)
-                        .child(
-                            text(tab.label())
-                                .font(p.font_micro())
-                                .color(if active { p.fg } else { p.fg_secondary }),
-                        ),
+                        .child(text(tab.label()).font(p.font_micro()).color(if active {
+                            p.fg
+                        } else {
+                            p.fg_secondary
+                        })),
                 );
             }
             grid = grid.child(r);
@@ -248,24 +291,16 @@ fn settings_tab_bar(s: &State, p: &Palette, compact: bool) -> El {
                                 .color(if active { p.accent } else { p.fg_secondary }),
                         ),
                     )
-                    .child(
-                        el().w_full().h(3.0).px(22.0).child(
-                            el().w_full()
-                                .h(3.0)
-                                .radius(1.5)
-                                .fill(if active {
-                                    p.accent
-                                } else {
-                                    rune::Color::TRANSPARENT
-                                }),
-                        ),
-                    ),
+                    .child(el().w_full().h(3.0).px(22.0).child(
+                        el().w_full().h(3.0).radius(1.5).fill(if active {
+                            p.accent
+                        } else {
+                            rune::Color::TRANSPARENT
+                        }),
+                    )),
             );
         }
-        col()
-            .w_full()
-            .child(tabs)
-            .child(ui::separator(p))
+        col().w_full().child(tabs).child(ui::separator(p))
     }
 }
 
@@ -279,7 +314,6 @@ fn render_settings_body(s: &State, p: &Palette, compact: bool) -> El {
         SettingsTab::Paths => tab_paths(s, p, compact),
     }
 }
-
 
 pub fn stepper<F1, F2>(p: &Palette, key: &str, value: &str, on_dec: F1, on_inc: F2) -> El
 where

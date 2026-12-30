@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.saadkhan2003.Vellum</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Vellum</name>
+  <summary>Subtitle editing, localization, and video mastering</summary>
+  <description>
+    <p>
+      Vellum is a local-first desktop suite for subtitle transcription, translation,
+      styling, quality control, and video burn-in. It supports Vulkan and Metal GPU
+      Whisper transcription, vocal isolation, living series memory, an ASSA subtitle
+      designer, hardware-accelerated encoding, and batch processing.
+    </p>
+    <p>
+      Media processing happens on your device. Network access is only used for
+      update checks, optional model/tool downloads, and the AI provider you configure.
+    </p>
+  </description>
+  <launchable type="desktop-id">vellum.desktop</launchable>
+  <url type="homepage">https://github.com/saadkhan2003/Vellum</url>
+  <url type="bugtracker">https://github.com/saadkhan2003/Vellum/issues</url>
+  <developer id="io.github.saadkhan2003">
+    <name>Vellum</name>
+  </developer>
+  <provides>
+    <binary>vellum</binary>
+    <binary>vellum-cli</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -123,7 +123,10 @@ impl SeriesPreset {
 
     pub fn initial_prompt(self) -> Option<&'static str> {
         match self {
-            Self::HollywoodCinema | Self::AnimeJapanese | Self::KDramaKorean | Self::DocumentaryYouTube => None,
+            Self::HollywoodCinema
+            | Self::AnimeJapanese
+            | Self::KDramaKorean
+            | Self::DocumentaryYouTube => None,
             Self::Ottoman => Some(
                 "Destur, Eyvallah, İnşallah, Maşallah, Allahuekber, Bismillah, Beyim, Hatun, Alplar, Sancak, Oba, Tekfur, Sultan, Şeyh, Gaziler, Fetih, Kılıç, Devlet-i Aliyye.",
             ),
@@ -447,11 +450,11 @@ pub fn episode_has_religious_markers(texts: &[&str]) -> bool {
 pub fn extract_episode_entities(texts: &[&str], actors: &[Option<&str>]) -> Vec<String> {
     use std::collections::HashMap;
     const STOP: &[&str] = &[
-        "Ve", "Ama", "Fakat", "Ancak", "Eğer", "Çünkü", "Ben", "Sen", "Biz", "Siz", "Onlar",
-        "Bu", "Şu", "Bir", "Her", "Hiç", "Ne", "Kim", "Neden", "Nasıl", "Nerede", "Evet",
-        "Hayır", "Yok", "Var", "Artık", "Şimdi", "Sonra", "Önce", "Burada", "Orada", "Tüm",
-        "Bütün", "Lakin", "Hadi", "İşte", "Beni", "Seni", "Bana", "Sana", "Bizi", "Sizi",
-        "Allah", "Ey", "Ah", "Oh", "Bak", "Gel", "Git", "Dur", "Sus", "İyi", "Kötü",
+        "Ve", "Ama", "Fakat", "Ancak", "Eğer", "Çünkü", "Ben", "Sen", "Biz", "Siz", "Onlar", "Bu",
+        "Şu", "Bir", "Her", "Hiç", "Ne", "Kim", "Neden", "Nasıl", "Nerede", "Evet", "Hayır", "Yok",
+        "Var", "Artık", "Şimdi", "Sonra", "Önce", "Burada", "Orada", "Tüm", "Bütün", "Lakin",
+        "Hadi", "İşte", "Beni", "Seni", "Bana", "Sana", "Bizi", "Sizi", "Allah", "Ey", "Ah", "Oh",
+        "Bak", "Gel", "Git", "Dur", "Sus", "İyi", "Kötü",
     ];
     let mut counts: HashMap<String, usize> = HashMap::new();
 
@@ -466,9 +469,7 @@ pub fn extract_episode_entities(texts: &[&str], actors: &[Option<&str>]) -> Vec<
         let words: Vec<&str> = line
             .split_whitespace()
             .map(|w| {
-                w.trim_matches(|c: char| {
-                    !c.is_alphabetic() && c != '\'' && c != '’' && c != '-'
-                })
+                w.trim_matches(|c: char| !c.is_alphabetic() && c != '\'' && c != '’' && c != '-')
             })
             .filter(|w| !w.is_empty())
             .collect();
@@ -487,8 +488,22 @@ pub fn extract_episode_entities(texts: &[&str], actors: &[Option<&str>]) -> Vec<
             let next_title = words.get(wi + 1).copied().unwrap_or("");
             let is_title_bigram = matches!(
                 next_title.split(['\'', '’']).next().unwrap_or(""),
-                "Bey" | "Paşa" | "Hatun" | "Sultan" | "Han" | "Alp" | "Gazi" | "Şah" | "Ağa"
-                    | "Efendi" | "Hoca" | "Şeyh" | "Kral" | "İmparator" | "Obası" | "Kalesi"
+                "Bey"
+                    | "Paşa"
+                    | "Hatun"
+                    | "Sultan"
+                    | "Han"
+                    | "Alp"
+                    | "Gazi"
+                    | "Şah"
+                    | "Ağa"
+                    | "Efendi"
+                    | "Hoca"
+                    | "Şeyh"
+                    | "Kral"
+                    | "İmparator"
+                    | "Obası"
+                    | "Kalesi"
             );
             if is_title_bigram {
                 let nt = next_title.split(['\'', '’']).next().unwrap_or(next_title);
@@ -499,10 +514,7 @@ pub fn extract_episode_entities(texts: &[&str], actors: &[Option<&str>]) -> Vec<
         }
     }
 
-    let mut ranked: Vec<(String, usize)> = counts
-        .into_iter()
-        .filter(|(_, c)| *c >= 2)
-        .collect();
+    let mut ranked: Vec<(String, usize)> = counts.into_iter().filter(|(_, c)| *c >= 2).collect();
     ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     ranked.into_iter().take(18).map(|(k, _)| k).collect()
 }
@@ -655,7 +667,9 @@ impl Default for CustomSeriesBible {
             id: "custom-1".to_string(),
             name: "My Custom Series".to_string(),
             whisper_prompt: String::new(),
-            bible_text: "Series: Custom Historical Drama\nCanonical Names (Turkish => Exact Urdu):\n- ".to_string(),
+            bible_text:
+                "Series: Custom Historical Drama\nCanonical Names (Turkish => Exact Urdu):\n- "
+                    .to_string(),
             custom_terms: String::new(),
         }
     }
@@ -699,17 +713,95 @@ pub fn extract_candidate_names(
     existing_custom: &str,
 ) -> Vec<(String, usize)> {
     const HONORIFICS: &[&str] = &[
-        "Paşa", "Bey", "Hatun", "Sultan", "Ağa", "Efendi", "Han", "Gazi", "Şah", "İmparator",
-        "Kral", "Şeyh", "Molla", "Alp", "Voyvoda", "Tekfur",
+        "Paşa",
+        "Bey",
+        "Hatun",
+        "Sultan",
+        "Ağa",
+        "Efendi",
+        "Han",
+        "Gazi",
+        "Şah",
+        "İmparator",
+        "Kral",
+        "Şeyh",
+        "Molla",
+        "Alp",
+        "Voyvoda",
+        "Tekfur",
     ];
     const STOP: &[&str] = &[
-        "Ama", "Ancak", "Artık", "Bana", "Ben", "Beni", "Benim", "Bir", "Biz", "Bize", "Bizi",
-        "Bu", "Bunu", "Burada", "Çok", "Daha", "Değil", "Eğer", "Evet", "Fakat", "Gel", "Hayır",
-        "Hem", "Hep", "Her", "Hiç", "İçin", "İle", "İşte", "Kadar", "Kim", "Lakin", "Müzik",
-        "Nasıl", "Ne", "Neden", "Nerede", "O", "Olan", "Olsun", "Ona", "Onlar", "Onu", "Öyle",
-        "Peki", "Sadece", "Sana", "Sen", "Seni", "Senin", "Siz", "Size", "Sonra", "Şimdi", "Şu",
-        "Tamam", "Tabii", "Tüm", "Var", "Ve", "Veya", "Ya", "Yani", "Yok", "Zaten", "Eyvallah",
-        "Destur", "Allah", "İnşallah", "Maşallah", "Bismillah",
+        "Ama",
+        "Ancak",
+        "Artık",
+        "Bana",
+        "Ben",
+        "Beni",
+        "Benim",
+        "Bir",
+        "Biz",
+        "Bize",
+        "Bizi",
+        "Bu",
+        "Bunu",
+        "Burada",
+        "Çok",
+        "Daha",
+        "Değil",
+        "Eğer",
+        "Evet",
+        "Fakat",
+        "Gel",
+        "Hayır",
+        "Hem",
+        "Hep",
+        "Her",
+        "Hiç",
+        "İçin",
+        "İle",
+        "İşte",
+        "Kadar",
+        "Kim",
+        "Lakin",
+        "Müzik",
+        "Nasıl",
+        "Ne",
+        "Neden",
+        "Nerede",
+        "O",
+        "Olan",
+        "Olsun",
+        "Ona",
+        "Onlar",
+        "Onu",
+        "Öyle",
+        "Peki",
+        "Sadece",
+        "Sana",
+        "Sen",
+        "Seni",
+        "Senin",
+        "Siz",
+        "Size",
+        "Sonra",
+        "Şimdi",
+        "Şu",
+        "Tamam",
+        "Tabii",
+        "Tüm",
+        "Var",
+        "Ve",
+        "Veya",
+        "Ya",
+        "Yani",
+        "Yok",
+        "Zaten",
+        "Eyvallah",
+        "Destur",
+        "Allah",
+        "İnşallah",
+        "Maşallah",
+        "Bismillah",
     ];
 
     let existing_low = format!("{existing_bible}\n{existing_custom}").to_lowercase();
@@ -722,10 +814,7 @@ pub fn extract_candidate_names(
             let clean = words[i]
                 .trim_matches(|c: char| !c.is_alphabetic() && c != '\'' && c != '’' && c != '-');
             let base = clean.split(['\'', '’']).next().unwrap_or(clean);
-            let is_cap = base
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_uppercase());
+            let is_cap = base.chars().next().is_some_and(|c| c.is_uppercase());
             if !is_cap || base.chars().count() < 3 {
                 i += 1;
                 continue;

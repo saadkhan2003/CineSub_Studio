@@ -1,9 +1,9 @@
 use super::glossary_scout::living_series_memory_section;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
-use vellum_core::glossary::SeriesPreset;
 use rune::tok::motion;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use vellum_core::glossary::SeriesPreset;
 
 // ─── Page 5: Glossaries & Custom Series Bibles ───────────────────────────────
 
@@ -40,7 +40,11 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                 .center_y()
                 .radius(17.0)
                 .cursor(Cursor::Pointer)
-                .fill(if active { active_fill } else { Color::TRANSPARENT })
+                .fill(if active {
+                    active_fill
+                } else {
+                    Color::TRANSPARENT
+                })
                 .hover_fill(if active { active_fill } else { p.hover })
                 .motion(motion::SNAPPY)
                 .on_press(move |s: &mut State| {
@@ -95,7 +99,11 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
             .center_y()
             .radius(17.0)
             .cursor(Cursor::Pointer)
-            .fill(if active { active_fill } else { Color::TRANSPARENT })
+            .fill(if active {
+                active_fill
+            } else {
+                Color::TRANSPARENT
+            })
             .hover_fill(if active { active_fill } else { p.hover })
             .motion(motion::SNAPPY)
             .on_press(move |s: &mut State| s.select_custom_bible(Some(cid.clone())))
@@ -115,7 +123,10 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
     }
 
     let editing_custom = s.active_custom_bible.is_some();
-    let prompt_preview = s.series.initial_prompt().unwrap_or("None (General 99-Language Whisper ASR)");
+    let prompt_preview = s
+        .series
+        .initial_prompt()
+        .unwrap_or("None (General 99-Language Whisper ASR)");
     let bible_preview = s.series.llm_context_bible(s.settings.target_lang.code());
     let custom_count = s
         .custom_glossary
@@ -146,7 +157,11 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                     .w_full()
                     .gap(6.0)
                     .center_y()
-                    .child(text("Edit Custom Series Bible").font(p.font_h2()).color(p.fg))
+                    .child(
+                        text("Edit Custom Series Bible")
+                            .font(p.font_h2())
+                            .color(p.fg),
+                    )
                     .child(spacer())
                     .child(
                         ui::button_sm(p, "gl-cb-save", "Save Bible", BtnVariant::Primary)
@@ -178,7 +193,10 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                 text_input(&s.bible_body_input, p.font_body())
                     .key("gl-cb-body")
                     .label("Character bible")
-                    .placeholder("Source term => Exact target canonical spelling...", p.fg_muted)
+                    .placeholder(
+                        "Source term => Exact target canonical spelling...",
+                        p.fg_muted,
+                    )
                     .color(p.fg)
                     .w_full()
                     .h(p.sz(160.0))
@@ -194,7 +212,10 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                 text_input(&s.bible_prompt_input, p.font_mono_sm())
                     .key("gl-cb-prompt")
                     .label("Whisper prompt")
-                    .placeholder("Comma-separated character names, locations & domain terms for Whisper...", p.fg_muted)
+                    .placeholder(
+                        "Comma-separated character names, locations & domain terms for Whisper...",
+                        p.fg_muted,
+                    )
                     .color(p.fg)
                     .w_full()
                     .h(p.sz(62.0))
@@ -432,4 +453,3 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                 ),
         )
 }
-

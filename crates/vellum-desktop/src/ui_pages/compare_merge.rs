@@ -1,8 +1,8 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{CompareFilter, NavPage, State};
+use rune::{Color, El, ScrollSpec, col, el, row, spacer, text};
 use vellum_core::edit::{DiffStatus, DiffTokenKind, MergeSubMode, word_diff};
 use vellum_core::subtitle::format_short_ts;
-use rune::{Color, El, ScrollSpec, col, el, row, spacer, text};
 
 // ─── Page G: Subtitle Edit Feature #3 — Side-by-Side Subtitle Compare & Merge ───
 
@@ -196,7 +196,9 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
 
     if !has_cmp {
         diff_list = diff_list.child(
@@ -264,7 +266,13 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
             let left_ts = row_item
                 .left
                 .as_ref()
-                .map(|c| format!("{} → {}", format_short_ts(c.start_ms), format_short_ts(c.end_ms)))
+                .map(|c| {
+                    format!(
+                        "{} → {}",
+                        format_short_ts(c.start_ms),
+                        format_short_ts(c.end_ms)
+                    )
+                })
                 .unwrap_or_else(|| "—".to_string());
             let left_txt = row_item
                 .left
@@ -316,7 +324,10 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
             let right_clone = row_item.right.clone();
             let can_adopt = row_item.status.is_diff() && right_clone.is_some();
 
-            let is_text_diff = matches!(row_item.status, DiffStatus::TextChanged | DiffStatus::BothChanged);
+            let is_text_diff = matches!(
+                row_item.status,
+                DiffStatus::TextChanged | DiffStatus::BothChanged
+            );
             let (left_body, right_body) = if is_text_diff {
                 let (lt, rt) = word_diff(&left_txt, &right_txt);
                 let mut l_wrap = row().w_full().wrap().gap(3.0);
@@ -352,8 +363,16 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
                 (l_wrap, r_wrap)
             } else {
                 (
-                    text(left_txt).font(p.font_body()).color(p.fg).w_full().wrap(),
-                    text(right_txt).font(p.font_body()).color(p.fg).w_full().wrap(),
+                    text(left_txt)
+                        .font(p.font_body())
+                        .color(p.fg)
+                        .w_full()
+                        .wrap(),
+                    text(right_txt)
+                        .font(p.font_body())
+                        .color(p.fg)
+                        .w_full()
+                        .wrap(),
                 )
             };
 
@@ -374,10 +393,11 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
                                     .color(p.fg_muted),
                             ),
                         )
-                        .child(
-                            el().w(p.sz(78.0))
-                                .child(ui::badge(p, row_item.status.label(), badge_var)),
-                        )
+                        .child(el().w(p.sz(78.0)).child(ui::badge(
+                            p,
+                            row_item.status.label(),
+                            badge_var,
+                        )))
                         .child(
                             col()
                                 .grow(1.0)
@@ -400,16 +420,23 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
                                 .gap(4.0)
                                 .center_y()
                                 .child(
-                                    ui::button_sm(p, format!("cmp-play-{}", row_item.row_num), "▶", BtnVariant::Ghost)
-                                        .px(5.0)
-                                        .help("Jump video to this cue and audition in Studio")
-                                        .on_press(move |s: &mut State| {
+                                    ui::button_sm(
+                                        p,
+                                        format!("cmp-play-{}", row_item.row_num),
+                                        "▶",
+                                        BtnVariant::Ghost,
+                                    )
+                                    .px(5.0)
+                                    .help("Jump video to this cue and audition in Studio")
+                                    .on_press(
+                                        move |s: &mut State| {
                                             s.seek_player_ms(jump_ms);
                                             if let Some(i) = left_idx {
                                                 s.select_cue(i);
                                             }
                                             s.page = NavPage::Studio;
-                                        }),
+                                        },
+                                    ),
                                 )
                                 .child(if can_adopt {
                                     let seg_r = right_clone.unwrap();
@@ -419,9 +446,11 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
                                         "← Adopt",
                                         BtnVariant::Outline,
                                     )
-                                    .on_press(move |s: &mut State| {
-                                        s.adopt_compare_cue(left_idx, seg_r.clone())
-                                    })
+                                    .on_press(
+                                        move |s: &mut State| {
+                                            s.adopt_compare_cue(left_idx, seg_r.clone())
+                                        },
+                                    )
                                 } else {
                                     text("✓").font(p.font_mono_sm()).color(p.success)
                                 }),
@@ -455,10 +484,10 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
                 .fill(p.muted)
                 .child(el().w(p.sz(30.0)).child(ui::section_label(p, "#")))
                 .child(el().w(p.sz(78.0)).child(ui::section_label(p, "STATUS")))
-                .child(
-                    el().grow(1.0)
-                        .child(ui::section_label(p, &format!("ACTIVE SUBTITLE ({})", s.segments.len()))),
-                )
+                .child(el().grow(1.0).child(ui::section_label(
+                    p,
+                    &format!("ACTIVE SUBTITLE ({})", s.segments.len()),
+                )))
                 .child(el().grow(1.0).child(ui::section_label(p, &right_hdr)))
                 .child(el().w(p.sz(120.0)).child(ui::section_label(p, "ACTION"))),
         )

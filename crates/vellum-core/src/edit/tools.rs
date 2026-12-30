@@ -100,7 +100,11 @@ pub fn fix_netflix_errors_for_lang(
     target: crate::languages::TargetLanguage,
     check_translation: bool,
 ) -> FixSummary {
-    fix_netflix_errors_with_cps(segments, (target.netflix_max_cps() - 0.5).max(3.5), check_translation)
+    fix_netflix_errors_with_cps(
+        segments,
+        (target.netflix_max_cps() - 0.5).max(3.5),
+        check_translation,
+    )
 }
 
 fn fix_netflix_errors_with_cps(
@@ -207,7 +211,11 @@ pub fn recalculate_optimal_duration(
 }
 
 /// Applies strict `[min_ms, max_ms]` duration limits to all cues.
-pub fn apply_duration_limits(segments: &mut [TranscriptSegment], min_ms: i64, max_ms: i64) -> usize {
+pub fn apply_duration_limits(
+    segments: &mut [TranscriptSegment],
+    min_ms: i64,
+    max_ms: i64,
+) -> usize {
     let len = segments.len();
     let mut changed = 0usize;
     for i in 0..len {
@@ -511,12 +519,8 @@ pub fn remove_formatting_tags(segments: &mut [TranscriptSegment]) -> usize {
 pub fn split_long_cues(segments: &mut Vec<TranscriptSegment>, max_chars: usize) -> usize {
     let orig_len = segments.len();
     // First slice any long multi-phrase music cues cleanly on sentences/commas/words
-    let pre_sliced = crate::music::slice_music_segments(
-        std::mem::take(segments),
-        None,
-        0,
-        max_chars,
-    );
+    let pre_sliced =
+        crate::music::slice_music_segments(std::mem::take(segments), None, 0, max_chars);
     let music_splits = pre_sliced.len().saturating_sub(orig_len);
     let limit = max_chars.clamp(24, 96) * 2;
     let mut out = Vec::with_capacity(pre_sliced.len());
@@ -535,8 +539,8 @@ pub fn split_long_cues(segments: &mut Vec<TranscriptSegment>, max_chars: usize) 
         let mid_w = words.len() / 2;
         let (p1, p2) =
             crate::subtitle::clean_split_pair(&words[..mid_w].join(" "), &words[mid_w..].join(" "));
-        let ratio = (p1.chars().count() as f64)
-            / (p1.chars().count() + p2.chars().count()).max(1) as f64;
+        let ratio =
+            (p1.chars().count() as f64) / (p1.chars().count() + p2.chars().count()).max(1) as f64;
         let dur = (seg.end_ms - seg.start_ms).max(600);
         let mid_ms = seg.start_ms + ((dur as f64) * ratio).round() as i64;
         let first = TranscriptSegment {
@@ -681,7 +685,9 @@ impl SortCriteria {
 pub fn sort_segments(segments: &mut [TranscriptSegment], by: SortCriteria) {
     match by {
         SortCriteria::StartTime => segments.sort_by_key(|s| (s.start_ms, s.end_ms)),
-        SortCriteria::Duration => segments.sort_by_key(|s| std::cmp::Reverse(s.end_ms - s.start_ms)),
+        SortCriteria::Duration => {
+            segments.sort_by_key(|s| std::cmp::Reverse(s.end_ms - s.start_ms))
+        }
         SortCriteria::CharLength => {
             segments.sort_by_key(|s| std::cmp::Reverse(s.text.chars().count()))
         }
@@ -805,20 +811,19 @@ pub fn apply_multiple_replace_script(
         if pat.is_empty() {
             continue;
         }
-        total_hits += find_and_replace_regex(
-            segments,
-            pat,
-            rhs,
-            use_regex,
-            false,
-            include_translations,
-        )?;
+        total_hits +=
+            find_and_replace_regex(segments, pat, rhs, use_regex, false, include_translations)?;
         rules_run += 1;
     }
     Ok((rules_run, total_hits))
 }
 
-fn replace_str(haystack: &str, needle: &str, replacement: &str, case_sensitive: bool) -> (String, usize) {
+fn replace_str(
+    haystack: &str,
+    needle: &str,
+    replacement: &str,
+    case_sensitive: bool,
+) -> (String, usize) {
     if case_sensitive {
         let count = haystack.matches(needle).count();
         if count == 0 {
@@ -929,7 +934,13 @@ pub fn save_auto_backup(segments: &[TranscriptSegment], label: &str) -> Result<P
     std::fs::create_dir_all(&dir)?;
     let safe: String = label
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .take(40)
         .collect();
     let secs = std::time::SystemTime::now()
@@ -975,7 +986,6 @@ pub fn restore_latest_backup() -> Result<(PathBuf, Vec<TranscriptSegment>)> {
     let segs: Vec<TranscriptSegment> = serde_json::from_str(&raw)?;
     Ok((latest, segs))
 }
-
 
 #[allow(dead_code)]
 pub fn preview_wrapped_cue(seg: &TranscriptSegment, max_chars: usize) -> String {
@@ -1032,11 +1042,16 @@ pub fn auto_sync_subtitles_to_peaks(
         return (0, 0.0);
     }
 
-    let max_shift_bins = ((max_offset_s.clamp(0.5, 30.0) / step_s).round() as isize).min(bins as isize / 2);
+    let max_shift_bins =
+        ((max_offset_s.clamp(0.5, 30.0) / step_s).round() as isize).min(bins as isize / 2);
     let mut best_shift: isize = 0;
     let mut best_score = f64::NEG_INFINITY;
     let mut zero_score = 0.0_f64;
-    let total_w: f64 = sub_bins.iter().map(|(_, w)| *w as f64).sum::<f64>().max(1.0);
+    let total_w: f64 = sub_bins
+        .iter()
+        .map(|(_, w)| *w as f64)
+        .sum::<f64>()
+        .max(1.0);
 
     for shift in -max_shift_bins..=max_shift_bins {
         let mut acc = 0.0_f64;
@@ -1057,7 +1072,8 @@ pub fn auto_sync_subtitles_to_peaks(
     }
 
     let offset_ms = (best_shift as i64) * 50;
-    let conf = ((best_score - zero_score).max(0.0) + best_score.max(0.0) * 0.65).clamp(0.0, 1.0) as f32;
+    let conf =
+        ((best_score - zero_score).max(0.0) + best_score.max(0.0) * 0.65).clamp(0.0, 1.0) as f32;
     if offset_ms != 0 {
         for seg in segments.iter_mut() {
             seg.start_ms = (seg.start_ms + offset_ms).max(0);
@@ -1102,4 +1118,3 @@ mod casing_tests {
         assert_eq!(tr[0].text, "İSTANBUL VE İZMİR ŞEHRİNDE");
     }
 }
-

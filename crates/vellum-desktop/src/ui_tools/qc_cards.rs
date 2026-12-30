@@ -1,10 +1,10 @@
 use super::controls::qc_stat_row;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
+use rune::{Cursor, El, ScrollSpec, col, row, text};
 use vellum_core::edit::SortCriteria;
 use vellum_core::subtitle::format_short_ts;
 use vellum_core::translate::ProofreadScope;
-use rune::{Cursor, El, ScrollSpec, col, row, text};
 
 pub(crate) struct QcCardSet {
     pub missing_speech: El,
@@ -34,7 +34,9 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
         .w_full()
         .max_h(p.sz(168.0))
         .gap(4.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
     if !has_media {
         gaps_col = gaps_col.child(
             text("Load a video or audio file (with decoded waveform peaks) to scan for missing speech.")
@@ -237,9 +239,14 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
                     .on_press(|s: &mut State| s.start_rescue_transcribe_selection()),
                 )
                 .child(if !idle && s.ai_cancel.is_some() && !s.ai_running {
-                    ui::button_sm(p, "eqc-gap-rescue-stop", "Stop Rescue", BtnVariant::Destructive)
-                        .grow(1.0)
-                        .on_press(|s: &mut State| s.cancel_ai_job())
+                    ui::button_sm(
+                        p,
+                        "eqc-gap-rescue-stop",
+                        "Stop Rescue",
+                        BtnVariant::Destructive,
+                    )
+                    .grow(1.0)
+                    .on_press(|s: &mut State| s.cancel_ai_job())
                 } else {
                     ui::button_sm(
                         p,
@@ -284,7 +291,11 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
         .child(ui::progress_bar(
             p,
             pass_frac,
-            if qc.total_issues == 0 { p.success } else { p.warning },
+            if qc.total_issues == 0 {
+                p.success
+            } else {
+                p.warning
+            },
             5.0,
         ))
         .child(
@@ -339,7 +350,11 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
                         p,
                         "tl-fix-common",
                         "Fix Common Errors",
-                        if has_cues { BtnVariant::Primary } else { BtnVariant::Disabled },
+                        if has_cues {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.apply_fix_common_errors()),
@@ -349,7 +364,11 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
                         p,
                         "tl-fix-nf",
                         "Fix Netflix QC",
-                        if has_cues { BtnVariant::AccentSoft } else { BtnVariant::Disabled },
+                        if has_cues {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.apply_fix_netflix_errors()),
@@ -566,9 +585,12 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
         }
         if audit.issues.len() > 5 {
             audit_issues_col = audit_issues_col.child(
-                text(format!("+ {} more issue(s) across episode", audit.issues.len() - 5))
-                    .font(p.font_micro())
-                    .color(p.fg_muted),
+                text(format!(
+                    "+ {} more issue(s) across episode",
+                    audit.issues.len() - 5
+                ))
+                .font(p.font_micro())
+                .color(p.fg_muted),
             );
         }
     }
@@ -699,4 +721,3 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
         sort_backup: sort_backup_card,
     }
 }
-

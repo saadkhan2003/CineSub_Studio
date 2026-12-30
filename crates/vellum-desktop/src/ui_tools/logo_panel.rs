@@ -1,8 +1,8 @@
 use super::controls::{kv_line, visual_number_control};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
-use vellum_core::edit::{LogoPlacementMode, LogoPosition, LogoSizeMode};
 use rune::{El, col, el, row, text, text_input};
+use vellum_core::edit::{LogoPlacementMode, LogoPosition, LogoSizeMode};
 
 // ─── Style Sub-Tab 1: Pixel-Exact & Flexible Logo / Watermark Studio ─────────
 
@@ -28,7 +28,11 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 p,
                 format!("lg-mode-{}", m.label()),
                 m.label(),
-                if active { BtnVariant::Primary } else { BtnVariant::Outline },
+                if active {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .grow(1.0)
             .on_press(move |s: &mut State| {
@@ -37,8 +41,10 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 let (cx, cy, cw, ch) = s.settings.logo.resolve_rect(cvw, cvh, s.logo_aspect);
                 s.settings.logo.x_px = cx;
                 s.settings.logo.y_px = cy;
-                s.settings.logo.x_pct = (cx as f32 / (cvw as i32 - cw as i32).max(1) as f32 * 100.0).clamp(0.0, 100.0);
-                s.settings.logo.y_pct = (cy as f32 / (cvh as i32 - ch as i32).max(1) as f32 * 100.0).clamp(0.0, 100.0);
+                s.settings.logo.x_pct =
+                    (cx as f32 / (cvw as i32 - cw as i32).max(1) as f32 * 100.0).clamp(0.0, 100.0);
+                s.settings.logo.y_pct =
+                    (cy as f32 / (cvh as i32 - ch as i32).max(1) as f32 * 100.0).clamp(0.0, 100.0);
                 s.settings.logo.placement_mode = m;
                 s.sync_logo_inputs_from_settings();
                 s.settings_dirty = true;
@@ -58,7 +64,11 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                     p,
                     format!("lg-pos-{}", pos.short_label()),
                     pos.short_label(),
-                    if active { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                    if active {
+                        BtnVariant::AccentSoft
+                    } else {
+                        BtnVariant::Outline
+                    },
                 )
                 .grow(1.0)
                 .on_press(move |s: &mut State| {
@@ -85,7 +95,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Edge Margin",
                 "",
                 visual_number_control(
-                    s, p, "lg-mgn-st", ("Edge margin", "px"), s.settings.logo.margin_px as f64, lg_def.margin_px as f64, 0.0..=400.0, 2.0,
+                    s,
+                    p,
+                    "lg-mgn-st",
+                    ("Edge margin", "px"),
+                    s.settings.logo.margin_px as f64,
+                    lg_def.margin_px as f64,
+                    0.0..=400.0,
+                    2.0,
                     |s, value| {
                         s.settings.logo.margin_px = value as _;
                         s.settings_dirty = true;
@@ -98,7 +115,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Offset X",
                 "",
                 visual_number_control(
-                    s, p, "lg-ox", ("Horizontal offset", "px"), s.settings.logo.offset_x_px as f64, lg_def.offset_x_px as f64, -1920.0..=1920.0, 2.0,
+                    s,
+                    p,
+                    "lg-ox",
+                    ("Horizontal offset", "px"),
+                    s.settings.logo.offset_x_px as f64,
+                    lg_def.offset_x_px as f64,
+                    -1920.0..=1920.0,
+                    2.0,
                     |s, value| {
                         s.settings.logo.offset_x_px = value as _;
                         s.settings_dirty = true;
@@ -111,7 +135,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Offset Y",
                 "",
                 visual_number_control(
-                    s, p, "lg-oy", ("Vertical offset", "px"), s.settings.logo.offset_y_px as f64, lg_def.offset_y_px as f64, -1080.0..=1080.0, 2.0,
+                    s,
+                    p,
+                    "lg-oy",
+                    ("Vertical offset", "px"),
+                    s.settings.logo.offset_y_px as f64,
+                    lg_def.offset_y_px as f64,
+                    -1080.0..=1080.0,
+                    2.0,
                     |s, value| {
                         s.settings.logo.offset_y_px = value as _;
                         s.settings_dirty = true;
@@ -220,7 +251,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Horizontal X %",
                 "",
                 visual_number_control(
-                    s, p, "lg-xp", ("Horizontal position", "%"), s.settings.logo.x_pct as f64, lg_def.x_pct as f64, 0.0..=100.0, 1.0,
+                    s,
+                    p,
+                    "lg-xp",
+                    ("Horizontal position", "%"),
+                    s.settings.logo.x_pct as f64,
+                    lg_def.x_pct as f64,
+                    0.0..=100.0,
+                    1.0,
                     |s, value| {
                         s.settings.logo.x_pct = value as _;
                         s.settings_dirty = true;
@@ -233,7 +271,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Vertical Y %",
                 "",
                 visual_number_control(
-                    s, p, "lg-yp", ("Vertical position", "%"), s.settings.logo.y_pct as f64, lg_def.y_pct as f64, 0.0..=100.0, 1.0,
+                    s,
+                    p,
+                    "lg-yp",
+                    ("Vertical position", "%"),
+                    s.settings.logo.y_pct as f64,
+                    lg_def.y_pct as f64,
+                    0.0..=100.0,
+                    1.0,
                     |s, value| {
                         s.settings.logo.y_pct = value as _;
                         s.settings_dirty = true;
@@ -249,12 +294,19 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Width (% of Video)",
             "",
             visual_number_control(
-                    s, p, "lg-scp", ("Logo width", "%"), s.settings.logo.scale_pct as f64, lg_def.scale_pct as f64, 2.0..=80.0, 1.0,
-                    |s, value| {
-                        s.settings.logo.scale_pct = value as _;
-                        s.settings_dirty = true;
-                    },
-                ),
+                s,
+                p,
+                "lg-scp",
+                ("Logo width", "%"),
+                s.settings.logo.scale_pct as f64,
+                lg_def.scale_pct as f64,
+                2.0..=80.0,
+                1.0,
+                |s, value| {
+                    s.settings.logo.scale_pct = value as _;
+                    s.settings_dirty = true;
+                },
+            ),
         ),
         LogoSizeMode::ExactPixels => col()
             .w_full()
@@ -345,7 +397,11 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
         .child(
             text(format!("{logo_name} · Drag directly on video!"))
                 .font(p.font_micro())
-                .color(if s.logo_pixels.is_some() { p.accent } else { p.fg_muted }),
+                .color(if s.logo_pixels.is_some() {
+                    p.accent
+                } else {
+                    p.fg_muted
+                }),
         )
         .child(kv_line(
             p,
@@ -392,7 +448,8 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                         )
                         .on_press(|s: &mut State| {
                             let (cvw, cvh) = s.video_size;
-                            let (_, _, cw, ch) = s.settings.logo.resolve_rect(cvw, cvh, s.logo_aspect);
+                            let (_, _, cw, ch) =
+                                s.settings.logo.resolve_rect(cvw, cvh, s.logo_aspect);
                             s.settings.logo.width_px = cw;
                             s.settings.logo.height_px = ch;
                             s.settings.logo.size_mode = LogoSizeMode::ExactPixels;
@@ -411,7 +468,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Opacity",
             "",
             visual_number_control(
-                s, p, "lg-op-st", ("Logo opacity", "%"), s.settings.logo.opacity_pct as f64, lg_def.opacity_pct as f64, 10.0..=100.0, 1.0,
+                s,
+                p,
+                "lg-op-st",
+                ("Logo opacity", "%"),
+                s.settings.logo.opacity_pct as f64,
+                lg_def.opacity_pct as f64,
+                10.0..=100.0,
+                1.0,
                 |s, value| {
                     s.settings.logo.opacity_pct = value as _;
                     s.settings_dirty = true;
@@ -424,7 +488,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Rotation (°)",
             "Live preview & MP4 burn",
             visual_number_control(
-                s, p, "lg-rot-st", ("Logo rotation", "°"), s.settings.logo.rotation_deg as f64, lg_def.rotation_deg as f64, -180.0..=180.0, 1.0,
+                s,
+                p,
+                "lg-rot-st",
+                ("Logo rotation", "°"),
+                s.settings.logo.rotation_deg as f64,
+                lg_def.rotation_deg as f64,
+                -180.0..=180.0,
+                1.0,
                 |s, value| {
                     s.settings.logo.rotation_deg = value as _;
                     s.settings_dirty = true;
@@ -488,7 +559,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Fade-In (ms)",
             "Smooth alpha ramp",
             visual_number_control(
-                s, p, "lg-fi-st", ("Fade-in", "ms"), s.settings.logo.fade_in_ms as f64, lg_def.fade_in_ms as f64, 0.0..=5000.0, 100.0,
+                s,
+                p,
+                "lg-fi-st",
+                ("Fade-in", "ms"),
+                s.settings.logo.fade_in_ms as f64,
+                lg_def.fade_in_ms as f64,
+                0.0..=5000.0,
+                100.0,
                 |s, v| {
                     s.settings.logo.fade_in_ms = v as u32;
                     s.settings_dirty = true;
@@ -501,7 +579,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Fade-Out (ms)",
             "Smooth exit ramp",
             visual_number_control(
-                s, p, "lg-fo-st", ("Fade-out", "ms"), s.settings.logo.fade_out_ms as f64, lg_def.fade_out_ms as f64, 0.0..=5000.0, 100.0,
+                s,
+                p,
+                "lg-fo-st",
+                ("Fade-out", "ms"),
+                s.settings.logo.fade_out_ms as f64,
+                lg_def.fade_out_ms as f64,
+                0.0..=5000.0,
+                100.0,
                 |s, v| {
                     s.settings.logo.fade_out_ms = v as u32;
                     s.settings_dirty = true;
@@ -543,12 +628,20 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                                 .child(ui::badge(
                                     p,
                                     format!("L{}", ei + 2),
-                                    if ex.enabled { BadgeVariant::Accent } else { BadgeVariant::Secondary },
+                                    if ex.enabled {
+                                        BadgeVariant::Accent
+                                    } else {
+                                        BadgeVariant::Secondary
+                                    },
                                 ))
                                 .child(
                                     text(format!("{nm} · {}%", ex.scale_pct))
                                         .font(p.font_micro())
-                                        .color(if ex.enabled { p.fg_secondary } else { p.fg_muted })
+                                        .color(if ex.enabled {
+                                            p.fg_secondary
+                                        } else {
+                                            p.fg_muted
+                                        })
                                         .grow(1.0)
                                         .min_w(0.0),
                                 )
@@ -557,15 +650,24 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                                         p,
                                         format!("lg-ex-en-{ei}"),
                                         if ex.enabled { "ON" } else { "OFF" },
-                                        if ex.enabled { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                                        if ex.enabled {
+                                            BtnVariant::AccentSoft
+                                        } else {
+                                            BtnVariant::Outline
+                                        },
                                     )
                                     .px(5.0)
                                     .on_press(move |s: &mut State| s.toggle_extra_logo_enabled(ei)),
                                 )
                                 .child(
-                                    ui::button_sm(p, format!("lg-ex-rm-{ei}"), "×", BtnVariant::Ghost)
-                                        .px(4.0)
-                                        .on_press(move |s: &mut State| s.remove_extra_logo_slot(ei)),
+                                    ui::button_sm(
+                                        p,
+                                        format!("lg-ex-rm-{ei}"),
+                                        "×",
+                                        BtnVariant::Ghost,
+                                    )
+                                    .px(4.0)
+                                    .on_press(move |s: &mut State| s.remove_extra_logo_slot(ei)),
                                 ),
                         )
                         .child(
@@ -574,10 +676,15 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                                 .gap(4.0)
                                 .center_y()
                                 .child(
-                                    ui::button_sm(p, format!("lg-ex-img-{ei}"), "Img", BtnVariant::Outline)
-                                        .px(6.0)
-                                        .help("Choose PNG/WebP/SVG image for this watermark layer")
-                                        .on_press(move |s: &mut State| s.pick_extra_logo_image(ei)),
+                                    ui::button_sm(
+                                        p,
+                                        format!("lg-ex-img-{ei}"),
+                                        "Img",
+                                        BtnVariant::Outline,
+                                    )
+                                    .px(6.0)
+                                    .help("Choose PNG/WebP/SVG image for this watermark layer")
+                                    .on_press(move |s: &mut State| s.pick_extra_logo_image(ei)),
                                 )
                                 .child(
                                     ui::button_sm(
@@ -591,16 +698,30 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                                     .on_press(move |s: &mut State| s.cycle_extra_logo_position(ei)),
                                 )
                                 .child(
-                                    ui::button_sm(p, format!("lg-ex-sm-{ei}"), "−", BtnVariant::Outline)
-                                        .px(6.0)
-                                        .help("Decrease layer size")
-                                        .on_press(move |s: &mut State| s.adjust_extra_logo_scale(ei, -2)),
+                                    ui::button_sm(
+                                        p,
+                                        format!("lg-ex-sm-{ei}"),
+                                        "−",
+                                        BtnVariant::Outline,
+                                    )
+                                    .px(6.0)
+                                    .help("Decrease layer size")
+                                    .on_press(
+                                        move |s: &mut State| s.adjust_extra_logo_scale(ei, -2),
+                                    ),
                                 )
                                 .child(
-                                    ui::button_sm(p, format!("lg-ex-sp-{ei}"), "+", BtnVariant::Outline)
-                                        .px(6.0)
-                                        .help("Increase layer size")
-                                        .on_press(move |s: &mut State| s.adjust_extra_logo_scale(ei, 2)),
+                                    ui::button_sm(
+                                        p,
+                                        format!("lg-ex-sp-{ei}"),
+                                        "+",
+                                        BtnVariant::Outline,
+                                    )
+                                    .px(6.0)
+                                    .help("Increase layer size")
+                                    .on_press(
+                                        move |s: &mut State| s.adjust_extra_logo_scale(ei, 2),
+                                    ),
                                 ),
                         ),
                 );
@@ -641,9 +762,14 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                         .gap(4.0)
                         .center_y()
                         .child(
-                            ui::button_sm(p, format!("lg-pre-ap-{pi}"), pre.name.clone(), BtnVariant::Outline)
-                                .grow(1.0)
-                                .on_press(move |s: &mut State| s.apply_named_logo_preset(pi)),
+                            ui::button_sm(
+                                p,
+                                format!("lg-pre-ap-{pi}"),
+                                pre.name.clone(),
+                                BtnVariant::Outline,
+                            )
+                            .grow(1.0)
+                            .on_press(move |s: &mut State| s.apply_named_logo_preset(pi)),
                         )
                         .child(
                             ui::button_sm(p, format!("lg-pre-dl-{pi}"), "×", BtnVariant::Ghost)
@@ -654,4 +780,3 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             pre_col
         })
 }
-

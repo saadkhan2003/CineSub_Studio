@@ -2,9 +2,9 @@ mod cache;
 mod config;
 mod entity_scout;
 mod pipeline;
-mod transport;
 #[cfg(test)]
 mod tests;
+mod transport;
 
 pub use cache::{
     AiTokenEstimate, TmEntry, TranslationMemory, estimate_ai_job_tokens, estimate_bpe_tokens,

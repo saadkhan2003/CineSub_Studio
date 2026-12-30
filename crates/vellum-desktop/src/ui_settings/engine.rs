@@ -107,11 +107,12 @@ pub(super) fn tab_engine(s: &State, p: &Palette, compact: bool) -> El {
                     "row-use-gpu",
                     "Whisper on GPU",
                     "Vulkan FP16 · Kim_Vocal_2 runs on capped CPU so screen never freezes",
-                    ui::switch_pill(p, "sw-set-gpu", s.settings.use_gpu)
-                        .on_press(|s: &mut State| {
+                    ui::switch_pill(p, "sw-set-gpu", s.settings.use_gpu).on_press(
+                        |s: &mut State| {
                             s.settings.use_gpu = !s.settings.use_gpu;
                             s.settings_dirty = true;
-                        }),
+                        },
+                    ),
                 ))
                 .child(ui::setting_row(
                     p,
@@ -176,21 +177,24 @@ pub(super) fn tab_engine(s: &State, p: &Palette, compact: bool) -> El {
                     "row-dtw",
                     "DTW Alignment",
                     "",
-                    ui::switch_pill(p, "sw-dtw", s.settings.enable_dtw).on_press(|s: &mut State| {
-                        s.settings.enable_dtw = !s.settings.enable_dtw;
-                        s.settings_dirty = true;
-                    }),
+                    ui::switch_pill(p, "sw-dtw", s.settings.enable_dtw).on_press(
+                        |s: &mut State| {
+                            s.settings.enable_dtw = !s.settings.enable_dtw;
+                            s.settings_dirty = true;
+                        },
+                    ),
                 ))
                 .child(ui::setting_row(
                     p,
                     "row-quiet-logs",
                     "Quiet Logs",
                     "",
-                    ui::switch_pill(p, "sw-quiet", s.settings.quiet_logs)
-                        .on_press(|s: &mut State| {
+                    ui::switch_pill(p, "sw-quiet", s.settings.quiet_logs).on_press(
+                        |s: &mut State| {
                             s.settings.quiet_logs = !s.settings.quiet_logs;
                             s.settings_dirty = true;
-                        }),
+                        },
+                    ),
                 )),
         )
 }
@@ -363,4 +367,3 @@ pub(super) fn tab_audio_vad(s: &State, p: &Palette, compact: bool) -> El {
                 )),
         )
 }
-

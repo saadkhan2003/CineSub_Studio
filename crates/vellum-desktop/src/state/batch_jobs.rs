@@ -1,12 +1,10 @@
 use super::{BgMessage, JobStatus, NavPage, QueueItem, QueueItemStatus, State};
-use vellum_core::edit::{burn_subtitles_and_logo_with_render_options, default_burn_mp4_path};
-use vellum_core::subtitle::{
-    BurnTrackMode, parse_any_subtitle, write_translated_srt_with_wrap,
-};
-use vellum_core::translate::{TranslateConfig, proofread_and_translate_segments};
-use vellum_core::{PipelineRequest, ProgressEvent, run_pipeline};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
+use vellum_core::edit::{burn_subtitles_and_logo_with_render_options, default_burn_mp4_path};
+use vellum_core::subtitle::{BurnTrackMode, parse_any_subtitle, write_translated_srt_with_wrap};
+use vellum_core::translate::{TranslateConfig, proofread_and_translate_segments};
+use vellum_core::{PipelineRequest, ProgressEvent, run_pipeline};
 
 impl State {
     pub fn enqueue_paths(&mut self, paths: &[PathBuf]) {
@@ -130,21 +128,29 @@ impl State {
         }
     }
 
-
     pub fn start_batch_queue(&mut self) {
         if self.is_running() {
             return;
         }
         self.sync_text_settings();
-        if self.queue.iter().any(|q| matches!(q.status, QueueItemStatus::Pending | QueueItemStatus::Failed(_)))
-            && !self.check_transcription_setup()
+        if self.queue.iter().any(|q| {
+            matches!(
+                q.status,
+                QueueItemStatus::Pending | QueueItemStatus::Failed(_)
+            )
+        }) && !self.check_transcription_setup()
         {
             return;
         }
         let pending_jobs: Vec<(u64, PipelineRequest, TranslateConfig)> = self
             .queue
             .iter()
-            .filter(|q| matches!(q.status, QueueItemStatus::Pending | QueueItemStatus::Failed(_)))
+            .filter(|q| {
+                matches!(
+                    q.status,
+                    QueueItemStatus::Pending | QueueItemStatus::Failed(_)
+                )
+            })
             .map(|q| {
                 (
                     q.id,
@@ -199,9 +205,12 @@ impl State {
         let chain_desc = chain_steps.join(" → ");
 
         self.queue_running = true;
-        self.queue_paused.store(false, std::sync::atomic::Ordering::Relaxed);
-        self.queue_skip_current.store(false, std::sync::atomic::Ordering::Relaxed);
-        self.queue_cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        self.queue_paused
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        self.queue_skip_current
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        self.queue_cancel
+            .store(false, std::sync::atomic::Ordering::Relaxed);
         let queue_paused = Arc::clone(&self.queue_paused);
         let queue_skip = Arc::clone(&self.queue_skip_current);
         let queue_cancel = Arc::clone(&self.queue_cancel);
@@ -260,8 +269,7 @@ impl State {
                 });
                 notify();
 
-                let separate =
-                    req.vocal_mode == vellum_core::VocalIsolationMode::FullVocals;
+                let separate = req.vocal_mode == vellum_core::VocalIsolationMode::FullVocals;
                 let res = run_pipeline(&req, |ev| {
                     match &ev {
                         ProgressEvent::VocalSeparation { done, total, .. } => {
@@ -314,13 +322,15 @@ impl State {
                                     stage: format!("Scout {} new name(s)", cands.len()),
                                 });
                                 notify();
-                                if let Ok(learned) = vellum_core::translate::resolve_entities_with_ai(
-                                    &cands,
-                                    &tr_cfg,
-                                    "",
-                                    Some(queue_cancel.as_ref()),
-                                    |_| {},
-                                ) {
+                                if let Ok(learned) =
+                                    vellum_core::translate::resolve_entities_with_ai(
+                                        &cands,
+                                        &tr_cfg,
+                                        "",
+                                        Some(queue_cancel.as_ref()),
+                                        |_| {},
+                                    )
+                                {
                                     for ent in learned {
                                         mem.upsert_entity(ent);
                                     }
@@ -349,7 +359,10 @@ impl State {
                                     let _ = tx_ai.send(BgMessage::QueueItemProgress {
                                         id,
                                         progress: p,
-                                        stage: format!("AI {done_c}/{tot_c} ({})", tr_cfg.target.code()),
+                                        stage: format!(
+                                            "AI {done_c}/{tot_c} ({})",
+                                            tr_cfg.target.code()
+                                        ),
                                     });
                                     notify();
                                 },
@@ -367,7 +380,8 @@ impl State {
                                     }
                                 }
                                 if watch_auto_qc {
-                                    let _ = vellum_core::edit::fix_netflix_errors(&mut done.segments);
+                                    let _ =
+                                        vellum_core::edit::fix_netflix_errors(&mut done.segments);
                                 }
                                 if let Ok(p) = write_translated_srt_with_wrap(
                                     &done.segments,
@@ -460,5 +474,4 @@ impl State {
             notify();
         });
     }
-
 }

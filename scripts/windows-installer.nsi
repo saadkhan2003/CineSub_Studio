@@ -1,8 +1,8 @@
-; Vellum — Enterprise Windows NSIS Installer (Modern UI 2)
+; Vellum — Windows NSIS Installer (Modern UI 2)
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "2.0.6"
+  !define APP_VERSION "2.1.0"
 !endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "dist\win-stage"

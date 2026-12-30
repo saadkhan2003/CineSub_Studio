@@ -14,7 +14,13 @@ pub fn write_ass(
     bilingual: bool,
     max_chars: usize,
 ) -> Result<()> {
-    write_ass_styled(segments, path, bilingual, max_chars, &AssStyleConfig::default())
+    write_ass_styled(
+        segments,
+        path,
+        bilingual,
+        max_chars,
+        &AssStyleConfig::default(),
+    )
 }
 
 /// Writes cinema-styled SubStation Alpha (`.ass`) subtitles with full ASSA styling,
@@ -158,7 +164,11 @@ pub(super) fn build_ass_script(
     }
 
     let layout_fitted = fit_ass_event_widths(&mut events, style)?;
-    let wrap_tag = if layout_fitted || style.single_line { r"\q2" } else { "" };
+    let wrap_tag = if layout_fitted || style.single_line {
+        r"\q2"
+    } else {
+        ""
+    };
 
     // Apply custom multi-line spacing (`line_spacing_px != 0`) by measuring libass's exact
     // native line advance and splitting wrapped cues into positioned single-line sub-events.
@@ -168,7 +178,11 @@ pub(super) fn build_ass_script(
 
     let has_box = style.border_style.is_box();
     let offset = style.position_offset();
-    if has_box || offset != (0, 0) || style.line_spacing_px != 0 || style.effect == AssEffect::SlideUp {
+    if has_box
+        || offset != (0, 0)
+        || style.line_spacing_px != 0
+        || style.effect == AssEffect::SlideUp
+    {
         let mut measuring = box_text_style(style);
         measuring.angle = 0.0;
         let mut layout = ass_header(&measuring)?;
@@ -202,7 +216,10 @@ pub(super) fn build_ass_script(
                 if style.text_outline_in_box
                     && (style.shadow_x.abs() > 0.05 || style.shadow_y.abs() > 0.05)
                 {
-                    t.push_str(&format!("\\xshad{:.1}\\yshad{:.1}", style.shadow_x, style.shadow_y));
+                    t.push_str(&format!(
+                        "\\xshad{:.1}\\yshad{:.1}",
+                        style.shadow_x, style.shadow_y
+                    ));
                 }
                 t
             } else {
@@ -573,7 +590,8 @@ fn box_text_anchor(style: &AssStyleConfig, event: &AssEvent) -> (i32, i32) {
     let mr = style.margin_r as i32;
     let mut mv = style.margin_v as i32;
     let track_step = (style.font_size as i32 + style.bilingual_gap_px).max(12);
-    let tr_step = (ass_event_font_size(style, "Translation") as i32 + style.bilingual_gap_px).max(12);
+    let tr_step =
+        (ass_event_font_size(style, "Translation") as i32 + style.bilingual_gap_px).max(12);
     if event.style == "Translation" && !style.translation_below {
         mv += track_step;
     } else if event.style != "Translation" && style.translation_below && event.style != "Box" {
@@ -657,12 +675,8 @@ fn apply_custom_line_spacing(
             probe_count += 1;
         }
     }
-    let measured = ass_render::measure(
-        probe,
-        (0..probe_count).map(|i| i as i64 * 1000),
-        ASS_SIZE,
-    )
-    .ok();
+    let measured =
+        ass_render::measure(probe, (0..probe_count).map(|i| i as i64 * 1000), ASS_SIZE).ok();
 
     let fallback_step = ((style.font_size as f32) * 0.85).round().max(24.0) as i32;
     let mut steps: std::collections::HashMap<usize, i32> = std::collections::HashMap::new();
@@ -737,7 +751,10 @@ fn keep_subtitle_on_screen(rect: ass_render::Bounds, style: &AssStyleConfig) -> 
     }
     let (px, py) = if style.border_style.is_box() {
         let border = style.box_border_px.ceil() as i32;
-        (style.box_pad_x as i32 + border, style.box_pad_y as i32 + border)
+        (
+            style.box_pad_x as i32 + border,
+            style.box_pad_y as i32 + border,
+        )
     } else {
         let outline = style.outline_width.ceil() as i32;
         (outline, outline)
@@ -789,14 +806,12 @@ fn write_ass_text(
     } else {
         String::new()
     };
-    let speaker_color = if style.color_code_speakers
-        && event.style != "Music"
-        && !event.actor.trim().is_empty()
-    {
-        crate::speaker::speaker_ass_color_tag(&event.actor)
-    } else {
-        String::new()
-    };
+    let speaker_color =
+        if style.color_code_speakers && event.style != "Music" && !event.actor.trim().is_empty() {
+            crate::speaker::speaker_ass_color_tag(&event.actor)
+        } else {
+            String::new()
+        };
     ass_dialogue(
         w,
         layer,
@@ -1140,4 +1155,3 @@ fn apply_ass_effect(text: &str, dur_ms: i64, effect: AssEffect, style: &AssStyle
         }
     }
 }
-

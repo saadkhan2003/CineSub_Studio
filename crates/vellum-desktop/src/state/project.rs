@@ -2,16 +2,14 @@ use super::types::{
     RecoverySession, VideoProjectState, clear_recovery_session, save_recovery_session,
     scan_recent_projects, toggle_html_wrap, video_draft_file_path, video_project_file_path,
 };
-use super::{
-    ExportPreviewMode, JobStatus, NavPage, State, StudioViewMode, load_pixels_from_path,
-};
+use super::{ExportPreviewMode, JobStatus, NavPage, State, StudioViewMode, load_pixels_from_path};
 use crate::settings::{AccentColor, AppSettings, ThemeMode};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, mpsc};
+use vellum_core::SystemInfo;
 use vellum_core::edit::{LogoOverlayConfig, remove_formatting_tags};
 use vellum_core::subtitle::{BurnTrackMode, TranscriptSegment};
 use vellum_core::translate::{ProviderPreset, discover_provider_models};
-use vellum_core::SystemInfo;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, mpsc};
 
 impl State {
     // ─── Per-Video Project Isolation (Tier 2 Permanent Save vs Tier 3 Unsaved Draft) ─
@@ -80,7 +78,11 @@ impl State {
         let translated = self
             .segments
             .iter()
-            .filter(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
+            .filter(|s| {
+                s.translation
+                    .as_deref()
+                    .is_some_and(|t| !t.trim().is_empty())
+            })
             .count();
         let filename = media_path
             .file_name()
@@ -111,7 +113,11 @@ impl State {
                 let translated = self
                     .segments
                     .iter()
-                    .filter(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
+                    .filter(|s| {
+                        s.translation
+                            .as_deref()
+                            .is_some_and(|t| !t.trim().is_empty())
+                    })
                     .count();
                 let filename = media_path
                     .file_name()
@@ -172,7 +178,8 @@ impl State {
         self.settings.extra_logos = current_extra;
         self.settings.blur_masks = current_blur;
         self.series = self.settings.default_series;
-        self.api_endpoint.replace_text(self.settings.api_endpoint.clone());
+        self.api_endpoint
+            .replace_text(self.settings.api_endpoint.clone());
         self.api_model.replace_text(self.settings.api_model.clone());
         self.api_key.replace_text(self.settings.api_key.clone());
         self.whisper_model_input
@@ -192,9 +199,8 @@ impl State {
     }
 
     pub fn refresh_storage_report(&mut self) {
-        self.storage_report = vellum_core::storage::inspect_storage_usage(Some(
-            &self.project_root.join("models"),
-        ));
+        self.storage_report =
+            vellum_core::storage::inspect_storage_usage(Some(&self.project_root.join("models")));
     }
 
     pub fn clean_temp_storage(&mut self) {
@@ -253,7 +259,8 @@ impl State {
                 self.toast = Some(format!("Restored session: {}", sess.filename));
             } else {
                 clear_recovery_session();
-                self.toast = Some("Previous session media file no longer exists on disk.".to_string());
+                self.toast =
+                    Some("Previous session media file no longer exists on disk.".to_string());
             }
         }
     }
@@ -262,7 +269,6 @@ impl State {
         self.recovery_prompt = None;
         clear_recovery_session();
     }
-
 
     pub fn refresh_recent_projects(&mut self) {
         self.recent_projects = scan_recent_projects();
@@ -314,7 +320,8 @@ impl State {
         }
 
         // 2. Reset all per-video state so NOTHING bleeds from the previous video
-        self.input_path.replace_text(path.to_string_lossy().into_owned());
+        self.input_path
+            .replace_text(path.to_string_lossy().into_owned());
         self.segments.clear();
         self.selected_index = None;
         self.cue_editor.replace_text("");
@@ -403,16 +410,17 @@ impl State {
             .collect();
         self.ensure_recent_thumbnails(&all_recent);
 
-        let fname = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("media");
+        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("media");
         self.toast = Some(if restored {
             if self.project_saved_permanently {
                 format!(
                     "Restored saved project for {fname} ({} cues{})",
                     self.segments.len(),
-                    if self.settings.logo.enabled { " · logo" } else { "" }
+                    if self.settings.logo.enabled {
+                        " · logo"
+                    } else {
+                        ""
+                    }
                 )
             } else {
                 format!(
@@ -470,17 +478,20 @@ impl State {
         let ep = self.api_endpoint.text.trim().to_string();
         if self.settings.api_endpoint != ep {
             self.settings.api_endpoint = ep;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let md = self.api_model.text.trim().to_string();
         if self.settings.api_model != md {
             self.settings.api_model = md;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let key = self.api_key.text.trim().to_string();
         if self.settings.api_key != key {
             self.settings.api_key = key;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let wm = self.whisper_model_input.text.trim().to_string();
         let vm = self.vad_model_input.text.trim().to_string();
@@ -488,83 +499,110 @@ impl State {
         let ass_font = self.ass_font_input.text.trim().to_string();
         if !ass_font.is_empty() && self.settings.ass_style.font_name != ass_font {
             self.settings.ass_style.font_name = ass_font;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let ass_hex = self.ass_custom_hex_input.text.trim().to_string();
         if self.settings.ass_style.custom_hex != ass_hex {
             self.settings.ass_style.custom_hex = ass_hex;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let ass_ol_hex = self.ass_outline_hex_input.text.trim().to_string();
         if !ass_ol_hex.is_empty() && self.settings.ass_style.outline_color_hex != ass_ol_hex {
             self.settings.ass_style.outline_color_hex = ass_ol_hex;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let ass_bg_hex = self.ass_back_hex_input.text.trim().to_string();
         if !ass_bg_hex.is_empty() && self.settings.ass_style.back_color_hex != ass_bg_hex {
             self.settings.ass_style.back_color_hex = ass_bg_hex;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let ass_sh_hex = self.ass_shadow_hex_input.text.trim().to_string();
         if !ass_sh_hex.is_empty() && self.settings.ass_style.shadow_color_hex != ass_sh_hex {
             self.settings.ass_style.shadow_color_hex = ass_sh_hex;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let ass_bb_hex = self.ass_box_border_hex_input.text.trim().to_string();
         if self.settings.ass_style.box_border_color_hex != ass_bb_hex {
             self.settings.ass_style.box_border_color_hex = ass_bb_hex;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let ass_tr_hex = self.ass_translation_hex_input.text.trim().to_string();
         if !ass_tr_hex.is_empty() && self.settings.ass_style.translation_color_hex != ass_tr_hex {
             self.settings.ass_style.translation_color_hex = ass_tr_hex;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let ass_mu_hex = self.ass_music_hex_input.text.trim().to_string();
         if !ass_mu_hex.is_empty() && self.settings.ass_style.music_color_hex != ass_mu_hex {
             self.settings.ass_style.music_color_hex = ass_mu_hex;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let ass_kar_hex = self.ass_karaoke_hex_input.text.trim().to_string();
         if !ass_kar_hex.is_empty() && self.settings.ass_style.karaoke_secondary_hex != ass_kar_hex {
             self.settings.ass_style.karaoke_secondary_hex = ass_kar_hex;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         if let Ok(x) = self.logo_x_input.text.trim().parse::<i32>() {
             if self.settings.logo.x_px != x {
                 self.settings.logo.x_px = x.clamp(-1920, 3840);
-                self.settings_dirty = true; changed = true;
+                self.settings_dirty = true;
+                changed = true;
             }
         }
         if let Ok(y) = self.logo_y_input.text.trim().parse::<i32>() {
             if self.settings.logo.y_px != y {
                 self.settings.logo.y_px = y.clamp(-1080, 2160);
-                self.settings_dirty = true; changed = true;
+                self.settings_dirty = true;
+                changed = true;
             }
         }
         if let Ok(w) = self.logo_w_input.text.trim().parse::<u32>() {
             let wc = w.clamp(16, 3840);
             if self.settings.logo.width_px != wc {
                 self.settings.logo.width_px = wc;
-                self.settings_dirty = true; changed = true;
+                self.settings_dirty = true;
+                changed = true;
             }
         }
         if let Ok(h) = self.logo_h_input.text.trim().parse::<u32>() {
             let hc = h.clamp(16, 2160);
             if self.settings.logo.height_px != hc {
                 self.settings.logo.height_px = hc;
-                self.settings_dirty = true; changed = true;
+                self.settings_dirty = true;
+                changed = true;
             }
         }
-        let st_opt = self.logo_start_input.text.trim().parse::<f64>().ok().filter(|v| *v >= 0.0);
+        let st_opt = self
+            .logo_start_input
+            .text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| *v >= 0.0);
         if self.settings.logo.start_sec != st_opt {
             self.settings.logo.start_sec = st_opt;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
-        let en_opt = self.logo_end_input.text.trim().parse::<f64>().ok().filter(|v| *v > 0.0);
+        let en_opt = self
+            .logo_end_input
+            .text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| *v > 0.0);
         if self.settings.logo.end_sec != en_opt {
             self.settings.logo.end_sec = en_opt;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
         }
         let paths_changed = self.settings.whisper_model_path != wm
             || self.settings.vad_model_path != vm
@@ -573,7 +611,8 @@ impl State {
             self.settings.whisper_model_path = wm;
             self.settings.vad_model_path = vm;
             self.settings.vocal_model_path = km;
-            self.settings_dirty = true; changed = true;
+            self.settings_dirty = true;
+            changed = true;
             self.refresh_model_health();
         }
         changed
@@ -600,7 +639,10 @@ impl State {
         } else {
             self.segments[idx].actor = next_val;
             self.actor_editor.replace_text(cleaned.clone());
-            self.toast = Some(format!("Cue #{:02} speaker → {cleaned} (AI gender & tone active)", idx + 1));
+            self.toast = Some(format!(
+                "Cue #{:02} speaker → {cleaned} (AI gender & tone active)",
+                idx + 1
+            ));
         }
         self.dirty = true;
         self.mark_project_unsaved();
@@ -614,10 +656,7 @@ impl State {
             return;
         }
         let cur = self.actor_editor.text.trim().to_string();
-        let base = cur
-            .trim_end_matches("(M)")
-            .trim_end_matches("(F)")
-            .trim();
+        let base = cur.trim_end_matches("(M)").trim_end_matches("(F)").trim();
         let suffix = if gender == 'F' { "(F)" } else { "(M)" };
         let updated = if base.is_empty() {
             if gender == 'F' {
@@ -1057,5 +1096,4 @@ impl State {
         }
         self.toast = Some("Removed cue from timeline.".to_string());
     }
-
 }

@@ -1,16 +1,15 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
-use vellum_core::speaker::summarize_speakers;
 use rune::{Cursor, El, col, el, row, spacer, text, text_input};
+use vellum_core::speaker::summarize_speakers;
 
 /// Modular Speaker Diarization & Named Character Cast Mapper card.
 /// Clusters voices using acoustic embeddings, maps `Speaker 1 (M)` -> `Sultan Mehmed (M)`,
 /// and enables optional per-speaker color-coding in Studio & `.ASS` burn-in!
 pub(super) fn speaker_cast_card(s: &State, p: &Palette) -> El {
     let clusters = summarize_speakers(&s.segments);
-    let can_diarize = !s.segments.is_empty()
-        && !s.input_path.text.trim().is_empty()
-        && !s.is_running();
+    let can_diarize =
+        !s.segments.is_empty() && !s.input_path.text.trim().is_empty() && !s.is_running();
     let cast_chips = s.suggested_cast_names();
 
     let mut card = ui::card_padded(p, "tr-speaker-diarize-card", 14.0)
@@ -96,7 +95,10 @@ pub(super) fn speaker_cast_card(s: &State, p: &Palette) -> El {
         let old_for_edit = old_label.clone();
         let old_for_apply = old_label.clone();
         let first_cue = cl.cue_indices.first().copied();
-        let edit_ref = s.speaker_rename_inputs.get(&old_label).unwrap_or(&empty_edit);
+        let edit_ref = s
+            .speaker_rename_inputs
+            .get(&old_label)
+            .unwrap_or(&empty_edit);
 
         let mut spk_row = row()
             .key(format!("spk-cl-{ci}"))
@@ -108,11 +110,7 @@ pub(super) fn speaker_cast_card(s: &State, p: &Palette) -> El {
             .radius(p.r_sm)
             .fill(p.bg)
             .border(1.0, p.border)
-            .child(
-                el().size(10.0, 10.0)
-                    .radius(5.0)
-                    .fill(ui::rgb(r, g, b)),
-            )
+            .child(el().size(10.0, 10.0).radius(5.0).fill(ui::rgb(r, g, b)))
             .child(
                 el().w(p.sz(160.0))
                     .clip_x()
@@ -127,7 +125,11 @@ pub(super) fn speaker_cast_card(s: &State, p: &Palette) -> El {
             )
             .child(ui::badge(
                 p,
-                format!("{} cue{}", cl.cue_indices.len(), if cl.cue_indices.len() == 1 { "" } else { "s" }),
+                format!(
+                    "{} cue{}",
+                    cl.cue_indices.len(),
+                    if cl.cue_indices.len() == 1 { "" } else { "s" }
+                ),
                 BadgeVariant::Secondary,
             ))
             .child(
@@ -158,18 +160,19 @@ pub(super) fn speaker_cast_card(s: &State, p: &Palette) -> El {
         // Quick 1-click cast chips for the first 3 unnamed ("Speaker N") clusters
         if cl.label.starts_with("Speaker ") && !cast_chips.is_empty() && ci < 3 {
             let mut chip_row = row().w_full().gap(4.0).pl(18.0).wrap();
-            chip_row = chip_row.child(
-                text("Quick assign:")
-                    .font(p.font_micro())
-                    .color(p.fg_muted),
-            );
+            chip_row = chip_row.child(text("Quick assign:").font(p.font_micro()).color(p.fg_muted));
             for (ni, name) in cast_chips.iter().take(6).enumerate() {
                 let old_c = old_label.clone();
                 let nm_c = name.clone();
                 chip_row = chip_row.child(
-                    ui::button_sm(p, format!("spk-chip-{ci}-{ni}"), name.clone(), BtnVariant::Ghost)
-                        .px(6.0)
-                        .on_press(move |s: &mut State| s.rename_speaker_with_name(&old_c, &nm_c)),
+                    ui::button_sm(
+                        p,
+                        format!("spk-chip-{ci}-{ni}"),
+                        name.clone(),
+                        BtnVariant::Ghost,
+                    )
+                    .px(6.0)
+                    .on_press(move |s: &mut State| s.rename_speaker_with_name(&old_c, &nm_c)),
                 );
             }
             rows = rows.child(col().w_full().gap(4.0).child(spk_row).child(chip_row));

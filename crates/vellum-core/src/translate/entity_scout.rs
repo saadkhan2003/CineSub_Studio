@@ -235,7 +235,12 @@ pub(crate) fn parse_entity_scout_reply_for_lang(
         if !english.trim().is_empty() {
             translations.insert("en".to_string(), english.trim().to_string());
         }
-        let gender_raw = parts.get(5).copied().unwrap_or("").trim().to_ascii_uppercase();
+        let gender_raw = parts
+            .get(5)
+            .copied()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_uppercase();
         let gender = if gender_raw == "M" || gender_raw == "F" {
             gender_raw
         } else {
@@ -339,6 +344,9 @@ RAW|KIND|CANONICAL_TR|URDU|ENGLISH|GENDER|NOTE
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].target_spelling("ja"), "黒川");
         assert_eq!(parsed[0].target_spelling("en"), "Kurokawa");
-        assert_eq!(parsed[0].translations.get("ja").map(|s| s.as_str()), Some("黒川"));
+        assert_eq!(
+            parsed[0].translations.get("ja").map(|s| s.as_str()),
+            Some("黒川")
+        );
     }
 }

@@ -1,18 +1,16 @@
 use super::types::{pick_dialog, save_dialog};
 use super::{BgMessage, JobStatus, State};
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, mpsc};
 use vellum_core::glossary::{
     CustomSeriesBible, export_bible_json, extract_candidate_names, import_bible_json,
     save_custom_bibles,
 };
-use vellum_core::series_memory::{
-    LearnedEntity, SeriesMemory, scout_episode_candidates,
-};
+use vellum_core::series_memory::{LearnedEntity, SeriesMemory, scout_episode_candidates};
 use vellum_core::translate::{
     TranslationMemory, resolve_entities_with_grounding, translate_segments_with_status,
 };
-use std::path::Path;
-use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, mpsc};
 
 impl State {
     // ─── Tab 10: Translate Missing Only & Translation Memory Inspector ───────
@@ -20,7 +18,13 @@ impl State {
     pub fn missing_translation_count(&self) -> usize {
         self.segments
             .iter()
-            .filter(|s| s.translation.as_deref().map(str::trim).unwrap_or("").is_empty())
+            .filter(|s| {
+                s.translation
+                    .as_deref()
+                    .map(str::trim)
+                    .unwrap_or("")
+                    .is_empty()
+            })
             .count()
     }
 
@@ -31,7 +35,13 @@ impl State {
         let missing: Vec<_> = self
             .segments
             .iter()
-            .filter(|s| s.translation.as_deref().map(str::trim).unwrap_or("").is_empty())
+            .filter(|s| {
+                s.translation
+                    .as_deref()
+                    .map(str::trim)
+                    .unwrap_or("")
+                    .is_empty()
+            })
             .cloned()
             .collect();
         if missing.is_empty() {
@@ -118,7 +128,9 @@ impl State {
         self.tm_add_src.replace_text(String::new());
         self.tm_add_dst.replace_text(String::new());
         self.refresh_tm_inspector();
-        self.toast = Some(format!("Locked phrase in Translation Memory: {src} => {dst}"));
+        self.toast = Some(format!(
+            "Locked phrase in Translation Memory: {src} => {dst}"
+        ));
     }
 
     pub fn remove_tm_entry(&mut self, key: &str) {
@@ -158,7 +170,8 @@ impl State {
                 .map(|b| b.bible_text.clone())
                 .unwrap_or_default()
         } else {
-            self.series.llm_context_bible(self.settings.target_lang.code())
+            self.series
+                .llm_context_bible(self.settings.target_lang.code())
         }
     }
 
@@ -169,8 +182,10 @@ impl State {
         let texts: Vec<&str> = self.segments.iter().map(|s| s.text.as_str()).collect();
         let syn = self.synopsis_input.text.clone();
         if texts.is_empty() && syn.trim().is_empty() {
-            self.toast =
-                Some("Load an episode or paste an episode cast/summary first to scan for new names.".into());
+            self.toast = Some(
+                "Load an episode or paste an episode cast/summary first to scan for new names."
+                    .into(),
+            );
             return 0;
         }
         let bible = self.active_bible_text_for_scout();
@@ -281,7 +296,9 @@ impl State {
         let cancel_flag = Arc::new(AtomicBool::new(false));
         self.cast_fetch_cancel = Some(Arc::clone(&cancel_flag));
         self.cast_fetch_running = true;
-        self.toast = Some(format!("Fetching official cast & synopsis for \"{query}\"..."));
+        self.toast = Some(format!(
+            "Fetching official cast & synopsis for \"{query}\"..."
+        ));
         let (tx, rx) = mpsc::channel();
         self.cast_fetch_rx = Some(rx);
         let waker = Arc::clone(&self.waker);
@@ -378,7 +395,7 @@ impl State {
             return;
         }
         let count = self.scouted_entities.len();
-        let drained: Vec<LearnedEntity> = self.scouted_entities.drain(..).collect();
+        let drained: Vec<LearnedEntity> = std::mem::take(&mut self.scouted_entities);
         for ent in drained {
             self.series_memory.upsert_entity(ent);
         }
@@ -443,7 +460,9 @@ impl State {
                 id: id.clone(),
                 name: format!("{} (Custom)", self.series.display_name()),
                 whisper_prompt: self.series.initial_prompt().unwrap_or("").to_string(),
-                bible_text: self.series.llm_context_bible(self.settings.target_lang.code()),
+                bible_text: self
+                    .series
+                    .llm_context_bible(self.settings.target_lang.code()),
                 custom_terms: self.custom_glossary.text.clone(),
             }
         } else {
@@ -464,7 +483,8 @@ impl State {
         if let Some(ref target_id) = id {
             if let Some(b) = self.custom_bibles.iter().find(|x| &x.id == target_id) {
                 self.bible_name_input.replace_text(b.name.clone());
-                self.bible_prompt_input.replace_text(b.whisper_prompt.clone());
+                self.bible_prompt_input
+                    .replace_text(b.whisper_prompt.clone());
                 self.bible_body_input.replace_text(b.bible_text.clone());
                 if !b.custom_terms.trim().is_empty() {
                     self.custom_glossary.replace_text(b.custom_terms.clone());
@@ -512,8 +532,7 @@ impl State {
         self.rx = Some(rx);
         let waker = Arc::clone(&self.waker);
         std::thread::spawn(move || {
-            let picked =
-                save_dialog("Export Series Bible JSON", "series-bible.json", &["*.json"]);
+            let picked = save_dialog("Export Series Bible JSON", "series-bible.json", &["*.json"]);
             let _ = tx.send(BgMessage::PickedBibleExport(picked));
             if let Ok(g) = waker.lock() {
                 if let Some(ref w) = *g {
@@ -556,7 +575,9 @@ impl State {
                 id: self.series.cli_slug().to_string(),
                 name: self.series.display_name().to_string(),
                 whisper_prompt: self.series.initial_prompt().unwrap_or("").to_string(),
-                bible_text: self.series.llm_context_bible(self.settings.target_lang.code()),
+                bible_text: self
+                    .series
+                    .llm_context_bible(self.settings.target_lang.code()),
                 custom_terms: self.custom_glossary.text.clone(),
             }
         };

@@ -57,7 +57,9 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.settings_dirty = true;
             s.toast = Some(format!(
                 "Selected burn subtitle: {}",
-                path.file_name().and_then(|n| n.to_str()).unwrap_or("subtitle")
+                path.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("subtitle")
             ));
             finished_channel = true;
         }
@@ -176,9 +178,16 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                     "AI Entity Scout resolved {n} verified character/place/ASR item(s) — review & approve in Glossaries!"
                 )
             };
-            s.status = JobStatus::Done { summary: msg.clone() };
+            s.status = JobStatus::Done {
+                summary: msg.clone(),
+            };
             s.toast = Some(msg.clone());
-            s.push_notification("AI Entity Scout Complete", msg, NotifLevel::Info, NavPage::Glossaries);
+            s.push_notification(
+                "AI Entity Scout Complete",
+                msg,
+                NotifLevel::Info,
+                NavPage::Glossaries,
+            );
             finished_channel = true;
         }
         BgMessage::EntityScoutFailed(err) => {
@@ -264,7 +273,10 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                     prog.out_time_s, prog.total_s, prog.speed, prog.fps, mb, prog.eta_s
                 )
             } else {
-                format!("{:.1}s encoded · {} · {:.1} MB", prog.out_time_s, prog.speed, mb)
+                format!(
+                    "{:.1}s encoded · {} · {:.1} MB",
+                    prog.out_time_s, prog.speed, mb
+                )
             };
             s.status = JobStatus::Running {
                 stage: format!("Rendering MP4 · {pct_i}%"),
@@ -306,7 +318,11 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 &fname,
             );
             s.push_notification(
-                if was_full_auto { "Full Auto Complete ✓" } else { "Video Render Complete ✓" },
+                if was_full_auto {
+                    "Full Auto Complete ✓"
+                } else {
+                    "Video Render Complete ✓"
+                },
                 format!("Saved {fname}"),
                 NotifLevel::Success,
                 NavPage::ExportBurn,
@@ -321,7 +337,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.burn_cancel = None;
             s.burn_progress = None;
             s.status = JobStatus::Error(format!("Video export failed: {err}"));
-            s.push_notification("Video Export Failed", err, NotifLevel::Error, NavPage::ExportBurn);
+            s.push_notification(
+                "Video Export Failed",
+                err,
+                NotifLevel::Error,
+                NavPage::ExportBurn,
+            );
             finished_channel = true;
         }
         BgMessage::DownloadProgress(prog) => {
@@ -360,7 +381,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 summary: format!("Installed & Working ✓ — {label}"),
             };
             s.toast = Some(format!("Ready & Working ✓ — {label}"));
-            s.push_notification("Download Installed ✓", label, NotifLevel::Success, NavPage::Downloads);
+            s.push_notification(
+                "Download Installed ✓",
+                label,
+                NotifLevel::Success,
+                NavPage::Downloads,
+            );
             finished_channel = true;
         }
         BgMessage::DownloadFailed { id, detail } => {
@@ -369,7 +395,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.download_progress = None;
             s.refresh_dependency_health();
             s.toast = None;
-            s.push_notification("Download failed", format!("{}: {detail}", id.title()), NotifLevel::Error, NavPage::Downloads);
+            s.push_notification(
+                "Download failed",
+                format!("{}: {detail}", id.title()),
+                NotifLevel::Error,
+                NavPage::Downloads,
+            );
             s.status = JobStatus::DownloadError { id, detail };
             finished_channel = true;
         }
@@ -398,7 +429,9 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.url_input.replace_text(String::new());
             s.open_media_workspace(&path);
             if s.synopsis_input.text.trim().is_empty() {
-                if let Some(desc) = vellum_core::entity_grounding::extract_media_metadata_hint(&path) {
+                if let Some(desc) =
+                    vellum_core::entity_grounding::extract_media_metadata_hint(&path)
+                {
                     s.synopsis_input.replace_text(desc);
                 }
             }
@@ -608,11 +641,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             if let Some(first) = s.segments.first().map(|x| x.index) {
                 s.select_cue(first);
             }
-            let done_media_path = s
-                .queue
-                .iter()
-                .find(|q| q.id == id)
-                .map(|q| q.path.clone());
+            let done_media_path = s.queue.iter().find(|q| q.id == id).map(|q| q.path.clone());
             if let Some(item) = s.queue.iter_mut().find(|q| q.id == id) {
                 item.status = QueueItemStatus::Done { cues, music };
             }
@@ -627,9 +656,8 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
         }
         BgMessage::QueueFinished { completed, failed } => {
             s.queue_running = false;
-            let summary_str = format!(
-                "Batch Queue complete · {completed} succeeded, {failed} failed"
-            );
+            let summary_str =
+                format!("Batch Queue complete · {completed} succeeded, {failed} failed");
             s.batch_summary_note = Some(summary_str.clone());
             s.status = JobStatus::Done {
                 summary: summary_str,
@@ -644,7 +672,11 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.push_notification(
                 "Batch Queue Finished",
                 format!("{completed} succeeded · {failed} failed"),
-                if failed > 0 { NotifLevel::Warning } else { NotifLevel::Success },
+                if failed > 0 {
+                    NotifLevel::Warning
+                } else {
+                    NotifLevel::Success
+                },
                 NavPage::BatchQueue,
             );
             finished_channel = true;
@@ -694,7 +726,10 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             }
             s.mark_project_unsaved();
             s.refresh_tm_inspector();
-            s.notify_desktop("AI Fix & Translate Finished", &s.last_ai_summary.clone().unwrap_or_default());
+            s.notify_desktop(
+                "AI Fix & Translate Finished",
+                &s.last_ai_summary.clone().unwrap_or_default(),
+            );
             s.push_notification(
                 "AI Translation Complete ✓",
                 s.last_ai_summary.clone().unwrap_or_default(),
@@ -734,7 +769,10 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             };
             s.status = JobStatus::Running {
                 stage: if two_stage {
-                    format!("Stage 1/2 · AI Fixing Original ({})...", s.source_lang_code())
+                    format!(
+                        "Stage 1/2 · AI Fixing Original ({})...",
+                        s.source_lang_code()
+                    )
                 } else {
                     format!("AI Proofreading Original ({})...", s.source_lang_code())
                 },
@@ -835,7 +873,10 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             }
             s.mark_project_unsaved();
             s.refresh_tm_inspector();
-            s.notify_desktop("AI Fix & Translate Finished", &s.last_ai_summary.clone().unwrap_or_default());
+            s.notify_desktop(
+                "AI Fix & Translate Finished",
+                &s.last_ai_summary.clone().unwrap_or_default(),
+            );
             s.push_notification(
                 "AI Translation Complete ✓",
                 s.last_ai_summary.clone().unwrap_or_default(),
@@ -872,9 +913,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             }
             let tot_tok = prompt_tokens + completion_tokens;
             let summary = if tot_tok > 0 {
-                format!(
-                    "Fixed Cue #{index:02} with {model} (~{tot_tok} tok · Ctrl+Z to undo)"
-                )
+                format!("Fixed Cue #{index:02} with {model} (~{tot_tok} tok · Ctrl+Z to undo)")
             } else {
                 format!("Fixed Cue #{index:02} with {model} (Ctrl+Z to undo)")
             };
@@ -963,9 +1002,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 s.status = JobStatus::Running {
                     stage: "Stage 1/2 · Kim_Vocal_2 (Fast 6-Core)".to_string(),
                     progress: 0.05 + frac * 0.50,
-                    detail: format!(
-                        "Chunk {done}/{total} · {elapsed_s:.0}s · ETA {eta_s:.0}s"
-                    ),
+                    detail: format!("Chunk {done}/{total} · {elapsed_s:.0}s · ETA {eta_s:.0}s"),
                 };
             }
             ProgressEvent::VadReady {
@@ -998,16 +1035,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 eta_s,
             } => {
                 let frac = done as f32 / total.max(1) as f32;
-                let base = if s.settings.vocal_mode
-                    == vellum_core::VocalIsolationMode::FullVocals
-                {
+                let base = if s.settings.vocal_mode == vellum_core::VocalIsolationMode::FullVocals {
                     0.57
                 } else {
                     0.08
                 };
-                let cap = if s.settings.vocal_mode
-                    == vellum_core::VocalIsolationMode::SmartAuto
-                {
+                let cap = if s.settings.vocal_mode == vellum_core::VocalIsolationMode::SmartAuto {
                     0.88
                 } else {
                     0.98
@@ -1060,10 +1093,17 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 if let Some(first) = s.saved_files.first() {
                     s.toast = Some(format!("Auto-saved {}", first.display()));
                 }
-                s.notify_desktop("Transcription Complete", &format!("{} cues transcribed", s.segments.len()));
+                s.notify_desktop(
+                    "Transcription Complete",
+                    &format!("{} cues transcribed", s.segments.len()),
+                );
                 s.push_notification(
                     "Transcription Complete ✓",
-                    format!("{} cues transcribed ({} ♪)", s.segments.len(), res.music_segments),
+                    format!(
+                        "{} cues transcribed ({} ♪)",
+                        s.segments.len(),
+                        res.music_segments
+                    ),
                     NotifLevel::Success,
                     NavPage::Studio,
                 );
@@ -1076,7 +1116,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                     s.status = JobStatus::SetupRequired(issue);
                 } else {
                     s.status = JobStatus::Error(format!("Transcription failed: {err}"));
-                    s.push_notification("Transcription failed", err, NotifLevel::Error, NavPage::Studio);
+                    s.push_notification(
+                        "Transcription failed",
+                        err,
+                        NotifLevel::Error,
+                        NavPage::Studio,
+                    );
                 }
                 finished_channel = true;
             }

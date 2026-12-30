@@ -1,5 +1,7 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
+use std::io::Write;
+use std::path::PathBuf;
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{
     OutputFormat, parse_srt, write_outputs_with_wrap, write_translated_srt,
@@ -9,8 +11,6 @@ use vellum_core::translate::{
     translate_segments,
 };
 use vellum_core::{PipelineRequest, ProgressEvent, SystemInfo, run_pipeline};
-use std::io::Write;
-use std::path::PathBuf;
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
 enum CliLang {
@@ -276,15 +276,27 @@ fn main() -> Result<()> {
             }
             println!(
                 "Whisper model: {}",
-                if info.whisper_model_ready { "READY" } else { "MISSING" }
+                if info.whisper_model_ready {
+                    "READY"
+                } else {
+                    "MISSING"
+                }
             );
             println!(
                 "Silero VAD:    {}",
-                if info.vad_model_ready { "READY" } else { "MISSING" }
+                if info.vad_model_ready {
+                    "READY"
+                } else {
+                    "MISSING"
+                }
             );
             println!(
                 "Kim_Vocal_2:   {}",
-                if info.vocal_model_ready { "READY" } else { "MISSING" }
+                if info.vocal_model_ready {
+                    "READY"
+                } else {
+                    "MISSING"
+                }
             );
             Ok(())
         }
@@ -409,7 +421,11 @@ fn main() -> Result<()> {
                 println!(
                     "  Vocal sep:  {:.1}s ({})",
                     res.vocal_sep_s,
-                    if res.vocal_sep_gpu { "Vulkan WebGPU" } else { "CPU" }
+                    if res.vocal_sep_gpu {
+                        "Vulkan WebGPU"
+                    } else {
+                        "CPU"
+                    }
                 );
             }
             println!("  Whisper:    {:.1}s", res.whisper_s);
@@ -484,7 +500,9 @@ fn main() -> Result<()> {
             bilingual,
         } => {
             let mut segs = parse_srt(&srt)?;
-            let target: TargetLanguage = translate_lang.map(Into::into).unwrap_or(TargetLanguage::English);
+            let target: TargetLanguage = translate_lang
+                .map(Into::into)
+                .unwrap_or(TargetLanguage::English);
             let key = if api_key.is_empty()
                 && endpoint != ProviderPreset::OllamaLocal.default_endpoint()
                 && !vellum_core::translate::is_codex_cli_endpoint(&endpoint)
@@ -531,7 +549,9 @@ fn main() -> Result<()> {
             }
             let fixed_base = srt.with_file_name(format!(
                 "{}.fixed",
-                srt.file_stem().and_then(|s| s.to_str()).unwrap_or("episode")
+                srt.file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("episode")
             ));
             let saved = write_outputs_with_wrap(&segs, &fixed_base, OutputFormat::Srt, 42)?;
             println!(

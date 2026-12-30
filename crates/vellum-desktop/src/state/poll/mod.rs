@@ -174,7 +174,10 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                     let mb = got as f64 / (1024.0 * 1024.0);
                     let tot_mb = total as f64 / (1024.0 * 1024.0);
                     s.update_status = Some(if total > 0 {
-                        format!("Downloading update: {mb:.1} / {tot_mb:.1} MB ({:.0}%)", pct * 100.0)
+                        format!(
+                            "Downloading update: {mb:.1} / {tot_mb:.1} MB ({:.0}%)",
+                            pct * 100.0
+                        )
                     } else {
                         format!("Downloading update: {mb:.1} MB...")
                     });
@@ -225,10 +228,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                     s.exact_preview_aspect = (w as f32 / h.max(1) as f32).clamp(0.4, 3.5);
                     s.exact_preview_ts_s = ts;
                     s.export_preview_mode = ExportPreviewMode::ExactFfmpegFrame;
-                    s.toast = Some(format!(
-                        "Rendered 1:1 FFmpeg preview frame at {:.2}s",
-                        ts
-                    ));
+                    s.toast = Some(format!("Rendered 1:1 FFmpeg preview frame at {:.2}s", ts));
                 }
                 Err(err) => {
                     s.toast = Some(format!("FFmpeg frame preview failed: {err}"));

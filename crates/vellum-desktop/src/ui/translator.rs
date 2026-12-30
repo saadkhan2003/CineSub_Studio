@@ -2,8 +2,8 @@ use super::dropdown::{DropdownKind, select_trigger};
 use super::shell::job_status_banner;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
-use vellum_core::translate::{ProofreadScope, ProviderPreset};
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use vellum_core::translate::{ProofreadScope, ProviderPreset};
 
 // ─── Page 4: Translator ───────────────────────────────────────────────────────
 
@@ -57,36 +57,40 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
     );
 
     let is_agent_proto = s.settings.provider.protocol_kind().is_some();
-    let (proto_ready, proto_badge_ok, proto_badge_miss, ep_label, ep_ph) =
-        match s.settings.provider {
-            ProviderPreset::OpenCodeAcp => (
-                s.deps.opencode_acp.installed,
-                "Official ACP ✓",
-                "OpenCode Missing",
-                "OpenCode Binary / Protocol",
-                "opencode-acp (auto-finds ~/.local/bin/opencode)",
-            ),
-            ProviderPreset::AntigravityAcp => (
-                s.deps.antigravity_acp.installed,
-                "Official ACP ✓",
-                "Antigravity Missing",
-                "Antigravity Binary / Protocol",
-                "antigravity-acp (auto-finds ~/.local/bin/agy)",
-            ),
-            ProviderPreset::CodexCli => (
-                s.deps.codex_cli.installed,
-                "App-Server ✓",
-                "Codex Missing",
-                "Codex Binary / Protocol",
-                "codex-app-server (auto-finds ~/.local/bin/codex)",
-            ),
-            _ => (false, "", "", "Endpoint", "Endpoint URL"),
-        };
+    let (proto_ready, proto_badge_ok, proto_badge_miss, ep_label, ep_ph) = match s.settings.provider
+    {
+        ProviderPreset::OpenCodeAcp => (
+            s.deps.opencode_acp.installed,
+            "Official ACP ✓",
+            "OpenCode Missing",
+            "OpenCode Binary / Protocol",
+            "opencode-acp (auto-finds ~/.local/bin/opencode)",
+        ),
+        ProviderPreset::AntigravityAcp => (
+            s.deps.antigravity_acp.installed,
+            "Official ACP ✓",
+            "Antigravity Missing",
+            "Antigravity Binary / Protocol",
+            "antigravity-acp (auto-finds ~/.local/bin/agy)",
+        ),
+        ProviderPreset::CodexCli => (
+            s.deps.codex_cli.installed,
+            "App-Server ✓",
+            "Codex Missing",
+            "Codex Binary / Protocol",
+            "codex-app-server (auto-finds ~/.local/bin/codex)",
+        ),
+        _ => (false, "", "", "Endpoint", "Endpoint URL"),
+    };
     let can_polish = can_run && s.has_translations();
     let translated_n = s
         .segments
         .iter()
-        .filter(|seg| seg.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
+        .filter(|seg| {
+            seg.translation
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+        })
         .count();
 
     let tr_unsaved = s.has_unsaved_changes();
@@ -593,8 +597,16 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                         .border(1.0, if proto_ready { p.success } else { p.warning })
                         .child(ui::badge(
                             p,
-                            if proto_ready { proto_badge_ok } else { proto_badge_miss },
-                            if proto_ready { BadgeVariant::Success } else { BadgeVariant::Warning },
+                            if proto_ready {
+                                proto_badge_ok
+                            } else {
+                                proto_badge_miss
+                            },
+                            if proto_ready {
+                                BadgeVariant::Success
+                            } else {
+                                BadgeVariant::Warning
+                            },
                         ))
                         .child(
                             text(if proto_ready {
@@ -609,7 +621,10 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                     text_input(&s.api_key, p.font_mono_sm())
                         .key("tr-page-key")
                         .label("API Key")
-                        .placeholder("API Key (optional for Ollama / OpenRouter list)", p.fg_muted)
+                        .placeholder(
+                            "API Key (optional for Ollama / OpenRouter list)",
+                            p.fg_muted,
+                        )
                         .color(p.fg)
                         .grow(1.0)
                         .h(p.sz(31.0))
@@ -645,41 +660,35 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
     } else {
         "Search models by name, family, or provider...".to_string()
     };
-    let mut search_bar = row()
-        .w_full()
-        .gap(6.0)
-        .center_y()
-        .child(
-            text_input(&s.model_search, p.font_body())
-                .key("tr-model-search")
-                .label("Search LLM models")
-                .placeholder(&search_ph, p.fg_muted)
-                .color(p.fg)
-                .grow(1.0)
-                .h(p.sz(31.0))
-                .px(10.0)
-                .py(6.0)
-                .radius(p.r_sm)
-                .fill(p.input_bg)
-                .border(1.0, p.border)
-                .focus_border(p.ring)
-                .on_edit(|s: &mut State| &mut s.model_search),
-        );
+    let mut search_bar = row().w_full().gap(6.0).center_y().child(
+        text_input(&s.model_search, p.font_body())
+            .key("tr-model-search")
+            .label("Search LLM models")
+            .placeholder(&search_ph, p.fg_muted)
+            .color(p.fg)
+            .grow(1.0)
+            .h(p.sz(31.0))
+            .px(10.0)
+            .py(6.0)
+            .radius(p.r_sm)
+            .fill(p.input_bg)
+            .border(1.0, p.border)
+            .focus_border(p.ring)
+            .on_edit(|s: &mut State| &mut s.model_search),
+    );
     if total_models > 0 {
         let count_lbl = if search_raw.is_empty() {
             format!("{total_models} models")
         } else {
             format!("{matched_count} / {total_models}")
         };
-        search_bar = search_bar.child(
-            text(count_lbl)
-                .font(p.font_mono_sm())
-                .color(if matched_count == 0 {
-                    p.warning
-                } else {
-                    p.fg_muted
-                }),
-        );
+        search_bar = search_bar.child(text(count_lbl).font(p.font_mono_sm()).color(
+            if matched_count == 0 {
+                p.warning
+            } else {
+                p.fg_muted
+            },
+        ));
     }
     if !search_raw.is_empty() {
         search_bar = search_bar.child(
@@ -698,7 +707,9 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
         .radius(p.r_sm)
         .fill(p.input_bg)
         .border(1.0, p.border)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
 
     if s.models_loading {
         picker = picker.child(
@@ -805,26 +816,25 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
 
             if show_display_name {
                 item = item
+                    .child(text(&dm.name).font(p.font_label()).color(if is_sel {
+                        p.fg
+                    } else {
+                        p.fg
+                    }))
                     .child(
-                        text(&dm.name)
-                            .font(p.font_label())
-                            .color(if is_sel { p.fg } else { p.fg }),
-                    )
-                    .child(
-                        el().grow(1.0).min_w(0.0).clip_x().child(
-                            text(short_id)
-                                .font(p.font_mono_sm())
-                                .color(p.fg_muted),
-                        ),
+                        el().grow(1.0)
+                            .min_w(0.0)
+                            .clip_x()
+                            .child(text(short_id).font(p.font_mono_sm()).color(p.fg_muted)),
                     );
             } else {
-                item = item.child(
-                    el().grow(1.0).min_w(0.0).clip_x().child(
-                        text(short_id)
-                            .font(p.font_mono_sm())
-                            .color(if is_sel { p.accent } else { p.fg }),
-                    ),
-                );
+                item = item.child(el().grow(1.0).min_w(0.0).clip_x().child(
+                    text(short_id).font(p.font_mono_sm()).color(if is_sel {
+                        p.accent
+                    } else {
+                        p.fg
+                    }),
+                ));
             }
 
             let id_low = dm.id.to_ascii_lowercase();
@@ -882,37 +892,30 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                 .center_y()
                 .fill(p.muted)
                 .child(el().w(p.sz(32.0)).child(ui::section_label(p, "#")))
-                .child(
-                    el().grow(1.0).child(ui::section_label(
-                        p,
-                        &format!("ORIGINAL {} ({})", s.source_lang_code(), s.segments.len()),
-                    )),
-                )
-                .child(
-                    el().grow(1.0).child(ui::section_label(
-                        p,
-                        &format!(
-                            "{} ({}/{})",
-                            s.settings.target_lang.short_label().to_uppercase(),
-                            translated_n,
-                            s.segments.len()
-                        ),
-                    )),
-                )
+                .child(el().grow(1.0).child(ui::section_label(
+                    p,
+                    &format!("ORIGINAL {} ({})", s.source_lang_code(), s.segments.len()),
+                )))
+                .child(el().grow(1.0).child(ui::section_label(
+                    p,
+                    &format!(
+                        "{} ({}/{})",
+                        s.settings.target_lang.short_label().to_uppercase(),
+                        translated_n,
+                        s.segments.len()
+                    ),
+                )))
                 .child(el().w(p.sz(106.0)).child(ui::section_label(p, "ACTIONS"))),
         )
         .child(ui::separator(p));
 
     if s.segments.is_empty() {
         preview = preview.child(
-            el().w_full()
-                .padding(24.0)
-                .center()
-                .child(
-                    text("Load an .srt or transcribe a video first.")
-                        .font(p.font_small())
-                        .color(p.fg_muted),
-                ),
+            el().w_full().padding(24.0).center().child(
+                text("Load an .srt or transcribe a video first.")
+                    .font(p.font_small())
+                    .color(p.fg_muted),
+            ),
         );
     } else {
         for seg in s.segments.iter().take(120) {
@@ -975,20 +978,34 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                                 .gap(4.0)
                                 .center_y()
                                 .child(
-                                    ui::button_sm(p, format!("tr-row-reai-{seg_idx}"), "Re-AI", BtnVariant::Outline)
-                                        .px(6.0)
-                                        .on_press(move |s: &mut State| {
+                                    ui::button_sm(
+                                        p,
+                                        format!("tr-row-reai-{seg_idx}"),
+                                        "Re-AI",
+                                        BtnVariant::Outline,
+                                    )
+                                    .px(6.0)
+                                    .on_press(
+                                        move |s: &mut State| {
                                             s.select_cue(seg_idx);
                                             s.open_single_cue_ai_modal();
-                                        }),
+                                        },
+                                    ),
                                 )
                                 .child(
-                                    ui::button_sm(p, format!("tr-row-ed-{seg_idx}"), "Edit", BtnVariant::Ghost)
-                                        .px(5.0)
-                                        .on_press(move |s: &mut State| {
+                                    ui::button_sm(
+                                        p,
+                                        format!("tr-row-ed-{seg_idx}"),
+                                        "Edit",
+                                        BtnVariant::Ghost,
+                                    )
+                                    .px(5.0)
+                                    .on_press(
+                                        move |s: &mut State| {
                                             s.select_cue(seg_idx);
                                             s.page = NavPage::Studio;
-                                        }),
+                                        },
+                                    ),
                                 )
                         }),
                 )
@@ -1003,7 +1020,9 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
         .min_h(0.0)
         .padding(18.0)
         .gap(14.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
 
     if let Some(banner) = job_status_banner(s, p) {
         page = page.child(banner);
@@ -1017,7 +1036,11 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                 .w_full()
                 .gap(8.0)
                 .center_y()
-                .child(text("Translation Memory (TM Cache)").font(p.font_h2()).color(p.fg))
+                .child(
+                    text("Translation Memory (TM Cache)")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
                 .child(ui::badge(
                     p,
                     format!("{} phrases", s.tm_total_count),
@@ -1028,7 +1051,11 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                     ui::button_sm(
                         p,
                         "tr-tm-toggle",
-                        if s.tm_drawer_open { "Hide Cache" } else { "Inspect TM" },
+                        if s.tm_drawer_open {
+                            "Hide Cache"
+                        } else {
+                            "Inspect TM"
+                        },
                         BtnVariant::Outline,
                     )
                     .on_press(|s: &mut State| {
@@ -1043,7 +1070,11 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                         p,
                         "tr-tm-clear",
                         "Clear All",
-                        if s.tm_total_count > 0 { BtnVariant::Ghost } else { BtnVariant::Disabled },
+                        if s.tm_total_count > 0 {
+                            BtnVariant::Ghost
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .on_press(|s: &mut State| s.clear_tm_cache()),
                 ),
@@ -1064,8 +1095,22 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                         .w_full()
                         .gap(8.0)
                         .center_y()
-                        .child(text(src).font(p.font_small()).color(p.fg_secondary).grow(1.0).min_w(0.0).wrap())
-                        .child(text(dst).font(p.translation_font_for(p.font_small(), Some(dst))).color(p.info).grow(1.0).min_w(0.0).wrap())
+                        .child(
+                            text(src)
+                                .font(p.font_small())
+                                .color(p.fg_secondary)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .wrap(),
+                        )
+                        .child(
+                            text(dst)
+                                .font(p.translation_font_for(p.font_small(), Some(dst)))
+                                .color(p.info)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .wrap(),
+                        )
                         .child(
                             ui::button_sm(p, format!("tm-rm-{ti}"), "×", BtnVariant::Ghost)
                                 .px(5.0)
@@ -1146,16 +1191,9 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
             .child(tm_rows);
     }
 
-    page.child(
-        row()
-            .w_full()
-            .gap(14.0)
-            .child(left_cfg)
-            .child(right_cfg),
-    )
-    .child(super::multilang_card::multilang_export_card(s, p))
-    .child(super::speaker_cast::speaker_cast_card(s, p))
-    .child(tm_card)
-    .child(preview)
+    page.child(row().w_full().gap(14.0).child(left_cfg).child(right_cfg))
+        .child(super::multilang_card::multilang_export_card(s, p))
+        .child(super::speaker_cast::speaker_cast_card(s, p))
+        .child(tm_card)
+        .child(preview)
 }
-

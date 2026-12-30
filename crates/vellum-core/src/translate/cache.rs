@@ -1,6 +1,4 @@
-use super::config::{
-    ProofreadScope, TargetLanguage, TranslateConfig, detect_agent_protocol,
-};
+use super::config::{ProofreadScope, TargetLanguage, TranslateConfig, detect_agent_protocol};
 use super::pipeline::parse_combined_batch_json;
 use super::transport::MAX_WARM_SESSION_TURNS;
 use crate::glossary::{SeriesPreset, normalize_turkish_text};
@@ -122,7 +120,9 @@ pub fn estimate_ai_job_tokens(
     let mut sys_tokens = ctx_tok + 95;
     if scope != ProofreadScope::Original {
         sys_tokens += estimate_bpe_tokens(&cfg.style_guidance())
-            + cfg.single_line_chars.map_or(0, |_| estimate_bpe_tokens(&cfg.translation_line_guidance()));
+            + cfg
+                .single_line_chars
+                .map_or(0, |_| estimate_bpe_tokens(&cfg.translation_line_guidance()));
     }
     if scope != ProofreadScope::Translation && cfg.single_line_chars.is_some() {
         sys_tokens += estimate_bpe_tokens(cfg.source_line_guidance());
@@ -175,10 +175,18 @@ pub fn estimate_ai_job_tokens(
         let out_per_cue: f64 = match scope {
             ProofreadScope::Original => 5.0,
             ProofreadScope::Translation => {
-                if cfg.target == TargetLanguage::Urdu { 14.0 } else { 9.0 }
+                if cfg.target == TargetLanguage::Urdu {
+                    14.0
+                } else {
+                    9.0
+                }
             }
             ProofreadScope::OriginalAndTranslate => {
-                if cfg.target == TargetLanguage::Urdu { 20.0 } else { 14.0 }
+                if cfg.target == TargetLanguage::Urdu {
+                    20.0
+                } else {
+                    14.0
+                }
             }
         };
         output_tokens += ((batch_cues as f64) * out_per_cue).ceil() as u64;
@@ -266,7 +274,10 @@ pub(super) struct ContextCue {
     pub(super) translation: Option<String>,
 }
 
-pub(super) fn build_lookahead_context(segments: &[TranscriptSegment], next_start: usize) -> Vec<ContextCue> {
+pub(super) fn build_lookahead_context(
+    segments: &[TranscriptSegment],
+    next_start: usize,
+) -> Vec<ContextCue> {
     segments
         .iter()
         .skip(next_start)
@@ -374,13 +385,21 @@ impl TranslationMemory {
         translation: &str,
     ) {
         let key = Self::make_key(series, target, is_music, src_tr);
-        self.put(key, src_tr.trim().to_string(), translation.trim().to_string());
+        self.put(
+            key,
+            src_tr.trim().to_string(),
+            translation.trim().to_string(),
+        );
         self.save_if_dirty();
     }
 
-    pub(super) fn make_key(series: SeriesPreset, target: TargetLanguage, is_music: bool, tr_text: &str) -> String {
+    pub(super) fn make_key(
+        series: SeriesPreset,
+        target: TargetLanguage,
+        is_music: bool,
+        tr_text: &str,
+    ) -> String {
         let norm: String = tr_text
-            .trim()
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
@@ -446,7 +465,6 @@ impl TranslationMemory {
             }
         }
     }
-
 }
 
 pub(super) fn is_trivial_non_speech(text: &str) -> bool {
@@ -454,8 +472,11 @@ pub(super) fn is_trivial_non_speech(text: &str) -> bool {
 }
 
 pub(super) fn flatten_cue_line(text: &str) -> String {
-    text.replace(r"\N", " ").replace(r"\n", " ")
-        .split_whitespace().collect::<Vec<_>>().join(" ")
+    text.replace(r"\N", " ")
+        .replace(r"\n", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(super) fn sanitize_pipe_field(s: &str) -> String {
@@ -486,7 +507,11 @@ pub(super) fn format_compact_payload(
         out.push_str("PREV:\n");
         for c in prev.iter().rev().take(4).rev() {
             let tag = format_cue_tag(c.music, c.speaker.as_deref());
-            out.push_str(&format!("{}|{tag}{}", c.index, sanitize_pipe_field(&c.text)));
+            out.push_str(&format!(
+                "{}|{tag}{}",
+                c.index,
+                sanitize_pipe_field(&c.text)
+            ));
             if let Some(ref tr) = c.translation {
                 if !tr.trim().is_empty() {
                     out.push_str(" => ");
@@ -500,7 +525,11 @@ pub(super) fn format_compact_payload(
         out.push_str("NEXT:\n");
         for c in next {
             let tag = format_cue_tag(c.music, c.speaker.as_deref());
-            out.push_str(&format!("{}|{tag}{}\n", c.index, sanitize_pipe_field(&c.text)));
+            out.push_str(&format!(
+                "{}|{tag}{}\n",
+                c.index,
+                sanitize_pipe_field(&c.text)
+            ));
         }
     }
     out.push_str("DO:\n");
@@ -594,7 +623,6 @@ pub(super) fn parse_pipe_or_json_combined(raw: &str) -> Result<Vec<(usize, Strin
         .collect())
 }
 
-
 pub(super) fn parse_batch_json(raw: &str) -> Result<Vec<BatchItem>> {
     // Direct JSON array
     if let Ok(v) = serde_json::from_str::<Vec<BatchItem>>(raw) {
@@ -623,7 +651,7 @@ pub fn normalize_urdu_subtitle(input: &str) -> String {
     let mut s = String::with_capacity(input.len() + 8);
     for ch in input.chars() {
         match ch {
-            '\u{0643}' => s.push('\u{06A9}'), // ك -> ک
+            '\u{0643}' => s.push('\u{06A9}'),              // ك -> ک
             '\u{064A}' | '\u{0649}' => s.push('\u{06CC}'), // ي / ى -> ی
             '?' => s.push('؟'),
             ',' => s.push('،'),
@@ -663,11 +691,10 @@ pub fn normalize_urdu_subtitle(input: &str) -> String {
 
     // Replace trailing ASCII period with Urdu full stop '۔' when Urdu characters are present
     let trimmed = s.trim();
-    let has_urdu = trimmed.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
-    let mut out = trimmed
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let has_urdu = trimmed
+        .chars()
+        .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+    let mut out = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
     if has_urdu {
         if out.ends_with('.') && !out.ends_with("...") {
             out.pop();
@@ -677,4 +704,3 @@ pub fn normalize_urdu_subtitle(input: &str) -> String {
     }
     out
 }
-

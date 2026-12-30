@@ -1,4 +1,4 @@
-name: CI (Build & Workspace Tests)
+name: CI (Build, Tests, Lint, Audit & SBOM)
 
 on:
   push:
@@ -23,13 +23,15 @@ env:
   GGML_F16C: "OFF"
 
 jobs:
-  check-and-test-linux:
-    name: Linux x86_64 · Build & Test Workspace
+  linux:
+    name: Linux x86_64 · Format, Clippy, Tests, Audit, SBOM
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           key: linux-ci-release
@@ -41,7 +43,95 @@ jobs:
             libvulkan-dev glslc glslang-tools libass-dev libasound2-dev \
             libxkbcommon-dev libwayland-dev libgtk-3-dev \
             libssl-dev ffmpeg
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy (warnings as errors)
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Build workspace (release, zero warnings)
-        run: cargo build --release --workspace
+        run: cargo build --locked --release --workspace
       - name: Run full workspace unit tests
-        run: cargo test --release --workspace
+        run: cargo test --locked --release --workspace
+      - name: Rust security audit
+        uses: rustsec/audit-check@v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: vellum.spdx.json
+          upload-artifact: false
+          dependency-snapshot: false
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vellum-sbom
+          path: vellum.spdx.json
+
+  windows:
+    name: Windows x86_64 · Build & Test
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: D:\t
+      CMAKE_GENERATOR: Ninja
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      CMAKE_CXX_FLAGS: "/FS /utf-8"
+      CMAKE_C_FLAGS: "/FS"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+      VULKAN_SDK_VER: "1.4.304.1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-ci-ninja
+          cache-on-failure: true
+      - name: Cache LunarG Vulkan SDK 1.4.304.1
+        id: vulkan-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\VulkanSDK\1.4.304.1
+          key: windows-vulkan-sdk-1.4.304.1
+      - name: Install official LunarG Vulkan SDK 1.4.304.1 (on cache miss)
+        if: steps.vulkan-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ver = $env:VULKAN_SDK_VER
+          $installer = Join-Path $env:RUNNER_TEMP "VulkanSDK-$ver-Installer.exe"
+          curl.exe -fsSL -o $installer "https://sdk.lunarg.com/sdk/download/$ver/windows/VulkanSDK-$ver-Installer.exe"
+          $p = Start-Process -FilePath $installer -ArgumentList "--accept-licenses --default-answer --confirm-command install" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer exited with $($p.ExitCode)" }
+          Remove-Item -Force $installer -ErrorAction SilentlyContinue
+      - name: Configure Vulkan SDK & Ninja
+        shell: pwsh
+        run: |
+          $sdk = "C:\VulkanSDK\$($env:VULKAN_SDK_VER)"
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$sdk"
+          Add-Content $env:GITHUB_PATH "$sdk\Bin"
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+      - name: Build workspace (release)
+        run: cargo build --locked --release --workspace
+      - name: Run full workspace unit tests
+        run: cargo test --locked --release --workspace
+
+  macos:
+    name: macOS arm64 · Build & Test
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-ci
+      - name: Install native macOS dependencies
+        run: brew install cmake pkg-config libass
+      - name: Build workspace (release)
+        run: cargo build --locked --release --workspace
+      - name: Run full workspace unit tests
+        run: cargo test --locked --release --workspace

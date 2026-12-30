@@ -18,10 +18,10 @@ mod video_export;
 
 pub use poll::poll;
 pub use types::{
-    ActiveSplitter, AssaBgMode, BgMessage, CompareFilter, CueDragMode, DesignSnapshot,
-    ExportPreviewMode, HistoryEntry, JobStatus, NavPage, AssaDesignTab, QueueItem,
-    QueueItemStatus, RecentProjectSummary, RecoverySession, SegmentFilter, SettingsTab,
-    SetupIssue, StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
+    ActiveSplitter, AssaBgMode, AssaDesignTab, BgMessage, CompareFilter, CueDragMode,
+    DesignSnapshot, ExportPreviewMode, HistoryEntry, JobStatus, NavPage, QueueItem,
+    QueueItemStatus, RecentProjectSummary, RecoverySession, SegmentFilter, SettingsTab, SetupIssue,
+    StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
 };
 
 use crate::settings::AppSettings;
@@ -29,6 +29,12 @@ use crate::state::types::{
     detect_project_root, discover_installed_fonts, load_brand_icon, load_recovery_session,
     scan_recent_projects, spawn_user_urdu_font_loader, video_thumb_file_path,
 };
+use rune::{Pixels, Player, TextEdit};
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
+use vellum_core::SystemInfo;
 use vellum_core::acp::DiscoveredModel;
 use vellum_core::downloads::{DependencyHealth, DownloadProgress, detect_dependency_health};
 use vellum_core::edit::{BurnProgress, LogoOverlayConfig};
@@ -36,12 +42,6 @@ use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{BurnTrackMode, SourceViewFormat, TranscriptSegment};
 use vellum_core::translate::ProviderPreset;
 use vellum_core::ytdl::UrlQuality;
-use vellum_core::SystemInfo;
-use rune::{Pixels, Player, TextEdit};
-use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
-use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AssCanvasTool {
@@ -219,7 +219,8 @@ pub struct State {
     pub ass_preset_name_input: TextEdit,
     pub ass_show_safe_guides: bool,
     pub ass_show_code_preview: bool,
-    pub(crate) ass_number_drafts: std::collections::HashMap<&'static str, rune_headless::NumberFieldState>,
+    pub(crate) ass_number_drafts:
+        std::collections::HashMap<&'static str, rune_headless::NumberFieldState>,
     pub ass_preview_music: bool,
     pub ass_preview_bilingual: bool,
     pub(crate) ass_color_target: Option<AssColorTarget>,

@@ -2,13 +2,13 @@ use super::icons::{Icon, icon_el};
 use crate::i18n::UiLocale;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
+use rune::tok::motion;
+use rune::{Cursor, El, Key, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 use vellum_core::edit::{ExportPlatformPreset, RenderQualityPreset, VideoEncoderMode};
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::languages::{GenreTone, SourceLanguage, TargetLanguage};
 use vellum_core::subtitle::{BurnTrackMode, SocialCaptionStyle};
 use vellum_core::translate::ProviderPreset;
-use rune::tok::motion;
-use rune::{Cursor, El, Key, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 
 /// All searchable dropdown select popovers available across Vellum.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -196,11 +196,10 @@ pub fn select_trigger(
             }
         })
         .child(
-            el().grow(1.0).min_w(0.0).clip_x().child(
-                text(value.into())
-                    .font(p.font_label())
-                    .color(p.fg),
-            ),
+            el().grow(1.0)
+                .min_w(0.0)
+                .clip_x()
+                .child(text(value.into()).font(p.font_label()).color(p.fg)),
         );
 
     if let Some((b_txt, b_var)) = badge {
@@ -260,7 +259,12 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette, win_size: (f32, f32)) -> 
     // Recommended Material Design 3 menu list height (~288px = 6–8 comfortable rows):
     // Prefer opening downward whenever >= 200px exists below the trigger, shrinking smoothly
     // to fit if space is 200..330px; flip upward only when the trigger sits near the bottom edge.
-    let chrome_h = p.sz(38.0) + if kind == DropdownKind::MultiLangTargets { p.sz(44.0) } else { 0.0 };
+    let chrome_h = p.sz(38.0)
+        + if kind == DropdownKind::MultiLangTargets {
+            p.sz(44.0)
+        } else {
+            0.0
+        };
     let ideal_list_h = p.sz(288.0);
     let (open_side, list_max_h) = if let Some([_x, y, _w, h]) = s.open_dropdown_rect {
         let win_h = win_size.1.max(480.0);
@@ -286,7 +290,9 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette, win_size: (f32, f32)) -> 
         .px(6.0)
         .py(6.0)
         .gap(2.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
 
     if items.is_empty() && !query.is_empty() {
         list = list.child(
@@ -482,7 +488,10 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
         }
         DropdownKind::TargetLanguage => {
             for &lang in TargetLanguage::ALL {
-                if !matches_q(query, &[lang.display_name(), lang.short_label(), lang.code()]) {
+                if !matches_q(
+                    query,
+                    &[lang.display_name(), lang.short_label(), lang.code()],
+                ) {
                     continue;
                 }
                 let sub = format!(
@@ -569,7 +578,10 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
         }
         DropdownKind::MultiLangTargets => {
             for &lang in TargetLanguage::ALL {
-                if !matches_q(query, &[lang.display_name(), lang.short_label(), lang.code()]) {
+                if !matches_q(
+                    query,
+                    &[lang.display_name(), lang.short_label(), lang.code()],
+                ) {
                     continue;
                 }
                 let sub = format!(
@@ -777,15 +789,51 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
         }
         DropdownKind::CueAiProvider => {
             let options: &[(Option<ProviderPreset>, &str, &str)] = &[
-                (None, "Studio Default Provider", "Use configured default provider"),
-                (Some(ProviderPreset::AntigravityAcp), "Antigravity (ACP)", "Official ACP · No Key"),
-                (Some(ProviderPreset::OpenCodeAcp), "OpenCode (ACP)", "Official ACP · No Key"),
-                (Some(ProviderPreset::CodexCli), "Codex (App-Server)", "Official CLI · No Key"),
-                (Some(ProviderPreset::OllamaLocal), "Ollama (Local)", "Offline local models"),
-                (Some(ProviderPreset::Gemini), "Gemini API", "Google Gemini API"),
-                (Some(ProviderPreset::OpenAI), "OpenAI API", "GPT-4.1 / GPT-4o API"),
-                (Some(ProviderPreset::Groq), "Groq API", "Ultra-fast LPU inference"),
-                (Some(ProviderPreset::OpenRouter), "OpenRouter", "Multi-provider router"),
+                (
+                    None,
+                    "Studio Default Provider",
+                    "Use configured default provider",
+                ),
+                (
+                    Some(ProviderPreset::AntigravityAcp),
+                    "Antigravity (ACP)",
+                    "Official ACP · No Key",
+                ),
+                (
+                    Some(ProviderPreset::OpenCodeAcp),
+                    "OpenCode (ACP)",
+                    "Official ACP · No Key",
+                ),
+                (
+                    Some(ProviderPreset::CodexCli),
+                    "Codex (App-Server)",
+                    "Official CLI · No Key",
+                ),
+                (
+                    Some(ProviderPreset::OllamaLocal),
+                    "Ollama (Local)",
+                    "Offline local models",
+                ),
+                (
+                    Some(ProviderPreset::Gemini),
+                    "Gemini API",
+                    "Google Gemini API",
+                ),
+                (
+                    Some(ProviderPreset::OpenAI),
+                    "OpenAI API",
+                    "GPT-4.1 / GPT-4o API",
+                ),
+                (
+                    Some(ProviderPreset::Groq),
+                    "Groq API",
+                    "Ultra-fast LPU inference",
+                ),
+                (
+                    Some(ProviderPreset::OpenRouter),
+                    "OpenRouter",
+                    "Multi-provider router",
+                ),
             ];
             for &(opt_p, lbl, desc) in options {
                 if !matches_q(query, &[lbl, desc]) {
@@ -855,7 +903,9 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                     continue;
                 }
                 let installed = h.installed;
-                let rel_path = id.whisper_rel_path().unwrap_or("models/ggml-large-v3-turbo-q5_0.bin");
+                let rel_path = id
+                    .whisper_rel_path()
+                    .unwrap_or("models/ggml-large-v3-turbo-q5_0.bin");
                 out.push(DropdownItem {
                     key: format!("dd-wh-{id:?}"),
                     title: title.to_string(),
@@ -918,19 +968,14 @@ fn dd_option_row(
     } else {
         p.accent_soft
     };
-    let mut text_col = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .clip_x()
-        .gap(1.0)
-        .child(
-            text(title)
-                .font(rune::tok::TextStyle::new(
-                    p.fs(12.6),
-                    if active || kb_focused { 600.0 } else { 400.0 },
-                ))
-                .color(if active { active_fg } else { p.fg }),
-        );
+    let mut text_col = col().grow(1.0).min_w(0.0).clip_x().gap(1.0).child(
+        text(title)
+            .font(rune::tok::TextStyle::new(
+                p.fs(12.6),
+                if active || kb_focused { 600.0 } else { 400.0 },
+            ))
+            .color(if active { active_fg } else { p.fg }),
+    );
     if !desc.is_empty() {
         text_col = text_col.child(
             text(desc)
@@ -966,13 +1011,11 @@ fn dd_option_row(
         .hover_fill(if active { active_fill } else { p.hover })
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| on_press(s))
-        .child(
-            el().w(p.sz(16.0)).h(p.sz(16.0)).center().child(if active {
-                icon_el(Icon::Check, p.sz(15.0), active_fg)
-            } else {
-                el().w(1.0).h(1.0)
-            }),
-        )
+        .child(el().w(p.sz(16.0)).h(p.sz(16.0)).center().child(if active {
+            icon_el(Icon::Check, p.sz(15.0), active_fg)
+        } else {
+            el().w(1.0).h(1.0)
+        }))
         .child(text_col);
 
     if kb_focused && !active {
@@ -1004,7 +1047,12 @@ mod tests {
         init.settings.video_encoder = VideoEncoderMode::AutoGpu;
         init.settings_dirty = false;
 
-        let mut rt = Runtime::new(init, crate::ui::shell::view, (1440.0, 900.0), Env::new(true, 1.0));
+        let mut rt = Runtime::new(
+            init,
+            crate::ui::shell::view,
+            (1440.0, 900.0),
+            Env::new(true, 1.0),
+        );
         rt.frame(0.0);
 
         // Open the Video Encoder dropdown
@@ -1018,8 +1066,7 @@ mod tests {
             rt.key(KeyEvent::from(Key::Down));
             rt.frame(0.016);
             assert_eq!(
-                rt.state.dropdown_hover_idx,
-                expected,
+                rt.state.dropdown_hover_idx, expected,
                 "Down press #{expected} must advance highlight index"
             );
         }
@@ -1047,8 +1094,14 @@ mod tests {
 
         rt.key(KeyEvent::from(Key::Enter));
         rt.frame(0.016);
-        assert_eq!(rt.state.open_dropdown, None, "Enter must select and close dropdown");
-        assert_eq!(rt.state.settings.video_encoder, VideoEncoderMode::GpuVaapiHevc);
+        assert_eq!(
+            rt.state.open_dropdown, None,
+            "Enter must select and close dropdown"
+        );
+        assert_eq!(
+            rt.state.settings.video_encoder,
+            VideoEncoderMode::GpuVaapiHevc
+        );
         assert!(
             rt.state.settings_dirty,
             "Dropdown selection must mark settings_dirty (explicit Save only)"

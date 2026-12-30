@@ -219,7 +219,9 @@ pub fn fetch_official_cast_and_synopsis_for_lang(
 ) -> Result<GroundedShowContext> {
     let q = title_query.trim();
     if q.is_empty() {
-        bail!("Enter a movie or TV series title first (e.g. 'Mehmed: Fetihler Sultanı' or 'Inception').");
+        bail!(
+            "Enter a movie or TV series title first (e.g. 'Mehmed: Fetihler Sultanı' or 'Inception')."
+        );
     }
     if cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
         bail!("Cast fetch cancelled by user.");
@@ -239,7 +241,11 @@ pub fn fetch_official_cast_and_synopsis_for_lang(
                 "https://api.tvmaze.com/singlesearch/shows?q={}&embed=cast",
                 url_encode(q)
             );
-            let mut resp = agent.get(&tvmaze_url).header("User-Agent", UA).call().ok()?;
+            let mut resp = agent
+                .get(&tvmaze_url)
+                .header("User-Agent", UA)
+                .call()
+                .ok()?;
             let raw = resp.body_mut().read_to_string().ok()?;
             parse_tvmaze_show_json(&raw).ok()
         });
@@ -314,14 +320,21 @@ pub fn fetch_official_cast_and_synopsis_for_lang(
     }
 
     if ctx.sources.is_empty() {
-        bail!("No official TVmaze or Wikipedia entry found for \"{q}\". Try a shorter title or paste a synopsis manually.");
+        bail!(
+            "No official TVmaze or Wikipedia entry found for \"{q}\". Try a shorter title or paste a synopsis manually."
+        );
     }
 
     ctx.character_names = char_set.into_iter().collect();
 
     let mut hint = format!("Title: {} ({})\n", ctx.title, ctx.sources.join(" + "));
     if !ctx.character_names.is_empty() {
-        let preview: Vec<&str> = ctx.character_names.iter().take(45).map(String::as_str).collect();
+        let preview: Vec<&str> = ctx
+            .character_names
+            .iter()
+            .take(45)
+            .map(String::as_str)
+            .collect();
         hint.push_str("Official Cast Characters: ");
         hint.push_str(&preview.join(", "));
         hint.push('\n');
@@ -570,7 +583,11 @@ mod tests {
         let _ = std::fs::create_dir_all(&tmp_dir);
         let vid = tmp_dir.join("ep97.mp4");
         let desc = tmp_dir.join("ep97.description");
-        std::fs::write(&desc, "https://trt1.com.tr\n#Mehmed\nİsfendiyar Bey ve Kastamonu Kalesi kuşatması.\n").unwrap();
+        std::fs::write(
+            &desc,
+            "https://trt1.com.tr\n#Mehmed\nİsfendiyar Bey ve Kastamonu Kalesi kuşatması.\n",
+        )
+        .unwrap();
         let extracted = extract_media_metadata_hint(&vid).unwrap();
         assert!(extracted.contains("İsfendiyar Bey"));
         assert!(!extracted.contains("https://"));

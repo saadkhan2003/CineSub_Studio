@@ -224,10 +224,7 @@ mod tests {
 
     #[test]
     fn test_watch_scanner_stability_gating_and_filters() {
-        let dir = std::env::temp_dir().join(format!(
-            "vellum_watch_test_{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("vellum_watch_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 

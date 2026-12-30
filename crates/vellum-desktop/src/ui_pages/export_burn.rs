@@ -4,9 +4,9 @@ use crate::state::{AssaDesignTab, ExportPreviewMode, JobStatus, NavPage, State};
 use crate::ui::dropdown::{DropdownKind, select_trigger};
 use crate::ui::video_scrubber_bar;
 use crate::ui_tools::kv_line;
+use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
 use vellum_core::edit::ExportPlatformPreset;
 use vellum_core::subtitle::{BurnTrackMode, OutputFormat, format_short_ts};
-use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
 
 // ─── Page C: Dedicated Render, Burn-In & 9-Format Export Studio ──────────────
 
@@ -90,8 +90,16 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     ui::button_sm(
                         p,
                         "eb-save-preset",
-                        if eb_unsaved { "Save Settings •" } else { "Save Settings" },
-                        if eb_unsaved { BtnVariant::Primary } else { BtnVariant::Outline },
+                        if eb_unsaved {
+                            "Save Settings •"
+                        } else {
+                            "Save Settings"
+                        },
+                        if eb_unsaved {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Outline
+                        },
                     )
                     .help("Save encoder, quality, track & project settings permanently")
                     .on_press(|s: &mut State| s.save_all_changes("Export & Burn settings")),
@@ -109,24 +117,37 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                 .border(1.0, p.border)
                 .child(ui::badge(
                     p,
-                    if s.player_audio_only { "AUDIO" } else { "VIDEO" },
+                    if s.player_audio_only {
+                        "AUDIO"
+                    } else {
+                        "VIDEO"
+                    },
                     BadgeVariant::Secondary,
                 ))
                 .child(
-                    el().grow(1.0).min_w(0.0).clip_x().child(
-                        text(s.active_filename())
-                            .font(p.font_mono_sm())
-                            .color(p.fg),
-                    ),
+                    el().grow(1.0)
+                        .min_w(0.0)
+                        .clip_x()
+                        .child(text(s.active_filename()).font(p.font_mono_sm()).color(p.fg)),
                 )
                 .child(
                     ui::button_sm(p, "eb-pick-vid", "Browse Media", BtnVariant::Outline)
                         .on_press(|s: &mut State| s.start_file_picker(false, false)),
                 ),
         )
-        .child(ui::inspector_header(p, "SUBTITLE TRACK TO BURN / REMUX", None))
+        .child(ui::inspector_header(
+            p,
+            "SUBTITLE TRACK TO BURN / REMUX",
+            None,
+        ))
         .child(track_dd)
-        .child(text(track_hint).font(p.font_small()).color(p.fg_muted).w_full().wrap());
+        .child(
+            text(track_hint)
+                .font(p.font_small())
+                .color(p.fg_muted)
+                .w_full()
+                .wrap(),
+        );
 
     if track == BurnTrackMode::ExternalFile {
         burn_card = burn_card
@@ -143,13 +164,22 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     .child(
                         text(ext_name)
                             .font(p.font_mono_sm())
-                            .color(if ext_path.is_empty() { p.fg_muted } else { p.accent })
+                            .color(if ext_path.is_empty() {
+                                p.fg_muted
+                            } else {
+                                p.accent
+                            })
                             .grow(1.0)
                             .min_w(0.0),
                     )
                     .child(
-                        ui::button_sm(p, "eb-pick-extsub", "Choose .SRT / .ASS", BtnVariant::Primary)
-                            .on_press(|s: &mut State| s.start_burn_sub_picker()),
+                        ui::button_sm(
+                            p,
+                            "eb-pick-extsub",
+                            "Choose .SRT / .ASS",
+                            BtnVariant::Primary,
+                        )
+                        .on_press(|s: &mut State| s.start_burn_sub_picker()),
                     )
                     .child(
                         ui::button_sm(p, "eb-clr-extsub", "Clear", BtnVariant::Ghost)
@@ -669,12 +699,18 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
         .child(kv_line(
             p,
             "Cues / Words",
-            &format!("{} cues ({} ♪) · {} words", stats.total_cues, stats.music_cues, stats.total_words),
+            &format!(
+                "{} cues ({} ♪) · {} words",
+                stats.total_cues, stats.music_cues, stats.total_words
+            ),
         ))
         .child(kv_line(
             p,
             "Duration",
-            &format!("avg {:.2}s · {:.2}–{:.2}s", stats.avg_dur_s, stats.min_dur_s, stats.max_dur_s),
+            &format!(
+                "avg {:.2}s · {:.2}–{:.2}s",
+                stats.avg_dur_s, stats.min_dur_s, stats.max_dur_s
+            ),
         ))
         .child(kv_line(
             p,
@@ -684,12 +720,20 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
         .child(kv_line(
             p,
             "Translated",
-            &format!("{} / {} cues ({})", stats.translated_cues, stats.total_cues, s.settings.target_lang.short_label()),
+            &format!(
+                "{} / {} cues ({})",
+                stats.translated_cues,
+                stats.total_cues,
+                s.settings.target_lang.short_label()
+            ),
         ))
         .child(kv_line(
             p,
             "Netflix QC Pass",
-            &format!("{:.0}% ({} issues)", stats.netflix_pass_pct, qc.total_issues),
+            &format!(
+                "{:.0}% ({} issues)",
+                stats.netflix_pass_pct, qc.total_issues
+            ),
         ))
         .child(kv_line(
             p,
@@ -741,15 +785,12 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         .gap(8.0)
                         .child(ui::badge(p, "RENDERING", BadgeVariant::Accent))
                         .child(
-                            el().grow(1.0).min_w(0.0).clip_x().child(
-                                text(out_name).font(p.font_mono_sm()).color(p.fg),
-                            ),
+                            el().grow(1.0)
+                                .min_w(0.0)
+                                .clip_x()
+                                .child(text(out_name).font(p.font_mono_sm()).color(p.fg)),
                         )
-                        .child(
-                            text(format!("{pct_i}%"))
-                                .font(p.font_h2())
-                                .color(p.accent),
-                        )
+                        .child(text(format!("{pct_i}%")).font(p.font_h2()).color(p.accent))
                         .child(
                             ui::button_sm(p, "eb-cancel-burn", "Cancel", BtnVariant::Destructive)
                                 .on_press(|s: &mut State| s.cancel_burn_mp4()),
@@ -835,15 +876,18 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         )
                         .child(
                             ui::button_sm(p, "eb-watch-out", "Open in mpv", BtnVariant::Outline)
-                                .on_press(move |s: &mut State| s.open_file_externally(&path_for_open)),
+                                .on_press(move |s: &mut State| {
+                                    s.open_file_externally(&path_for_open)
+                                }),
                         )
                         .child(
-                            ui::button_sm(p, "eb-done-dir", "Folder", BtnVariant::Ghost)
-                                .on_press(move |s: &mut State| {
+                            ui::button_sm(p, "eb-done-dir", "Folder", BtnVariant::Ghost).on_press(
+                                move |s: &mut State| {
                                     if let Some(folder) = &render_directory {
                                         s.open_file_externally(folder);
                                     }
-                                }),
+                                },
+                            ),
                         ),
                 ),
         )
@@ -903,16 +947,22 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                 .radius(p.r_sm)
                 .child(ui::badge(p, format!(".{ext_upper}"), ext_variant))
                 .child(
-                    el().grow(1.0).min_w(0.0).clip_x().child(
-                        text(fname).font(p.font_mono_sm()).color(p.fg),
-                    ),
+                    el().grow(1.0)
+                        .min_w(0.0)
+                        .clip_x()
+                        .child(text(fname).font(p.font_mono_sm()).color(p.fg)),
                 )
                 .child(text(sz).font(p.font_mono_sm()).color(p.fg_muted));
             if is_video_ext {
                 let p_prev = path.clone();
                 hrow = hrow.child(
-                    ui::button_sm(p, format!("eb-hist-pv-{idx}"), "Preview", BtnVariant::AccentSoft)
-                        .on_press(move |s: &mut State| s.load_completed_video_preview(&p_prev)),
+                    ui::button_sm(
+                        p,
+                        format!("eb-hist-pv-{idx}"),
+                        "Preview",
+                        BtnVariant::AccentSoft,
+                    )
+                    .on_press(move |s: &mut State| s.load_completed_video_preview(&p_prev)),
                 );
             }
             hrow = hrow.child(
@@ -930,7 +980,11 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(text("Recent Exports & Renders").font(p.font_h2()).color(p.fg))
+                .child(
+                    text("Recent Exports & Renders")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
                 .child(spacer())
                 .child(
                     text(format!("{} files", s.saved_files.len()))
@@ -1064,7 +1118,11 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
             "eb-pv-scrub",
             cur_t,
             cur_d,
-            if is_completed_mode { p.success } else { p.accent },
+            if is_completed_mode {
+                p.success
+            } else {
+                p.accent
+            },
             is_completed_mode,
         ))
         .child(
@@ -1164,7 +1222,11 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         p,
                         "eb-pv-prev",
                         "◀ Cue",
-                        if has_cues { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if has_cues {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .on_press(|s: &mut State| s.step_export_preview_cue(-1)),
                 )
@@ -1173,7 +1235,11 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         p,
                         "eb-pv-next",
                         "Cue ▶",
-                        if has_cues { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if has_cues {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .on_press(|s: &mut State| s.step_export_preview_cue(1)),
                 )
@@ -1266,7 +1332,9 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
         .min_w(0.0)
         .h_full()
         .gap(12.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
     if let Some(mon) = render_monitor {
         left_pane = left_pane.child(mon);
     }
@@ -1286,11 +1354,12 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                 .min_w(0.0)
                 .h_full()
                 .gap(14.0)
-                .scroll(ScrollSpec { stick_bottom: false })
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
                 .child(preview_card)
                 .child(export_card)
                 .child(recent_card)
                 .child(el().h(8.0)),
         )
 }
-

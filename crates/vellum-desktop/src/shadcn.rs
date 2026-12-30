@@ -1,10 +1,10 @@
 use crate::settings::{AccentColor, AppSettings, ThemeMode};
 use crate::shortcuts::studio_button_shortcut;
 use crate::ui::icons::{Icon, icon_el};
-use vellum_core::translate::TargetLanguage;
-use std::collections::BTreeMap;
 use rune::tok::motion;
 use rune::{Color, Cursor, El, Spring, col, el, hairline, row, text};
+use std::collections::BTreeMap;
+use vellum_core::translate::TargetLanguage;
 
 fn srgb_to_linear(u: u8) -> f32 {
     let c = u as f32 / 255.0;
@@ -48,24 +48,24 @@ pub struct Palette {
     pub r_md: f32,
 
     // Surfaces (shadcn/ui CSS vars equivalent)
-    pub bg: Color,          // --background
-    pub sidebar: Color,     // --sidebar-background
-    pub card: Color,        // --card
-    pub popover: Color,     // --popover / elevated
-    pub muted: Color,       // --muted / --secondary
-    pub hover: Color,       // --accent (hover fill)
-    pub selected: Color,    // active row fill
-    pub input_bg: Color,    // input interior
+    pub bg: Color,       // --background
+    pub sidebar: Color,  // --sidebar-background
+    pub card: Color,     // --card
+    pub popover: Color,  // --popover / elevated
+    pub muted: Color,    // --muted / --secondary
+    pub hover: Color,    // --accent (hover fill)
+    pub selected: Color, // active row fill
+    pub input_bg: Color, // input interior
 
     // Borders
-    pub border: Color,      // --border
+    pub border: Color, // --border
     pub border_strong: Color,
-    pub ring: Color,        // --ring (focus ring)
+    pub ring: Color, // --ring (focus ring)
 
     // Foregrounds
-    pub fg: Color,          // --foreground
+    pub fg: Color, // --foreground
     pub fg_secondary: Color,
-    pub fg_muted: Color,    // --muted-foreground
+    pub fg_muted: Color, // --muted-foreground
 
     // Primary button (shadcn --primary / --primary-foreground)
     pub primary: Color,
@@ -109,97 +109,98 @@ impl Palette {
         let is_light = s.theme.is_light();
 
         // Authentic Google Material 3 tonal color seeds (Google Blue default)
-        let (accent, accent_hover, accent_fg, accent_soft, accent_border) = match (s.accent, is_light) {
-            (AccentColor::Zinc, false) => (
-                rgb(227, 227, 227),
-                rgb(245, 245, 245),
-                rgb(19, 19, 20),
-                rgba(227, 227, 227, 0.12),
-                rgba(227, 227, 227, 0.28),
-            ),
-            (AccentColor::Zinc, true) => (
-                rgb(31, 31, 31),
-                rgb(55, 57, 60),
-                rgb(255, 255, 255),
-                rgba(31, 31, 31, 0.08),
-                rgba(31, 31, 31, 0.24),
-            ),
-            // Google Blue (Material You / Google AI Studio / Cloud / Drive)
-            (AccentColor::Indigo, false) => (
-                rgb(168, 199, 250),       // M3 Primary Dark (#a8c7fa)
-                rgb(211, 227, 253),       // M3 Primary Hover (#d3e3fd)
-                rgb(6, 46, 111),          // M3 On-Primary (#062e6f)
-                rgb(0, 74, 119),          // M3 Primary Tonal Container (#004a77)
-                rgba(168, 199, 250, 0.34),
-            ),
-            (AccentColor::Indigo, true) => (
-                rgb(11, 87, 208),         // M3 Primary Light (#0b57d0)
-                rgb(8, 66, 160),          // M3 Primary Hover (#0842a0)
-                rgb(255, 255, 255),       // M3 On-Primary
-                rgb(211, 227, 253),       // M3 Primary Tonal Container (#d3e3fd)
-                rgba(11, 87, 208, 0.28),
-            ),
-            // Gemini Purple
-            (AccentColor::Violet, false) => (
-                rgb(208, 188, 255),       // M3 Purple Primary Dark (#d0bcff)
-                rgb(234, 221, 255),
-                rgb(56, 30, 114),
-                rgb(79, 55, 139),
-                rgba(208, 188, 255, 0.35),
-            ),
-            (AccentColor::Violet, true) => (
-                rgb(103, 80, 164),        // M3 Baseline Purple Light (#6750a4)
-                rgb(85, 62, 146),
-                rgb(255, 255, 255),
-                rgb(234, 221, 255),
-                rgba(103, 80, 164, 0.28),
-            ),
-            // Google Green
-            (AccentColor::Emerald, false) => (
-                rgb(129, 201, 149),       // Google Green 300 (#81c995)
-                rgb(168, 218, 181),
-                rgb(13, 56, 28),
-                rgb(15, 82, 35),
-                rgba(129, 201, 149, 0.35),
-            ),
-            (AccentColor::Emerald, true) => (
-                rgb(19, 115, 51),         // Google Green 700 (#137333)
-                rgb(13, 101, 45),
-                rgb(255, 255, 255),
-                rgb(206, 234, 214),
-                rgba(19, 115, 51, 0.28),
-            ),
-            // Google Amber
-            (AccentColor::Amber, false) => (
-                rgb(253, 214, 99),        // Google Yellow 300 (#fdd663)
-                rgb(254, 229, 145),
-                rgb(63, 45, 0),
-                rgb(94, 67, 0),
-                rgba(253, 214, 99, 0.36),
-            ),
-            (AccentColor::Amber, true) => (
-                rgb(176, 96, 0),          // Google Yellow 800 (#b06000)
-                rgb(148, 78, 0),
-                rgb(255, 255, 255),
-                rgb(254, 239, 195),
-                rgba(176, 96, 0, 0.30),
-            ),
-            // Google Red
-            (AccentColor::Rose, false) => (
-                rgb(242, 139, 130),       // Google Red 300 (#f28b82)
-                rgb(246, 174, 169),
-                rgb(96, 20, 16),
-                rgb(140, 29, 24),
-                rgba(242, 139, 130, 0.36),
-            ),
-            (AccentColor::Rose, true) => (
-                rgb(197, 34, 31),         // Google Red 700 (#c5221f)
-                rgb(165, 14, 14),
-                rgb(255, 255, 255),
-                rgb(250, 210, 207),
-                rgba(197, 34, 31, 0.28),
-            ),
-        };
+        let (accent, accent_hover, accent_fg, accent_soft, accent_border) =
+            match (s.accent, is_light) {
+                (AccentColor::Zinc, false) => (
+                    rgb(227, 227, 227),
+                    rgb(245, 245, 245),
+                    rgb(19, 19, 20),
+                    rgba(227, 227, 227, 0.12),
+                    rgba(227, 227, 227, 0.28),
+                ),
+                (AccentColor::Zinc, true) => (
+                    rgb(31, 31, 31),
+                    rgb(55, 57, 60),
+                    rgb(255, 255, 255),
+                    rgba(31, 31, 31, 0.08),
+                    rgba(31, 31, 31, 0.24),
+                ),
+                // Google Blue (Material You / Google AI Studio / Cloud / Drive)
+                (AccentColor::Indigo, false) => (
+                    rgb(168, 199, 250), // M3 Primary Dark (#a8c7fa)
+                    rgb(211, 227, 253), // M3 Primary Hover (#d3e3fd)
+                    rgb(6, 46, 111),    // M3 On-Primary (#062e6f)
+                    rgb(0, 74, 119),    // M3 Primary Tonal Container (#004a77)
+                    rgba(168, 199, 250, 0.34),
+                ),
+                (AccentColor::Indigo, true) => (
+                    rgb(11, 87, 208),   // M3 Primary Light (#0b57d0)
+                    rgb(8, 66, 160),    // M3 Primary Hover (#0842a0)
+                    rgb(255, 255, 255), // M3 On-Primary
+                    rgb(211, 227, 253), // M3 Primary Tonal Container (#d3e3fd)
+                    rgba(11, 87, 208, 0.28),
+                ),
+                // Gemini Purple
+                (AccentColor::Violet, false) => (
+                    rgb(208, 188, 255), // M3 Purple Primary Dark (#d0bcff)
+                    rgb(234, 221, 255),
+                    rgb(56, 30, 114),
+                    rgb(79, 55, 139),
+                    rgba(208, 188, 255, 0.35),
+                ),
+                (AccentColor::Violet, true) => (
+                    rgb(103, 80, 164), // M3 Baseline Purple Light (#6750a4)
+                    rgb(85, 62, 146),
+                    rgb(255, 255, 255),
+                    rgb(234, 221, 255),
+                    rgba(103, 80, 164, 0.28),
+                ),
+                // Google Green
+                (AccentColor::Emerald, false) => (
+                    rgb(129, 201, 149), // Google Green 300 (#81c995)
+                    rgb(168, 218, 181),
+                    rgb(13, 56, 28),
+                    rgb(15, 82, 35),
+                    rgba(129, 201, 149, 0.35),
+                ),
+                (AccentColor::Emerald, true) => (
+                    rgb(19, 115, 51), // Google Green 700 (#137333)
+                    rgb(13, 101, 45),
+                    rgb(255, 255, 255),
+                    rgb(206, 234, 214),
+                    rgba(19, 115, 51, 0.28),
+                ),
+                // Google Amber
+                (AccentColor::Amber, false) => (
+                    rgb(253, 214, 99), // Google Yellow 300 (#fdd663)
+                    rgb(254, 229, 145),
+                    rgb(63, 45, 0),
+                    rgb(94, 67, 0),
+                    rgba(253, 214, 99, 0.36),
+                ),
+                (AccentColor::Amber, true) => (
+                    rgb(176, 96, 0), // Google Yellow 800 (#b06000)
+                    rgb(148, 78, 0),
+                    rgb(255, 255, 255),
+                    rgb(254, 239, 195),
+                    rgba(176, 96, 0, 0.30),
+                ),
+                // Google Red
+                (AccentColor::Rose, false) => (
+                    rgb(242, 139, 130), // Google Red 300 (#f28b82)
+                    rgb(246, 174, 169),
+                    rgb(96, 20, 16),
+                    rgb(140, 29, 24),
+                    rgba(242, 139, 130, 0.36),
+                ),
+                (AccentColor::Rose, true) => (
+                    rgb(197, 34, 31), // Google Red 700 (#c5221f)
+                    rgb(165, 14, 14),
+                    rgb(255, 255, 255),
+                    rgb(250, 210, 207),
+                    rgba(197, 34, 31, 0.28),
+                ),
+            };
 
         match s.theme {
             // Authentic Google Material 3 Dark (Google AI Studio / Gemini / YouTube Studio)
@@ -213,20 +214,20 @@ impl Palette {
                 urdu_translation: s.target_lang == TargetLanguage::Urdu,
                 r_sm,
                 r_md,
-                bg: rgb(19, 19, 20),           // --md-sys-color-surface (#131314)
-                sidebar: rgb(27, 28, 30),      // --md-sys-color-surface-container-low (#1b1c1e)
-                card: rgb(30, 31, 34),         // --md-sys-color-surface-container (#1e1f22)
-                popover: rgb(40, 42, 46),      // --md-sys-color-surface-container-high (#282a2e)
-                muted: rgb(46, 48, 53),        // --md-sys-color-surface-container-highest (#2e3035)
+                bg: rgb(19, 19, 20),      // --md-sys-color-surface (#131314)
+                sidebar: rgb(27, 28, 30), // --md-sys-color-surface-container-low (#1b1c1e)
+                card: rgb(30, 31, 34),    // --md-sys-color-surface-container (#1e1f22)
+                popover: rgb(40, 42, 46), // --md-sys-color-surface-container-high (#282a2e)
+                muted: rgb(46, 48, 53),   // --md-sys-color-surface-container-highest (#2e3035)
                 hover: rgb(54, 57, 63),
                 selected: rgb(39, 44, 54),
-                input_bg: rgb(23, 24, 26),     // --md-sys-color-surface-container-lowest
+                input_bg: rgb(23, 24, 26), // --md-sys-color-surface-container-lowest
                 border: rgba(255, 255, 255, 0.08), // whisper-soft M3 outline-variant
                 border_strong: rgba(255, 255, 255, 0.16), // crisp M3 outline
                 ring: accent,
-                fg: rgb(227, 227, 227),        // --md-sys-color-on-surface (#e3e3e3)
+                fg: rgb(227, 227, 227), // --md-sys-color-on-surface (#e3e3e3)
                 fg_secondary: rgb(196, 199, 197), // --md-sys-color-on-surface-variant (#c4c7c5)
-                fg_muted: rgb(142, 145, 143),  // #8e918f
+                fg_muted: rgb(142, 145, 143), // #8e918f
                 primary: accent,
                 primary_hover: accent_hover,
                 primary_fg: accent_fg,
@@ -235,13 +236,13 @@ impl Palette {
                 accent_fg,
                 accent_soft,
                 accent_border,
-                success: rgb(129, 201, 149),   // Google Green 300
+                success: rgb(129, 201, 149), // Google Green 300
                 success_soft: rgba(129, 201, 149, 0.14),
                 success_border: rgba(129, 201, 149, 0.34),
-                warning: rgb(253, 214, 99),    // Google Yellow 300
+                warning: rgb(253, 214, 99), // Google Yellow 300
                 warning_soft: rgba(253, 214, 99, 0.14),
                 warning_border: rgba(253, 214, 99, 0.35),
-                info: rgb(127, 207, 255),      // Google Cyan 300
+                info: rgb(127, 207, 255), // Google Cyan 300
                 info_soft: rgba(127, 207, 255, 0.13),
                 info_border: rgba(127, 207, 255, 0.34),
                 destructive: rgb(242, 139, 130), // Google Red 300
@@ -310,13 +311,13 @@ impl Palette {
                 urdu_translation: s.target_lang == TargetLanguage::Urdu,
                 r_sm,
                 r_md,
-                bg: rgb(248, 250, 253),        // Google Workspace Alabaster (#f8fafd)
-                sidebar: rgb(240, 244, 249),   // Google Drive / Gemini Light Rail (#f0f4f9)
-                card: rgb(255, 255, 255),      // Pure elevated surface (#ffffff)
+                bg: rgb(248, 250, 253), // Google Workspace Alabaster (#f8fafd)
+                sidebar: rgb(240, 244, 249), // Google Drive / Gemini Light Rail (#f0f4f9)
+                card: rgb(255, 255, 255), // Pure elevated surface (#ffffff)
                 popover: rgb(255, 255, 255),
-                muted: rgb(233, 238, 246),     // M3 surface-container-high (#e9eef6)
+                muted: rgb(233, 238, 246), // M3 surface-container-high (#e9eef6)
                 hover: rgb(223, 230, 242),
-                selected: rgb(211, 227, 253),  // M3 primary-container (#d3e3fd)
+                selected: rgb(211, 227, 253), // M3 primary-container (#d3e3fd)
                 input_bg: rgb(240, 244, 249),
                 border: rgba(15, 23, 42, 0.09), // delicate Google Workspace hairline
                 border_strong: rgb(116, 119, 117), // M3 outline (#747775)
@@ -332,10 +333,10 @@ impl Palette {
                 accent_fg,
                 accent_soft,
                 accent_border,
-                success: rgb(19, 115, 51),     // Google Green 700
+                success: rgb(19, 115, 51), // Google Green 700
                 success_soft: rgb(230, 244, 234),
                 success_border: rgba(19, 115, 51, 0.28),
-                warning: rgb(176, 96, 0),      // Google Amber 800
+                warning: rgb(176, 96, 0), // Google Amber 800
                 warning_soft: rgb(254, 247, 224),
                 warning_border: rgba(176, 96, 0, 0.30),
                 info: rgb(11, 87, 208),
@@ -354,11 +355,11 @@ impl Palette {
     pub fn accent_swatch(accent: AccentColor) -> Color {
         match accent {
             AccentColor::Zinc => rgb(154, 160, 166),
-            AccentColor::Indigo => rgb(26, 115, 232),   // Google Blue
-            AccentColor::Violet => rgb(147, 52, 230),   // Gemini Purple
-            AccentColor::Emerald => rgb(30, 142, 62),   // Google Green
-            AccentColor::Amber => rgb(249, 171, 0),     // Google Amber
-            AccentColor::Rose => rgb(217, 48, 37),      // Google Red
+            AccentColor::Indigo => rgb(26, 115, 232), // Google Blue
+            AccentColor::Violet => rgb(147, 52, 230), // Gemini Purple
+            AccentColor::Emerald => rgb(30, 142, 62), // Google Green
+            AccentColor::Amber => rgb(249, 171, 0),   // Google Amber
+            AccentColor::Rose => rgb(217, 48, 37),    // Google Red
         }
     }
 
@@ -507,12 +508,42 @@ fn studio_control_hint(p: &Palette, button: El, key: &str, title: &str, shortcut
     )
 }
 
-pub fn button(p: &Palette, key: impl Into<String>, label: impl Into<String>, variant: BtnVariant) -> El {
-    button_sized(p, key, None, label, variant, p.sz(36.0), 18.0, p.font_label(), true)
+pub fn button(
+    p: &Palette,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    variant: BtnVariant,
+) -> El {
+    button_sized(
+        p,
+        key,
+        None,
+        label,
+        variant,
+        p.sz(36.0),
+        18.0,
+        p.font_label(),
+        true,
+    )
 }
 
-pub fn button_sm(p: &Palette, key: impl Into<String>, label: impl Into<String>, variant: BtnVariant) -> El {
-    button_sized(p, key, None, label, variant, p.sz(30.0), 11.0, p.font_small(), false)
+pub fn button_sm(
+    p: &Palette,
+    key: impl Into<String>,
+    label: impl Into<String>,
+    variant: BtnVariant,
+) -> El {
+    button_sized(
+        p,
+        key,
+        None,
+        label,
+        variant,
+        p.sz(30.0),
+        11.0,
+        p.font_small(),
+        false,
+    )
 }
 
 /// Google Material 3 filled/tonal/outlined pill button with a leading Material Symbols vector icon.
@@ -598,8 +629,7 @@ fn attach_ctrl_only_shortcut(p: &Palette, btn: El, key: &str, shortcut: &str) ->
 }
 
 pub fn kbd_sm(p: &Palette, label: &str) -> El {
-    el()
-        .h(p.sz(19.0))
+    el().h(p.sz(19.0))
         .px(6.0)
         .radius(6.0)
         .center()
@@ -638,13 +668,7 @@ fn button_sized(
             p.primary_fg,
             Cursor::Pointer,
         ),
-        BtnVariant::Secondary => (
-            p.muted,
-            p.hover,
-            None,
-            p.fg,
-            Cursor::Pointer,
-        ),
+        BtnVariant::Secondary => (p.muted, p.hover, None, p.fg, Cursor::Pointer),
         BtnVariant::Outline => (
             if full_pill {
                 Color::TRANSPARENT
@@ -672,20 +696,8 @@ fn button_sized(
             p.destructive,
             Cursor::Pointer,
         ),
-        BtnVariant::AccentSoft => (
-            p.accent_soft,
-            tonal_hover,
-            None,
-            tonal_fg,
-            Cursor::Pointer,
-        ),
-        BtnVariant::Disabled => (
-            p.muted,
-            p.muted,
-            None,
-            p.fg_muted,
-            Cursor::NotAllowed,
-        ),
+        BtnVariant::AccentSoft => (p.accent_soft, tonal_hover, None, tonal_fg, Cursor::Pointer),
+        BtnVariant::Disabled => (p.muted, p.muted, None, p.fg_muted, Cursor::NotAllowed),
     };
 
     let key = key.into();
@@ -706,7 +718,11 @@ fn button_sized(
             .cursor(cursor)
             .fill(fill)
             .hover_fill(hover)
-            .press_scale(if variant == BtnVariant::Disabled { 1.0 } else { 0.98 })
+            .press_scale(if variant == BtnVariant::Disabled {
+                1.0
+            } else {
+                0.98
+            })
             .motion(motion::SNAPPY)
             .child(icon_el(ic, sz, fg));
         if !label_str.is_empty() {
@@ -722,7 +738,11 @@ fn button_sized(
             .cursor(cursor)
             .fill(fill)
             .hover_fill(hover)
-            .press_scale(if variant == BtnVariant::Disabled { 1.0 } else { 0.98 })
+            .press_scale(if variant == BtnVariant::Disabled {
+                1.0
+            } else {
+                0.98
+            })
             .motion(motion::SNAPPY)
             .child(text(label_str).font(font).color(fg))
     };
@@ -766,8 +786,7 @@ pub fn badge(p: &Palette, label: impl Into<String>, variant: BadgeVariant) -> El
 
 #[allow(dead_code)]
 pub fn kbd(p: &Palette, label: &str) -> El {
-    el()
-        .h(p.sz(22.0))
+    el().h(p.sz(22.0))
         .px(7.0)
         .radius(6.0)
         .center()
@@ -842,7 +861,14 @@ pub fn switch_pill(p: &Palette, key: impl Into<String>, on: bool) -> El {
         .radius(h * 0.5)
         .cursor(Cursor::Pointer)
         .fill(track_fill)
-        .border(if on { 0.0 } else { 1.5 }, if on { Color::TRANSPARENT } else { p.border_strong })
+        .border(
+            if on { 0.0 } else { 1.5 },
+            if on {
+                Color::TRANSPARENT
+            } else {
+                p.border_strong
+            },
+        )
         .motion(motion::SNAPPY);
 
     if on {
@@ -892,12 +918,7 @@ pub fn setting_row(
         .child(hairline(p.border).w_full())
 }
 
-pub fn page_header(
-    p: &Palette,
-    title: &str,
-    subtitle: &str,
-    actions: Option<El>,
-) -> El {
+pub fn page_header(p: &Palette, title: &str, subtitle: &str, actions: Option<El>) -> El {
     let mut left = col()
         .grow(1.0)
         .min_w(0.0)
@@ -1030,7 +1051,11 @@ pub fn v_splitter(p: &Palette, key: impl Into<String>, active: bool) -> El {
         .h_full()
         .center()
         .cursor(Cursor::ResizeColumn)
-        .fill(if active { p.accent_soft } else { Color::TRANSPARENT })
+        .fill(if active {
+            p.accent_soft
+        } else {
+            Color::TRANSPARENT
+        })
         .hover_fill(p.accent_soft)
         .child(el().w(rail_w).h_full().fill(rail_col))
 }
@@ -1044,7 +1069,11 @@ pub fn h_splitter(p: &Palette, key: impl Into<String>, active: bool) -> El {
         .h(6.0)
         .center()
         .cursor(Cursor::ResizeRow)
-        .fill(if active { p.accent_soft } else { Color::TRANSPARENT })
+        .fill(if active {
+            p.accent_soft
+        } else {
+            Color::TRANSPARENT
+        })
         .hover_fill(p.accent_soft)
         .child(el().w_full().h(rail_h).fill(rail_col))
 }

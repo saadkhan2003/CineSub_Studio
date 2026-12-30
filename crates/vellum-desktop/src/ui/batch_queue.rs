@@ -10,7 +10,12 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
     let pending = s
         .queue
         .iter()
-        .filter(|q| matches!(q.status, QueueItemStatus::Pending | QueueItemStatus::Failed(_)))
+        .filter(|q| {
+            matches!(
+                q.status,
+                QueueItemStatus::Pending | QueueItemStatus::Failed(_)
+            )
+        })
         .count();
     let done_count = s
         .queue
@@ -32,8 +37,16 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
             ui::button_sm(
                 p,
                 "bq-save-cfg",
-                if s.settings_dirty { "Save Settings •" } else { "Save Settings" },
-                if s.settings_dirty { BtnVariant::Primary } else { BtnVariant::Outline },
+                if s.settings_dirty {
+                    "Save Settings •"
+                } else {
+                    "Save Settings"
+                },
+                if s.settings_dirty {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .help("Save batch pipeline & watch folder settings permanently")
             .on_press(|s: &mut State| s.save_all_changes("Batch Queue settings")),
@@ -48,8 +61,13 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
         );
     if failed_count > 0 && !s.queue_running {
         header_actions = header_actions.child(
-            ui::button_sm(p, "bq-retry-fail", format!("Retry ({failed_count})"), BtnVariant::Outline)
-                .on_press(|s: &mut State| s.retry_failed_queue_items()),
+            ui::button_sm(
+                p,
+                "bq-retry-fail",
+                format!("Retry ({failed_count})"),
+                BtnVariant::Outline,
+            )
+            .on_press(|s: &mut State| s.retry_failed_queue_items()),
         );
     }
     if s.queue_running {
@@ -180,11 +198,12 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(
-                    ui::switch_pill(p, "bq-biling-pill", s.settings.bilingual_export)
-                        .on_press(|s: &mut State| {
+                    ui::switch_pill(p, "bq-biling-pill", s.settings.bilingual_export).on_press(
+                        |s: &mut State| {
                             s.settings.bilingual_export = !s.settings.bilingual_export;
                             s.settings_dirty = true;
-                        }),
+                        },
+                    ),
                 )
                 .child(
                     col()
@@ -203,21 +222,18 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(
-                    ui::switch_pill(p, "bq-notify-pill", s.settings.notify_on_complete)
-                        .on_press(|s: &mut State| {
+                    ui::switch_pill(p, "bq-notify-pill", s.settings.notify_on_complete).on_press(
+                        |s: &mut State| {
                             s.settings.notify_on_complete = !s.settings.notify_on_complete;
                             s.settings_dirty = true;
-                        }),
+                        },
+                    ),
                 )
                 .child(
                     col()
                         .gap(1.0)
                         .child(text("Notify").font(p.font_label()).color(p.fg))
-                        .child(
-                            text("Desktop alert")
-                                .font(p.font_micro())
-                                .color(p.fg_muted),
-                        ),
+                        .child(text("Desktop alert").font(p.font_micro()).color(p.fg_muted)),
                 ),
         )
         .child(spacer())
@@ -245,9 +261,16 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                 .center_y()
                 .fill(p.muted)
                 .child(el().grow(1.5).child(ui::section_label(p, "EPISODE FILE")))
-                .child(el().w(p.sz(140.0)).child(ui::section_label(p, "SERIES (CLICK)")))
+                .child(
+                    el().w(p.sz(140.0))
+                        .child(ui::section_label(p, "SERIES (CLICK)")),
+                )
                 .child(el().w(p.sz(210.0)).child(ui::section_label(p, "STATUS")))
-                .child(el().w(p.sz(112.0)).center().child(ui::section_label(p, "ACTIONS"))),
+                .child(
+                    el().w(p.sz(112.0))
+                        .center()
+                        .child(ui::section_label(p, "ACTIONS")),
+                ),
         )
         .child(ui::separator(p));
 
@@ -565,4 +588,3 @@ fn batch_queue_row(p: &Palette, item: &QueueItem) -> El {
                 ),
         )
 }
-

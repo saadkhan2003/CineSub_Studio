@@ -599,11 +599,13 @@ mod tests {
         assert_eq!(TargetLanguage::Japanese.netflix_max_chars_per_line(), 13);
 
         // Hollywood Urdu should NOT inject Ottoman "Tekfur/Yeniçeri" vocabulary!
-        let hollywood_ur = TargetLanguage::Urdu.style_guidance_for_genre(GenreTone::HollywoodCinema);
+        let hollywood_ur =
+            TargetLanguage::Urdu.style_guidance_for_genre(GenreTone::HollywoodCinema);
         assert!(!hollywood_ur.contains("Yeniçeri"));
         assert!(hollywood_ur.contains("U+06A9"));
 
-        let ottoman_ur = TargetLanguage::Urdu.style_guidance_for_genre(GenreTone::OttomanHistorical);
+        let ottoman_ur =
+            TargetLanguage::Urdu.style_guidance_for_genre(GenreTone::OttomanHistorical);
         assert!(ottoman_ur.contains("Yeniçeri"));
     }
 }

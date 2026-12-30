@@ -21,6 +21,6 @@ mod walkthrough;
 mod waveform;
 mod waveform_render;
 
-pub use monitor::video_scrubber_bar;
 pub(crate) use job_feedback::{download_error_banner, job_error_banner, setup_issue_banner};
+pub use monitor::video_scrubber_bar;
 pub use shell::view;

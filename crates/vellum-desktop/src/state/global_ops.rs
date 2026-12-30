@@ -1,14 +1,14 @@
 use super::{BgMessage, JobStatus, State};
 use crate::i18n::UiLocale;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use vellum_core::edit::remux_multilang_mkv;
 use vellum_core::languages::{GenreTone, SourceLanguage, TargetLanguage};
 use vellum_core::subtitle::{
     BurnTrackMode, SocialCaptionStyle, write_ass_for_track, write_translated_srt_with_wrap,
 };
 use vellum_core::translate::translate_segments_with_status;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
 
 impl State {
     pub fn source_lang_code(&self) -> &'static str {
@@ -77,7 +77,8 @@ impl State {
                 self.settings.genre_tone = GenreTone::HollywoodCinema;
                 self.series = vellum_core::glossary::SeriesPreset::HollywoodCinema;
                 self.settings.default_series = self.series;
-                self.settings.export_platform = vellum_core::edit::ExportPlatformPreset::Standard16x9;
+                self.settings.export_platform =
+                    vellum_core::edit::ExportPlatformPreset::Standard16x9;
                 self.apply_word_limit_preset(7, 14, 42, "Netflix Cinema");
             }
             1 => {
@@ -88,7 +89,8 @@ impl State {
                 self.series = vellum_core::glossary::SeriesPreset::Mehmed;
                 self.settings.default_series = self.series;
                 self.settings.ass_style.font_name = TargetLanguage::Urdu.default_font().to_string();
-                self.settings.export_platform = vellum_core::edit::ExportPlatformPreset::Standard16x9;
+                self.settings.export_platform =
+                    vellum_core::edit::ExportPlatformPreset::Standard16x9;
                 self.apply_word_limit_preset(7, 14, 42, "Broadcast Drama");
             }
             2 => {
@@ -97,7 +99,8 @@ impl State {
                 self.settings.genre_tone = GenreTone::AnimeKDrama;
                 self.series = vellum_core::glossary::SeriesPreset::AnimeJapanese;
                 self.settings.default_series = self.series;
-                self.settings.export_platform = vellum_core::edit::ExportPlatformPreset::Standard16x9;
+                self.settings.export_platform =
+                    vellum_core::edit::ExportPlatformPreset::Standard16x9;
                 self.apply_word_limit_preset(7, 14, 42, "Anime / K-Drama");
             }
             3 => {
@@ -106,7 +109,8 @@ impl State {
                 self.settings.genre_tone = GenreTone::DocumentaryYouTube;
                 self.series = vellum_core::glossary::SeriesPreset::DocumentaryYouTube;
                 self.settings.default_series = self.series;
-                self.settings.export_platform = vellum_core::edit::ExportPlatformPreset::Vertical9x16;
+                self.settings.export_platform =
+                    vellum_core::edit::ExportPlatformPreset::Vertical9x16;
                 self.settings.use_social_karaoke_on_9x16 = true;
                 self.apply_word_limit_preset(5, 10, 32, "Reels / Shorts");
             }
@@ -116,7 +120,8 @@ impl State {
                 self.settings.genre_tone = GenreTone::DocumentaryYouTube;
                 self.series = vellum_core::glossary::SeriesPreset::None;
                 self.settings.default_series = self.series;
-                self.settings.export_platform = vellum_core::edit::ExportPlatformPreset::Standard16x9;
+                self.settings.export_platform =
+                    vellum_core::edit::ExportPlatformPreset::Standard16x9;
                 self.apply_word_limit_preset(7, 14, 42, "Documentary");
             }
         }
@@ -158,7 +163,10 @@ impl State {
         self.settings.walkthrough_completed = true;
         self.settings_dirty = true;
         self.page = super::NavPage::Studio;
-        self.toast = Some("Guided tour complete — you're ready to produce! (Press F1 anytime for shortcuts)".into());
+        self.toast = Some(
+            "Guided tour complete — you're ready to produce! (Press F1 anytime for shortcuts)"
+                .into(),
+        );
     }
 
     fn navigate_for_walkthrough_step(&mut self, step: usize) {
@@ -175,7 +183,9 @@ impl State {
 
     pub fn toggle_dropdown(&mut self, kind: crate::ui::dropdown::DropdownKind, anchor_key: String) {
         self.sidebar_notifs_open = false;
-        if self.open_dropdown == Some(kind) && self.open_dropdown_anchor.as_deref() == Some(anchor_key.as_str()) {
+        if self.open_dropdown == Some(kind)
+            && self.open_dropdown_anchor.as_deref() == Some(anchor_key.as_str())
+        {
             self.open_dropdown = None;
             self.open_dropdown_anchor = None;
             self.open_dropdown_rect = None;
@@ -218,11 +228,13 @@ impl State {
             return;
         }
         if self.segments.is_empty() {
-            self.toast = Some("Load or transcribe subtitles first before multi-language export.".into());
+            self.toast =
+                Some("Load or transcribe subtitles first before multi-language export.".into());
             return;
         }
         if self.multilang_targets.is_empty() {
-            self.toast = Some("Select at least one target language in Multi-Language Studio.".into());
+            self.toast =
+                Some("Select at least one target language in Multi-Language Studio.".into());
             return;
         }
         self.sync_selected_editor_to_cue();
@@ -303,7 +315,11 @@ impl State {
                     lang_idx: lang_idx + 1,
                     total_langs,
                     lang_label: lang.label().to_string(),
-                    detail: format!("Translating {} cues to {}...", segs_orig.len(), lang.label()),
+                    detail: format!(
+                        "Translating {} cues to {}...",
+                        segs_orig.len(),
+                        lang.label()
+                    ),
                 });
                 notify();
 
@@ -324,7 +340,10 @@ impl State {
                             lang_idx: lang_idx + 1,
                             total_langs,
                             lang_label: lang.label().to_string(),
-                            detail: format!("{}: {done}/{total} cues translated", lang.short_code()),
+                            detail: format!(
+                                "{}: {done}/{total} cues translated",
+                                lang.short_code()
+                            ),
                         });
                         notify();
                     },

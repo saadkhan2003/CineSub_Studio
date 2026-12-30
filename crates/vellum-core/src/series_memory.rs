@@ -122,9 +122,19 @@ pub fn series_memory_dir() -> PathBuf {
 fn memory_file_for(slug: &str) -> PathBuf {
     let safe: String = slug
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
-    let name = if safe.is_empty() { "default".to_string() } else { safe };
+    let name = if safe.is_empty() {
+        "default".to_string()
+    } else {
+        safe
+    };
     series_memory_dir().join(format!("{name}.json"))
 }
 
@@ -166,18 +176,25 @@ impl SeriesMemory {
                 let a = al.trim();
                 if !a.is_empty()
                     && !a.eq_ignore_ascii_case(&existing.canonical_tr)
-                    && !existing.aliases_tr.iter().any(|x| x.eq_ignore_ascii_case(a))
+                    && !existing
+                        .aliases_tr
+                        .iter()
+                        .any(|x| x.eq_ignore_ascii_case(a))
                 {
                     existing.aliases_tr.push(a.to_string());
                 }
             }
             if !incoming.urdu.trim().is_empty() {
                 existing.urdu = incoming.urdu.trim().to_string();
-                existing.translations.insert("ur".to_string(), existing.urdu.clone());
+                existing
+                    .translations
+                    .insert("ur".to_string(), existing.urdu.clone());
             }
             if !incoming.english.trim().is_empty() {
                 existing.english = incoming.english.trim().to_string();
-                existing.translations.insert("en".to_string(), existing.english.clone());
+                existing
+                    .translations
+                    .insert("en".to_string(), existing.english.clone());
             }
             for (code, val) in incoming.translations {
                 let c = code.trim().to_ascii_lowercase();
@@ -202,9 +219,7 @@ impl SeriesMemory {
             if !incoming.needs_review {
                 existing.needs_review = false;
             }
-            if !incoming.source_note.trim().is_empty()
-                && existing.source_note != "User Verified"
-            {
+            if !incoming.source_note.trim().is_empty() && existing.source_note != "User Verified" {
                 existing.source_note = incoming.source_note.trim().to_string();
             }
         } else {
@@ -418,8 +433,7 @@ fn fold_turkish_ascii(s: &str) -> String {
         .replace('ğ', "g")
         .replace('ü', "u")
         .replace('ş', "s")
-        .replace('ı', "i")
-        .replace('İ', "i")
+        .replace(['ı', 'İ'], "i")
         .replace('ö', "o")
         .replace('ç', "c")
         .replace('â', "a")
@@ -477,47 +491,281 @@ pub fn scout_episode_candidates(
 ) -> Vec<ScoutedCandidate> {
     const PERSON_HONORIFICS: &[&str] = &[
         // Turkish / Ottoman / Islamic
-        "Paşa", "Bey", "Hatun", "Sultan", "Ağa", "Efendi", "Han", "Gazi", "Şah", "İmparator",
-        "Kral", "Kraliçe", "Şeyh", "Molla", "Alp", "Voyvoda", "Tekfur", "Beyi", "Prens", "Dük",
-        "Kardinal", "Papa", "Komutan",
+        "Paşa",
+        "Bey",
+        "Hatun",
+        "Sultan",
+        "Ağa",
+        "Efendi",
+        "Han",
+        "Gazi",
+        "Şah",
+        "İmparator",
+        "Kral",
+        "Kraliçe",
+        "Şeyh",
+        "Molla",
+        "Alp",
+        "Voyvoda",
+        "Tekfur",
+        "Beyi",
+        "Prens",
+        "Dük",
+        "Kardinal",
+        "Papa",
+        "Komutan",
         // Global Cinema / Anime / K-Drama
-        "San", "Sama", "Sensei", "Kun", "Chan", "Nim", "Ssi", "Hyung", "Oppa", "Noona",
-        "Junior", "Senior",
+        "San",
+        "Sama",
+        "Sensei",
+        "Kun",
+        "Chan",
+        "Nim",
+        "Ssi",
+        "Hyung",
+        "Oppa",
+        "Noona",
+        "Junior",
+        "Senior",
     ];
     const PREFIX_TITLES: &[&str] = &[
-        "Sultan", "Şehzade", "Prens", "Prenses", "Kral", "Kraliçe", "İmparator", "Tekfur",
-        "Şeyh", "Molla", "Kardinal", "Papa", "Komutan", "Dük", "Voyvoda", "Gazi", "Emir",
-        "Dr.", "Doctor", "Professor", "Captain", "Agent", "Detective", "Inspector", "Lieutenant",
-        "General", "Admiral", "Colonel", "Sergeant", "President", "Senator", "Lord", "Lady",
-        "King", "Queen", "Prince", "Princess", "Sir", "Sheikh", "Imam", "Chief", "Director",
+        "Sultan",
+        "Şehzade",
+        "Prens",
+        "Prenses",
+        "Kral",
+        "Kraliçe",
+        "İmparator",
+        "Tekfur",
+        "Şeyh",
+        "Molla",
+        "Kardinal",
+        "Papa",
+        "Komutan",
+        "Dük",
+        "Voyvoda",
+        "Gazi",
+        "Emir",
+        "Dr.",
+        "Doctor",
+        "Professor",
+        "Captain",
+        "Agent",
+        "Detective",
+        "Inspector",
+        "Lieutenant",
+        "General",
+        "Admiral",
+        "Colonel",
+        "Sergeant",
+        "President",
+        "Senator",
+        "Lord",
+        "Lady",
+        "King",
+        "Queen",
+        "Prince",
+        "Princess",
+        "Sir",
+        "Sheikh",
+        "Imam",
+        "Chief",
+        "Director",
     ];
     const PLACE_SUFFIXES: &[&str] = &[
-        "Kalesi", "Hisarı", "Şehri", "Sarayı", "Obası", "Boğazı", "Denizi", "Dağı", "Köprüsü",
-        "Kapısı", "Ovası", "Limanı", "Adası", "Krallığı", "Prensliği", "İmparatorluğu",
-        "Castle", "Fort", "Fortress", "City", "Tower", "Island", "Valley", "Mountain", "Station",
-        "Palace", "Kingdom", "Empire", "Harbor", "Bridge", "Street", "Avenue", "District",
+        "Kalesi",
+        "Hisarı",
+        "Şehri",
+        "Sarayı",
+        "Obası",
+        "Boğazı",
+        "Denizi",
+        "Dağı",
+        "Köprüsü",
+        "Kapısı",
+        "Ovası",
+        "Limanı",
+        "Adası",
+        "Krallığı",
+        "Prensliği",
+        "İmparatorluğu",
+        "Castle",
+        "Fort",
+        "Fortress",
+        "City",
+        "Tower",
+        "Island",
+        "Valley",
+        "Mountain",
+        "Station",
+        "Palace",
+        "Kingdom",
+        "Empire",
+        "Harbor",
+        "Bridge",
+        "Street",
+        "Avenue",
+        "District",
     ];
     const STOP: &[&str] = &[
         // Turkish common sentence-starters
-        "Ama", "Ancak", "Artık", "Bana", "Ben", "Beni", "Benim", "Bir", "Biz", "Bize", "Bizi",
-        "Bu", "Bunu", "Burada", "Çok", "Daha", "Değil", "Eğer", "Evet", "Fakat", "Gel", "Hayır",
-        "Hem", "Hep", "Her", "Hiç", "İçin", "İle", "İşte", "Kadar", "Kim", "Lakin", "Müzik",
-        "Nasıl", "Ne", "Neden", "Nerede", "O", "Olan", "Olsun", "Ona", "Onlar", "Onu", "Öyle",
-        "Peki", "Sadece", "Sana", "Sen", "Seni", "Senin", "Siz", "Size", "Sonra", "Şimdi", "Şu",
-        "Tamam", "Tabii", "Tüm", "Var", "Ve", "Veya", "Ya", "Yani", "Yok", "Zaten", "Eyvallah",
-        "Destur", "Allah", "İnşallah", "Maşallah", "Bismillah", "Bölüm", "Fragman", "Yeni",
-        "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar", "Pazartesi", "Saat",
+        "Ama",
+        "Ancak",
+        "Artık",
+        "Bana",
+        "Ben",
+        "Beni",
+        "Benim",
+        "Bir",
+        "Biz",
+        "Bize",
+        "Bizi",
+        "Bu",
+        "Bunu",
+        "Burada",
+        "Çok",
+        "Daha",
+        "Değil",
+        "Eğer",
+        "Evet",
+        "Fakat",
+        "Gel",
+        "Hayır",
+        "Hem",
+        "Hep",
+        "Her",
+        "Hiç",
+        "İçin",
+        "İle",
+        "İşte",
+        "Kadar",
+        "Kim",
+        "Lakin",
+        "Müzik",
+        "Nasıl",
+        "Ne",
+        "Neden",
+        "Nerede",
+        "O",
+        "Olan",
+        "Olsun",
+        "Ona",
+        "Onlar",
+        "Onu",
+        "Öyle",
+        "Peki",
+        "Sadece",
+        "Sana",
+        "Sen",
+        "Seni",
+        "Senin",
+        "Siz",
+        "Size",
+        "Sonra",
+        "Şimdi",
+        "Şu",
+        "Tamam",
+        "Tabii",
+        "Tüm",
+        "Var",
+        "Ve",
+        "Veya",
+        "Ya",
+        "Yani",
+        "Yok",
+        "Zaten",
+        "Eyvallah",
+        "Destur",
+        "Allah",
+        "İnşallah",
+        "Maşallah",
+        "Bismillah",
+        "Bölüm",
+        "Fragman",
+        "Yeni",
+        "Salı",
+        "Çarşamba",
+        "Perşembe",
+        "Cuma",
+        "Cumartesi",
+        "Pazar",
+        "Pazartesi",
+        "Saat",
         // English common sentence-starters (Hollywood / YouTube)
-        "The", "This", "That", "These", "Those", "There", "Here", "What", "When", "Where",
-        "Which", "Who", "Why", "How", "Yes", "Yeah", "Nope", "Wait", "Stop", "Come", "Look",
-        "Listen", "Please", "Sorry", "Thank", "Thanks", "Hello", "Hey", "Well", "Just", "Now",
-        "Then", "Maybe", "Never", "Always", "Everyone", "Someone", "Nothing", "Everything",
-        "Because", "Before", "After", "While", "Where", "Would", "Could", "Should", "Don't",
-        "Can't", "Won't", "Didn't", "Isn't", "Aren't", "You", "Your", "They", "Their", "We",
-        "Our", "She", "Her", "His", "Him", "And", "But", "For", "Not", "All", "Any", "Can",
+        "The",
+        "This",
+        "That",
+        "These",
+        "Those",
+        "There",
+        "Here",
+        "What",
+        "When",
+        "Where",
+        "Which",
+        "Who",
+        "Why",
+        "How",
+        "Yes",
+        "Yeah",
+        "Nope",
+        "Wait",
+        "Stop",
+        "Come",
+        "Look",
+        "Listen",
+        "Please",
+        "Sorry",
+        "Thank",
+        "Thanks",
+        "Hello",
+        "Hey",
+        "Well",
+        "Just",
+        "Now",
+        "Then",
+        "Maybe",
+        "Never",
+        "Always",
+        "Everyone",
+        "Someone",
+        "Nothing",
+        "Everything",
+        "Because",
+        "Before",
+        "After",
+        "While",
+        "Where",
+        "Would",
+        "Could",
+        "Should",
+        "Don't",
+        "Can't",
+        "Won't",
+        "Didn't",
+        "Isn't",
+        "Aren't",
+        "You",
+        "Your",
+        "They",
+        "Their",
+        "We",
+        "Our",
+        "She",
+        "Her",
+        "His",
+        "Him",
+        "And",
+        "But",
+        "For",
+        "Not",
+        "All",
+        "Any",
+        "Can",
     ];
 
-    let known_terms = collect_known_canonical_terms(series, existing_bible, existing_custom, memory);
+    let known_terms =
+        collect_known_canonical_terms(series, existing_bible, existing_custom, memory);
     let known_folded: Vec<(String, String)> = known_terms
         .iter()
         .map(|k| (fold_turkish_ascii(k), k.clone()))
@@ -558,12 +806,15 @@ pub fn scout_episode_candidates(
                 let next_clean = words[i + 1]
                     .trim_matches(|c: char| !c.is_alphabetic() && c != '\'' && c != '’');
                 let next_base = next_clean.split(['\'', '’']).next().unwrap_or(next_clean);
-                if PERSON_HONORIFICS.iter().any(|h| h.eq_ignore_ascii_case(next_base)) {
+                if PERSON_HONORIFICS
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case(next_base))
+                {
                     let phrase = format!("{base} {next_base}");
                     if !existing_low.contains(&phrase.to_lowercase()) {
-                        let entry = map
-                            .entry(phrase)
-                            .or_insert_with(|| (0, line.chars().take(120).collect(), EntityKind::Person));
+                        let entry = map.entry(phrase).or_insert_with(|| {
+                            (0, line.chars().take(120).collect(), EntityKind::Person)
+                        });
                         entry.0 += 2;
                     }
                     i += 2;
@@ -575,20 +826,23 @@ pub fn scout_episode_candidates(
                 {
                     let phrase = format!("{base} {next_base}");
                     if !existing_low.contains(&phrase.to_lowercase()) {
-                        let entry = map
-                            .entry(phrase)
-                            .or_insert_with(|| (0, line.chars().take(120).collect(), EntityKind::Person));
+                        let entry = map.entry(phrase).or_insert_with(|| {
+                            (0, line.chars().take(120).collect(), EntityKind::Person)
+                        });
                         entry.0 += 2;
                     }
                     i += 2;
                     continue;
                 }
-                if PLACE_SUFFIXES.iter().any(|h| h.eq_ignore_ascii_case(next_base)) {
+                if PLACE_SUFFIXES
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case(next_base))
+                {
                     let phrase = format!("{base} {next_base}");
                     if !existing_low.contains(&phrase.to_lowercase()) {
-                        let entry = map
-                            .entry(phrase)
-                            .or_insert_with(|| (0, line.chars().take(120).collect(), EntityKind::Place));
+                        let entry = map.entry(phrase).or_insert_with(|| {
+                            (0, line.chars().take(120).collect(), EntityKind::Place)
+                        });
                         entry.0 += 2;
                     }
                     i += 2;
@@ -712,14 +966,8 @@ mod tests {
         ];
         let synopsis = "Bölüm 99: Yeni düşman Prens Radu ortaya çıkıyor.";
 
-        let cands = scout_episode_candidates(
-            &lines,
-            synopsis,
-            SeriesPreset::Mehmed,
-            &bible,
-            "",
-            &memory,
-        );
+        let cands =
+            scout_episode_candidates(&lines, synopsis, SeriesPreset::Mehmed, &bible, "", &memory);
 
         let karaman = cands
             .iter()
@@ -788,7 +1036,10 @@ mod tests {
         });
         assert_eq!(mem.entities.len(), 1);
         assert_eq!(mem.entities[0].aliases_tr.len(), 2);
-        assert_eq!(mem.entities[0].target_spelling("es"), "Fortaleza de Belgrado");
+        assert_eq!(
+            mem.entities[0].target_spelling("es"),
+            "Fortaleza de Belgrado"
+        );
         assert_eq!(mem.entities[0].target_spelling("ar"), "قلعة بلغراد");
 
         let whisper_hint = mem.whisper_prompt_additions();
@@ -802,7 +1053,11 @@ mod tests {
         assert!(en_bible.contains("Belgrad Kalesi") && en_bible.contains("=> Belgrade Fortress"));
 
         let pairs = mem.glossary_pairs("ur");
-        assert!(pairs.iter().any(|(k, v)| k == "Belgrad Kalesi" && v == "بلغراد قلعہ"));
+        assert!(
+            pairs
+                .iter()
+                .any(|(k, v)| k == "Belgrad Kalesi" && v == "بلغراد قلعہ")
+        );
 
         let mut segs = vec![TranscriptSegment {
             index: 1,
@@ -820,12 +1075,8 @@ mod tests {
         assert_eq!(segs[0].text, "Ordumuz Belgrad Kalesi önüne ulaştı.");
 
         // Audit should now flag missing "بلغراد قلعہ" in the Urdu translation
-        let report = audit_episode_consistency_with_memory(
-            &segs,
-            TargetLanguage::Urdu,
-            "",
-            Some(&mem),
-        );
+        let report =
+            audit_episode_consistency_with_memory(&segs, TargetLanguage::Urdu, "", Some(&mem));
         assert!(
             report
                 .issues

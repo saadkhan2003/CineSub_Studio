@@ -1,12 +1,12 @@
 use super::{BgMessage, JobStatus, State};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use vellum_core::speaker::{
     diarize_speakers_for_segments, rename_speaker_in_segments, summarize_speakers,
 };
 use vellum_core::updater::{check_for_updates, download_update_asset};
 use vellum_core::watch_folder::{default_watch_folder_path, move_to_processed};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
 
 impl State {
     // ─── Speaker Diarization (Named Characters & Color-Coded Speakers) ───────
@@ -20,7 +20,8 @@ impl State {
         }
         let raw = self.input_path.text.trim().to_string();
         if raw.is_empty() || !Path::new(&raw).exists() {
-            self.toast = Some("Load a video or audio file first to run Speaker Diarization.".into());
+            self.toast =
+                Some("Load a video or audio file first to run Speaker Diarization.".into());
             return;
         }
         if self.segments.is_empty() {
@@ -33,7 +34,10 @@ impl State {
         self.status = JobStatus::Running {
             stage: "Diarizing Speakers (Voice Embeddings)...".into(),
             progress: 0.25,
-            detail: format!("Extracting vocal formant embeddings across {} cues...", segs.len()),
+            detail: format!(
+                "Extracting vocal formant embeddings across {} cues...",
+                segs.len()
+            ),
         };
 
         let (tx, rx) = mpsc::channel();
@@ -107,12 +111,16 @@ impl State {
         let mut names: Vec<String> = Vec::new();
         for ent in &self.series_memory.entities {
             if matches!(ent.kind, vellum_core::series_memory::EntityKind::Person)
-                && !names.iter().any(|n| n.eq_ignore_ascii_case(&ent.canonical_tr))
+                && !names
+                    .iter()
+                    .any(|n| n.eq_ignore_ascii_case(&ent.canonical_tr))
             {
                 names.push(ent.canonical_tr.clone());
             }
         }
-        let bible = self.series.llm_context_bible(self.settings.target_lang.code());
+        let bible = self
+            .series
+            .llm_context_bible(self.settings.target_lang.code());
         for line in bible.lines() {
             let t = line.trim();
             if !t.starts_with('-') {
@@ -209,7 +217,9 @@ impl State {
         if !dir.is_dir() {
             return false;
         }
-        let ready = self.watch_scanner.poll_ready_files(&dir, &self.watch_history);
+        let ready = self
+            .watch_scanner
+            .poll_ready_files(&dir, &self.watch_history);
         if ready.is_empty() {
             return false;
         }
@@ -217,7 +227,10 @@ impl State {
         self.enqueue_paths(&ready);
         self.notify_desktop(
             "Watch Folder Detected Media",
-            &format!("Queued {n} new file(s) from {} for automatic processing.", dir.display()),
+            &format!(
+                "Queued {n} new file(s) from {} for automatic processing.",
+                dir.display()
+            ),
         );
         if !self.is_running() {
             self.start_batch_queue();

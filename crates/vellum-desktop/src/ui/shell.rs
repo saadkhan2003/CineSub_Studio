@@ -18,10 +18,8 @@ use crate::ui_pages::{
     page_sync_timing,
 };
 use crate::ui_settings::page_settings;
+use rune::{Color, Cursor, Cx, Drag, El, Phase, Tx, WheelEvent, col, el, row, spacer, text};
 use vellum_core::glossary::SeriesPreset;
-use rune::{
-    Color, Cursor, Cx, Drag, El, Phase, Tx, WheelEvent, col, el, row, spacer, text,
-};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let win_size = cx.window_size();
@@ -36,7 +34,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         && s.open_dropdown.is_none();
     p.studio_key_overrides
         .clone_from(&s.settings.custom_shortcuts);
-
 
     let main_content = match s.page {
         NavPage::Dashboard => page_dashboard(s, &p),
@@ -191,7 +188,11 @@ fn top_header(s: &State, p: &Palette) -> El {
     let file_chip = row()
         .key("header-file-chip")
         .h(p.sz(30.0))
-        .max_w(p.sz(if s.page == NavPage::Studio { 176.0 } else { 230.0 }))
+        .max_w(p.sz(if s.page == NavPage::Studio {
+            176.0
+        } else {
+            230.0
+        }))
         .px(10.0)
         .gap(6.0)
         .center_y()
@@ -232,9 +233,8 @@ fn top_header(s: &State, p: &Palette) -> El {
     } else {
         save_word.to_string()
     };
-    let show_global_save = unsaved
-        || show_save_actions
-        || !matches!(s.page, NavPage::Dashboard | NavPage::Downloads);
+    let show_global_save =
+        unsaved || show_save_actions || !matches!(s.page, NavPage::Dashboard | NavPage::Downloads);
     let start_label = if running {
         "Working..."
     } else if !ready {
@@ -260,7 +260,11 @@ fn top_header(s: &State, p: &Palette) -> El {
                     s.settings_dirty = true;
                 }),
         )
-        .child(text(crate::i18n::page_title(loc, s.page)).font(p.font_h2()).color(p.fg));
+        .child(
+            text(crate::i18n::page_title(loc, s.page))
+                .font(p.font_h2())
+                .color(p.fg),
+        );
 
     if !matches!(s.page, NavPage::Settings | NavPage::Downloads) {
         bar = bar
@@ -313,11 +317,7 @@ fn top_header(s: &State, p: &Palette) -> El {
                     s.settings.separate_vocals =
                         next == vellum_core::VocalIsolationMode::FullVocals;
                     s.settings_dirty = true;
-                    s.toast = Some(format!(
-                        "{} — {}",
-                        next.label(),
-                        next.description()
-                    ));
+                    s.toast = Some(format!("{} — {}", next.label(), next.description()));
                 }),
             )
             .child(
@@ -336,7 +336,11 @@ fn top_header(s: &State, p: &Palette) -> El {
     bar = bar.child(spacer());
 
     if unsaved {
-        bar = bar.child(ui::badge(p, crate::i18n::t(loc, "badge.unsaved"), BadgeVariant::Warning));
+        bar = bar.child(ui::badge(
+            p,
+            crate::i18n::t(loc, "badge.unsaved"),
+            BadgeVariant::Warning,
+        ));
     }
 
     if show_global_save {
@@ -461,7 +465,6 @@ fn top_header(s: &State, p: &Palette) -> El {
     bar
 }
 
-
 // ─── Shared Helpers ───────────────────────────────────────────────────────────
 
 pub(super) fn job_status_banner(s: &State, p: &Palette) -> Option<El> {
@@ -498,10 +501,11 @@ pub(super) fn job_status_banner(s: &State, p: &Palette) -> Option<El> {
         )),
         JobStatus::Error(err) => Some(super::job_error_banner(p, err)),
         JobStatus::SetupRequired(issue) => Some(super::setup_issue_banner(s, p, *issue)),
-        JobStatus::DownloadError { id, detail } => Some(super::download_error_banner(p, *id, detail)),
+        JobStatus::DownloadError { id, detail } => {
+            Some(super::download_error_banner(p, *id, detail))
+        }
     }
 }
-
 
 fn bottom_status_bar(s: &State, p: &Palette) -> El {
     let msg = match &s.status {
@@ -547,18 +551,21 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
             }
             true
         })
-        .child(
-            ui::studio_control(p, el().key("st-zm-out")
+        .child(ui::studio_control(
+            p,
+            el().key("st-zm-out")
                 .px(5.0)
                 .py(2.0)
                 .radius(2.0)
                 .cursor(Cursor::Pointer)
                 .hover_fill(p.hover)
                 .on_press(|s: &mut State| s.adjust_zoom(-1))
-                .child(text("−").font(p.font_mono_sm()).color(p.fg_muted)), "st-zm-out"),
-        )
-        .child(
-            ui::studio_control(p, el().key("st-zm-rst")
+                .child(text("−").font(p.font_mono_sm()).color(p.fg_muted)),
+            "st-zm-out",
+        ))
+        .child(ui::studio_control(
+            p,
+            el().key("st-zm-rst")
                 .px(5.0)
                 .py(2.0)
                 .radius(2.0)
@@ -569,18 +576,21 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
                     text(format!("{}%", s.zoom_percent()))
                         .font(p.font_mono_sm())
                         .color(p.fg_secondary),
-                ), "st-zm-rst"),
-        )
-        .child(
-            ui::studio_control(p, el().key("st-zm-in")
+                ),
+            "st-zm-rst",
+        ))
+        .child(ui::studio_control(
+            p,
+            el().key("st-zm-in")
                 .px(5.0)
                 .py(2.0)
                 .radius(2.0)
                 .cursor(Cursor::Pointer)
                 .hover_fill(p.hover)
                 .on_press(|s: &mut State| s.adjust_zoom(1))
-                .child(text("+").font(p.font_mono_sm()).color(p.fg_muted)), "st-zm-in"),
-        );
+                .child(text("+").font(p.font_mono_sm()).color(p.fg_muted)),
+            "st-zm-in",
+        ));
 
     let theme_ctrl = ui::studio_control(
         p,
@@ -663,7 +673,11 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
             .hover_fill(p.hover)
             .on_press(|s: &mut State| s.shortcuts_modal_open = !s.shortcuts_modal_open)
             .child(icon_el(Icon::Keyboard, p.sz(12.5), p.fg_secondary))
-            .child(text(crate::i18n::t(s.settings.ui_locale, "status.shortcuts")).font(p.font_mono_sm()).color(p.fg_secondary)),
+            .child(
+                text(crate::i18n::t(s.settings.ui_locale, "status.shortcuts"))
+                    .font(p.font_mono_sm())
+                    .color(p.fg_secondary),
+            ),
         "st-shortcuts",
     );
 
@@ -710,7 +724,11 @@ fn drop_overlay(p: &Palette) -> El {
                 .radius(p.r_md)
                 .fill(p.card)
                 .border(1.5, p.accent)
-                .child(text("Drop Video, Audio, Subtitles, or Logo").font(p.font_h1()).color(p.fg)),
+                .child(
+                    text("Drop Video, Audio, Subtitles, or Logo")
+                        .font(p.font_h1())
+                        .color(p.fg),
+                ),
         )
 }
 
@@ -736,7 +754,11 @@ fn unsaved_close_confirm_overlay(s: &State, p: &Palette) -> El {
         .radius(20.0)
         .fill(p.popover)
         .border(1.0, p.border)
-        .shadow(10.0, 28.0, ui::rgba(0, 0, 0, if p.is_light { 0.22 } else { 0.62 }))
+        .shadow(
+            10.0,
+            28.0,
+            ui::rgba(0, 0, 0, if p.is_light { 0.22 } else { 0.62 }),
+        )
         .on_press(|_s: &mut State| {})
         .child(
             row()

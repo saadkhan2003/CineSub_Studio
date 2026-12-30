@@ -1,9 +1,14 @@
 use super::types::{DialogKind, discover_installed_fonts, run_native_file_dialog};
 use super::video_export::{VideoExportDestination, VideoExportKind};
 use super::{BgMessage, ExportPreviewMode, JobStatus, NavPage, SetupIssue, State};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use vellum_core::downloads::{
-    DownloadableId, detect_dependency_health, detect_ffmpeg_health, download_ffmpeg_suite_with_progress,
-    download_http_with_progress, pull_ollama_model_with_progress, target_path_for,
+    DownloadableId, detect_dependency_health, detect_ffmpeg_health,
+    download_ffmpeg_suite_with_progress, download_http_with_progress,
+    pull_ollama_model_with_progress, target_path_for,
 };
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{
@@ -11,10 +16,6 @@ use vellum_core::subtitle::{
 };
 use vellum_core::translate::{ProviderPreset, translate_segments};
 use vellum_core::{PipelineRequest, ProgressEvent, SystemInfo, run_pipeline};
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
 
 impl State {
     // ─── In-App Downloads & Live Dependency Verification ──────────────────────
@@ -95,7 +96,9 @@ impl State {
             self.refresh_dependency_health();
             self.toast = Some("Started local Ollama server.".to_string());
         } else {
-            self.toast = Some("Ollama is not installed on this system (install from ollama.com).".to_string());
+            self.toast = Some(
+                "Ollama is not installed on this system (install from ollama.com).".to_string(),
+            );
         }
     }
 
@@ -278,7 +281,8 @@ impl State {
         }
         let url = self.url_input.text.trim().to_string();
         if url.is_empty() || !(url.starts_with("http://") || url.starts_with("https://")) {
-            self.toast = Some("Paste a valid YouTube or video URL (https://...) first.".to_string());
+            self.toast =
+                Some("Paste a valid YouTube or video URL (https://...) first.".to_string());
             return;
         }
         let out_dir = vellum_core::platform::home_dir().join("Downloads");
@@ -381,7 +385,11 @@ impl State {
                 format!("Rendering MP4 ({} subtitles)...", track.short_label())
             },
             progress: 0.02,
-            detail: format!("Starting {} ({}) encoder...", encoder.label(), quality.label()),
+            detail: format!(
+                "Starting {} ({}) encoder...",
+                encoder.label(),
+                quality.label()
+            ),
         };
 
         let (tx, rx) = mpsc::channel();
@@ -442,7 +450,6 @@ impl State {
         }
     }
 
-
     pub fn start_file_picker(&mut self, pick_srt: bool, multi: bool) {
         if self.is_running() {
             return;
@@ -475,7 +482,11 @@ impl State {
         });
     }
 
-    pub(super) fn build_pipeline_request(&self, input: PathBuf, series: SeriesPreset) -> PipelineRequest {
+    pub(super) fn build_pipeline_request(
+        &self,
+        input: PathBuf,
+        series: SeriesPreset,
+    ) -> PipelineRequest {
         let start_sec = self.start_sec_input.text.trim().parse::<f64>().ok();
         let duration_sec = self.duration_sec_input.text.trim().parse::<f64>().ok();
         let extra_prompt = {
@@ -533,7 +544,6 @@ impl State {
             music_debug: false,
         }
     }
-
 
     pub fn start_transcription(&mut self) {
         if self.is_running() {
@@ -645,7 +655,6 @@ impl State {
         });
     }
 
-
     pub fn export_current(&mut self, fmt: OutputFormat) {
         if self.segments.is_empty() {
             self.toast =
@@ -670,7 +679,10 @@ impl State {
                     }
                 }
                 if let Some(first) = files.first() {
-                    self.toast = Some(format!("Saved {} & pinned project permanently.", first.display()));
+                    self.toast = Some(format!(
+                        "Saved {} & pinned project permanently.",
+                        first.display()
+                    ));
                 }
                 self.saved_files = files;
                 self.dirty = false;

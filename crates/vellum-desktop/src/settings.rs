@@ -1,4 +1,7 @@
 use crate::i18n::UiLocale;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use vellum_core::edit::{
     ExportPlatformPreset, LogoOverlayConfig, RenderQualityPreset, VideoBlurMask, VideoEncoderMode,
 };
@@ -7,9 +10,6 @@ use vellum_core::languages::{GenreTone, SourceLanguage};
 use vellum_core::music::MusicDetectConfig;
 use vellum_core::subtitle::{AssStyleConfig, BurnTrackMode, OutputFormat, SocialCaptionStyle};
 use vellum_core::translate::{ProviderPreset, TargetLanguage};
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 fn default_max_words_per_line() -> usize {
     vellum_core::subtitle::DEFAULT_MAX_WORDS_PER_LINE
@@ -214,7 +214,10 @@ impl StudioLayout {
     }
 
     pub fn uses_compact_cards(self) -> bool {
-        matches!(self, Self::SideBySide | Self::ClassicSe | Self::WaveformMaster)
+        matches!(
+            self,
+            Self::SideBySide | Self::ClassicSe | Self::WaveformMaster
+        )
     }
 }
 
@@ -304,6 +307,8 @@ pub struct AppSettings {
     pub target_lang: TargetLanguage,
     pub api_endpoint: String,
     pub api_model: String,
+    /// Stored in the OS secret store (never serialized into settings.json or profiles).
+    #[serde(default, skip_serializing)]
     pub api_key: String,
     pub translate_batch_size: usize,
     pub bilingual_export: bool,
@@ -523,10 +528,26 @@ impl AppSettings {
         if let Ok(raw) = std::fs::read_to_string(&path) {
             if let Ok(mut parsed) = serde_json::from_str::<Self>(&raw) {
                 parsed.clamp();
+                let legacy_key = parsed.api_key.trim().to_string();
+                if !legacy_key.is_empty() {
+                    // Migrate plaintext keys out of settings.json into the OS secret store.
+                    let _ = vellum_core::secrets::store_secret("api_key", &legacy_key);
+                }
+                parsed.api_key = vellum_core::secrets::load_secret("api_key").unwrap_or(legacy_key);
+                if !parsed.api_key.is_empty()
+                    && serde_json::from_str::<serde_json::Value>(&raw)
+                        .ok()
+                        .and_then(|v| v.get("api_key").cloned())
+                        .is_some()
+                {
+                    let _ = parsed.save();
+                }
                 return parsed;
             }
         }
-        Self::default()
+        let mut settings = Self::default();
+        settings.api_key = vellum_core::secrets::load_secret("api_key").unwrap_or_default();
+        settings
     }
 
     pub fn cleanup_policy(&self) -> vellum_core::storage::CleanupPolicy {
@@ -538,6 +559,13 @@ impl AppSettings {
     }
 
     pub fn save(&self) -> Result<(), String> {
+        if self.api_key.trim().is_empty() {
+            vellum_core::secrets::clear_secret("api_key")
+                .map_err(|e| format!("Failed to clear stored API key: {e}"))?;
+        } else {
+            vellum_core::secrets::store_secret("api_key", &self.api_key)
+                .map_err(|e| format!("Failed to store API key in OS secret store: {e}"))?;
+        }
         let path = Self::config_path();
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize settings: {e}"))?;
@@ -545,7 +573,11 @@ impl AppSettings {
             .map_err(|e| format!("Failed to write settings: {e}"))
     }
 
-    pub fn export_profile_bundle(&self, custom_bibles: &[CustomSeriesBible], path: &Path) -> Result<(), String> {
+    pub fn export_profile_bundle(
+        &self,
+        custom_bibles: &[CustomSeriesBible],
+        path: &Path,
+    ) -> Result<(), String> {
         let bundle = StudioProfileBundle {
             version: 2,
             settings: self.clone(),
@@ -560,9 +592,11 @@ impl AppSettings {
     pub fn import_profile_bundle(path: &Path) -> Result<StudioProfileBundle, String> {
         let raw = std::fs::read_to_string(path)
             .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
-        let mut bundle: StudioProfileBundle = serde_json::from_str(&raw)
-            .map_err(|e| format!("Invalid .vellumprofile file: {e}"))?;
+        let mut bundle: StudioProfileBundle =
+            serde_json::from_str(&raw).map_err(|e| format!("Invalid .vellumprofile file: {e}"))?;
         bundle.settings.clamp();
+        // API keys are never portable; keep the local OS-stored key.
+        bundle.settings.api_key = vellum_core::secrets::load_secret("api_key").unwrap_or_default();
         Ok(bundle)
     }
 

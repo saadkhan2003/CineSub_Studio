@@ -1,11 +1,11 @@
 use super::types::{pick_dialog, save_dialog};
 use super::{BgMessage, JobStatus, State};
-use vellum_core::downloads::{DownloadableId, delete_installed_item};
-use vellum_core::glossary::save_custom_bibles;
-use vellum_core::series_memory::import_all_series_memories;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, mpsc};
+use vellum_core::downloads::{DownloadableId, delete_installed_item};
+use vellum_core::glossary::save_custom_bibles;
+use vellum_core::series_memory::import_all_series_memories;
 
 impl State {
     // ─── Tab 12: Recommended Commercial Pack Download & Delete Model ─────────
@@ -25,7 +25,6 @@ impl State {
             self.toast = Some("Recommended models and fonts are installed.".into());
         }
     }
-
 
     pub fn delete_local_model(&mut self, id: DownloadableId) {
         if self.is_running() || self.download_running {
@@ -54,8 +53,7 @@ impl State {
 
     /// Pure-Rust Linux desktop launcher installer (works identically from repo or packaged bundle).
     pub fn install_desktop_launcher(&mut self) {
-        let exe = std::env::current_exe()
-            .unwrap_or_else(|_| self.project_root.join("bin/vellum"));
+        let exe = std::env::current_exe().unwrap_or_else(|_| self.project_root.join("bin/vellum"));
         let xdg_data = std::env::var("XDG_DATA_HOME")
             .ok()
             .filter(|s| !s.trim().is_empty())
@@ -111,7 +109,9 @@ impl State {
         );
         match std::fs::write(&desktop_file, body) {
             Ok(()) => {
-                let _ = Command::new("update-desktop-database").arg(&app_dir).spawn();
+                let _ = Command::new("update-desktop-database")
+                    .arg(&app_dir)
+                    .spawn();
                 let _ = Command::new("gtk-update-icon-cache")
                     .args(["-f", "-t"])
                     .arg(&icons_root)
@@ -175,11 +175,16 @@ impl State {
 
     pub(super) fn finish_profile_export(&mut self, path: &Path) {
         self.sync_text_settings();
-        match self.settings.export_profile_bundle(&self.custom_bibles, path) {
-            Ok(()) => self.toast = Some(format!(
-                "Exported full portable profile (Settings + Styles + Bibles + Series Memories) to {}",
-                path.display()
-            )),
+        match self
+            .settings
+            .export_profile_bundle(&self.custom_bibles, path)
+        {
+            Ok(()) => {
+                self.toast = Some(format!(
+                    "Exported full portable profile (Settings + Styles + Bibles + Series Memories) to {}",
+                    path.display()
+                ))
+            }
             Err(e) => self.toast = Some(format!("Profile export failed: {e}")),
         }
     }

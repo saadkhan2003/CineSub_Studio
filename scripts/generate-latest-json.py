@@ -36,7 +36,7 @@ def main() -> None:
         "version": version,
         "published_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "html_url": f"https://github.com/{repo}/releases/tag/{tag}",
-        "notes": f"Vellum {tag} — Multi-Platform Enterprise Release (Linux .deb/.AppImage, Windows .exe/.zip, macOS .dmg)",
+        "notes": f"Vellum {tag} — Multi-Platform Release (Linux .deb/.AppImage, Windows .exe/.zip, macOS .dmg)",
         "checksums": {},
     }
 

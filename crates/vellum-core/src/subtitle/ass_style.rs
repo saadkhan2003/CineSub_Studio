@@ -395,18 +395,13 @@ impl Default for AssStyleConfig {
 }
 
 /// Which subtitle track or external file to burn into MP4 or remux into MKV.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum BurnTrackMode {
+    #[default]
     OriginalOnly,
     TranslatedOnly,
     Bilingual,
     ExternalFile,
-}
-
-impl Default for BurnTrackMode {
-    fn default() -> Self {
-        Self::OriginalOnly
-    }
 }
 
 impl BurnTrackMode {
@@ -582,7 +577,10 @@ impl AssStylePreset {
 }
 
 /// Returns a track-projected copy of segments for single-track export (`.srt`, `.vtt`, `.sbv`, etc.).
-pub fn segments_for_track(segments: &[TranscriptSegment], track: BurnTrackMode) -> Vec<TranscriptSegment> {
+pub fn segments_for_track(
+    segments: &[TranscriptSegment],
+    track: BurnTrackMode,
+) -> Vec<TranscriptSegment> {
     match track {
         BurnTrackMode::TranslatedOnly => segments
             .iter()
@@ -619,8 +617,10 @@ impl AssStyleConfig {
     }
 
     pub fn set_position_offset(&mut self, x: i32, y: i32) {
-        self.position_offset_x = x.clamp(*ass_limits::OFFSET_X.start(), *ass_limits::OFFSET_X.end());
-        self.position_offset_y = y.clamp(*ass_limits::OFFSET_Y.start(), *ass_limits::OFFSET_Y.end());
+        self.position_offset_x =
+            x.clamp(*ass_limits::OFFSET_X.start(), *ass_limits::OFFSET_X.end());
+        self.position_offset_y =
+            y.clamp(*ass_limits::OFFSET_Y.start(), *ass_limits::OFFSET_Y.end());
     }
 
     pub fn clamp_numbers(&mut self) {
@@ -630,7 +630,9 @@ impl AssStyleConfig {
         self.scale_x = self.scale_x.clamp(*SCALE.start(), *SCALE.end());
         self.scale_y = self.scale_y.clamp(*SCALE.start(), *SCALE.end());
         self.spacing = self.spacing.clamp(*SPACING.start(), *SPACING.end());
-        self.line_spacing_px = self.line_spacing_px.clamp(*LINE_SPACING.start(), *LINE_SPACING.end());
+        self.line_spacing_px = self
+            .line_spacing_px
+            .clamp(*LINE_SPACING.start(), *LINE_SPACING.end());
         self.angle = self.angle.clamp(*ANGLE.start(), *ANGLE.end());
         self.tilt_x = self.tilt_x.clamp(*TILT.start(), *TILT.end());
         self.tilt_y = self.tilt_y.clamp(*TILT.start(), *TILT.end());
@@ -639,18 +641,36 @@ impl AssStyleConfig {
         self.margin_l = self.margin_l.clamp(*MARGIN_H.start(), *MARGIN_H.end());
         self.margin_r = self.margin_r.clamp(*MARGIN_H.start(), *MARGIN_H.end());
         self.margin_v = self.margin_v.clamp(*MARGIN_V.start(), *MARGIN_V.end());
-        self.text_opacity_pct = self.text_opacity_pct.clamp(*OPACITY.start(), *OPACITY.end());
-        self.outline_opacity_pct = self.outline_opacity_pct.clamp(*OPACITY.start(), *OPACITY.end());
-        self.back_opacity_pct = self.back_opacity_pct.clamp(*OPACITY.start(), *OPACITY.end());
-        self.shadow_opacity_pct = self.shadow_opacity_pct.clamp(*OPACITY.start(), *OPACITY.end());
+        self.text_opacity_pct = self
+            .text_opacity_pct
+            .clamp(*OPACITY.start(), *OPACITY.end());
+        self.outline_opacity_pct = self
+            .outline_opacity_pct
+            .clamp(*OPACITY.start(), *OPACITY.end());
+        self.back_opacity_pct = self
+            .back_opacity_pct
+            .clamp(*OPACITY.start(), *OPACITY.end());
+        self.shadow_opacity_pct = self
+            .shadow_opacity_pct
+            .clamp(*OPACITY.start(), *OPACITY.end());
         self.box_pad_x = self.box_pad_x.clamp(*BOX_PAD_X.start(), *BOX_PAD_X.end());
         self.box_pad_y = self.box_pad_y.clamp(*BOX_PAD_Y.start(), *BOX_PAD_Y.end());
-        self.box_radius = self.box_radius.clamp(*BOX_RADIUS.start(), *BOX_RADIUS.end());
-        self.box_border_px = self.box_border_px.clamp(*BOX_BORDER.start(), *BOX_BORDER.end());
+        self.box_radius = self
+            .box_radius
+            .clamp(*BOX_RADIUS.start(), *BOX_RADIUS.end());
+        self.box_border_px = self
+            .box_border_px
+            .clamp(*BOX_BORDER.start(), *BOX_BORDER.end());
         self.outline_width = self.outline_width.clamp(*OUTLINE.start(), *OUTLINE.end());
-        self.shadow_depth = self.shadow_depth.clamp(*SHADOW_DEPTH.start(), *SHADOW_DEPTH.end());
-        self.shadow_x = self.shadow_x.clamp(*SHADOW_OFFSET.start(), *SHADOW_OFFSET.end());
-        self.shadow_y = self.shadow_y.clamp(*SHADOW_OFFSET.start(), *SHADOW_OFFSET.end());
+        self.shadow_depth = self
+            .shadow_depth
+            .clamp(*SHADOW_DEPTH.start(), *SHADOW_DEPTH.end());
+        self.shadow_x = self
+            .shadow_x
+            .clamp(*SHADOW_OFFSET.start(), *SHADOW_OFFSET.end());
+        self.shadow_y = self
+            .shadow_y
+            .clamp(*SHADOW_OFFSET.start(), *SHADOW_OFFSET.end());
         self.blur = self.blur.clamp(*BLUR.start(), *BLUR.end());
         self.edge_blur = self.edge_blur.clamp(*EDGE_BLUR.start(), *EDGE_BLUR.end());
         self.fade_in_ms = self.fade_in_ms.clamp(*FADE_MS.start(), *FADE_MS.end());
@@ -762,8 +782,7 @@ impl AssStyleConfig {
         {
             tags.push_str(&format!(
                 "\\xshad{:.1}\\yshad{:.1}",
-                self.shadow_x,
-                self.shadow_y
+                self.shadow_x, self.shadow_y
             ));
         }
         if self.blur > 0.05 {
@@ -780,22 +799,43 @@ impl AssStyleConfig {
     pub fn preview_style_lines(&self) -> String {
         let mut style = self.clone();
         style.clamp_numbers();
-        let text_style = if style.border_style.is_box() { box_text_style(&style) } else { style.clone() };
+        let text_style = if style.border_style.is_box() {
+            box_text_style(&style)
+        } else {
+            style.clone()
+        };
         let style_line = ass_header(&text_style)
             .ok()
             .and_then(|header| String::from_utf8(header).ok())
-            .and_then(|header| header.lines().find(|line| line.starts_with("Style: Default,")).map(str::to_owned))
+            .and_then(|header| {
+                header
+                    .lines()
+                    .find(|line| line.starts_with("Style: Default,"))
+                    .map(str::to_owned)
+            })
             .unwrap_or_default();
         let details = if style.border_style.is_box() {
-            format!("  |  {} drawn behind text · {}×{} padding · {}px radius · {:.1}px border",
-                style.border_style.label(), style.box_pad_x, style.box_pad_y, style.box_radius, style.box_border_px)
+            format!(
+                "  |  {} drawn behind text · {}×{} padding · {}px radius · {:.1}px border",
+                style.border_style.label(),
+                style.box_pad_x,
+                style.box_pad_y,
+                style.box_radius,
+                style.box_border_px
+            )
         } else {
             let tags = style.style_override_tags();
-            if tags.is_empty() { String::new() } else { format!("  |  Tags: {{{tags}}}") }
+            if tags.is_empty() {
+                String::new()
+            } else {
+                format!("  |  Tags: {{{tags}}}")
+            }
         };
         format!(
             "{style_line}\nEffect: {}  |  Alignment: \\an{} ({}){details}",
-            style.effect.label(), style.alignment.ass_num(), style.alignment.label(),
+            style.effect.label(),
+            style.alignment.ass_num(),
+            style.alignment.label(),
         )
     }
 
@@ -900,21 +940,56 @@ impl AssStyleConfig {
         minimal_urdu.blur = 0.8;
 
         vec![
-            ("Cinema Gold", "Warm gold Nastaleeq with rounded cinema box", trt_gold),
-            ("Cinema Box", "Crisp white Nastaleeq on frosted dark pill", urdu_cinema),
-            ("Netflix Clean", "Clean broadcast sans outline + drop shadow", netflix),
-            ("Apple Glass", "Translucent frosted glass pill with subtle sapphire rim", apple_glass),
-            ("YouTube Bold", "High-contrast ALL-CAPS yellow pop-in for mobile", yt_bold),
-            ("BBC Bar", "Full-width broadcast lower-third cinema bar with slide-up", bbc_bar),
-            ("Anime Classic", "Bold fansub stroke with smooth edge anti-aliasing", anime_classic),
-            ("Ivory Glow", "Minimalist ivory outline with soft cinema halo", minimal_urdu),
+            (
+                "Cinema Gold",
+                "Warm gold Nastaleeq with rounded cinema box",
+                trt_gold,
+            ),
+            (
+                "Cinema Box",
+                "Crisp white Nastaleeq on frosted dark pill",
+                urdu_cinema,
+            ),
+            (
+                "Netflix Clean",
+                "Clean broadcast sans outline + drop shadow",
+                netflix,
+            ),
+            (
+                "Apple Glass",
+                "Translucent frosted glass pill with subtle sapphire rim",
+                apple_glass,
+            ),
+            (
+                "YouTube Bold",
+                "High-contrast ALL-CAPS yellow pop-in for mobile",
+                yt_bold,
+            ),
+            (
+                "BBC Bar",
+                "Full-width broadcast lower-third cinema bar with slide-up",
+                bbc_bar,
+            ),
+            (
+                "Anime Classic",
+                "Bold fansub stroke with smooth edge anti-aliasing",
+                anime_classic,
+            ),
+            (
+                "Ivory Glow",
+                "Minimalist ivory outline with soft cinema halo",
+                minimal_urdu,
+            ),
         ]
     }
 }
 
 /// Export an `AssStyleConfig` as a portable `.ass` template file (with embedded JSON metadata comment
 /// so re-importing restores every studio setting 1:1, while remaining valid in Aegisub/FFmpeg).
-pub fn export_ass_style_template(style: &AssStyleConfig, path: &std::path::Path) -> anyhow::Result<()> {
+pub fn export_ass_style_template(
+    style: &AssStyleConfig,
+    path: &std::path::Path,
+) -> anyhow::Result<()> {
     let mut header = String::from_utf8(ass_header(style)?)?;
     if let Ok(json) = serde_json::to_string(style) {
         header.push_str(&format!("; VELLUM_STYLE_JSON:{json}\n"));
@@ -1005,4 +1080,3 @@ pub fn parse_rgb_hex(raw: &str) -> Option<(u8, u8, u8)> {
     let b = u8::from_str_radix(&s[4..6], 16).ok()?;
     Some((r, g, b))
 }
-

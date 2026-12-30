@@ -4,7 +4,9 @@ use std::cell::RefCell;
 
 /// Computes a clean human-friendly ruler step in seconds for the visible viewport span.
 pub(super) fn nice_ruler_step_s(span_s: f64) -> f64 {
-    for &step in &[0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0] {
+    for &step in &[
+        0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0,
+    ] {
         if span_s / step <= 10.0 {
             return step;
         }
@@ -104,10 +106,8 @@ pub(super) fn cached_waveform_pixels(
         .collect();
     let mut music_sig = music_spans.len() as u64;
     for &(a, b) in &music_spans {
-        music_sig = music_sig
-            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
-            ^ (a as u64).rotate_left(13)
-            ^ (b as u64);
+        music_sig =
+            music_sig.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (a as u64).rotate_left(13) ^ (b as u64);
     }
 
     let sel_cue = s.selected_segment().map(|seg| (seg.start_ms, seg.end_ms));
@@ -172,12 +172,28 @@ fn render_waveform_pixels(
     drag_sel: Option<(i64, i64)>,
 ) -> Pixels {
     let mut buf = vec![0u8; w * h * 4];
-    let (bg_r, bg_g, bg_b) = if is_light { (248, 250, 253) } else { (19, 19, 20) };
-    let (grid_r, grid_g, grid_b) = if is_light { (215, 222, 233) } else { (38, 40, 46) };
-    let (sub_r, sub_g, sub_b) = if is_light { (232, 238, 248) } else { (28, 30, 34) };
-    let (axis_r, axis_g, axis_b) = if is_light { (186, 198, 214) } else { (56, 60, 68) };
+    let (bg_r, bg_g, bg_b) = if is_light {
+        (248, 250, 253)
+    } else {
+        (19, 19, 20)
+    };
+    let (grid_r, grid_g, grid_b) = if is_light {
+        (215, 222, 233)
+    } else {
+        (38, 40, 46)
+    };
+    let (sub_r, sub_g, sub_b) = if is_light {
+        (232, 238, 248)
+    } else {
+        (28, 30, 34)
+    };
+    let (axis_r, axis_g, axis_b) = if is_light {
+        (186, 198, 214)
+    } else {
+        (56, 60, 68)
+    };
 
-    for px in buf.chunks_exact_mut(4) {
+    for px in buf.as_chunks_mut::<4>().0 {
         px[0] = bg_r;
         px[1] = bg_g;
         px[2] = bg_b;
@@ -197,12 +213,40 @@ fn render_waveform_pixels(
         let i_mid = (mid as usize * w + x) * 4;
         blend_px(&mut buf, i_mid, axis_r, axis_g, axis_b, 190);
         if (x / 4) % 2 == 0 {
-            blend_px(&mut buf, (q_6db_top.min(h - 1) * w + x) * 4, grid_r, grid_g, grid_b, 130);
-            blend_px(&mut buf, (q_6db_bot.min(h - 1) * w + x) * 4, grid_r, grid_g, grid_b, 130);
+            blend_px(
+                &mut buf,
+                (q_6db_top.min(h - 1) * w + x) * 4,
+                grid_r,
+                grid_g,
+                grid_b,
+                130,
+            );
+            blend_px(
+                &mut buf,
+                (q_6db_bot.min(h - 1) * w + x) * 4,
+                grid_r,
+                grid_g,
+                grid_b,
+                130,
+            );
         }
         if (x / 2) % 4 == 0 {
-            blend_px(&mut buf, (q_12db_top.min(h - 1) * w + x) * 4, sub_r, sub_g, sub_b, 110);
-            blend_px(&mut buf, (q_12db_bot.min(h - 1) * w + x) * 4, sub_r, sub_g, sub_b, 110);
+            blend_px(
+                &mut buf,
+                (q_12db_top.min(h - 1) * w + x) * 4,
+                sub_r,
+                sub_g,
+                sub_b,
+                110,
+            );
+            blend_px(
+                &mut buf,
+                (q_12db_bot.min(h - 1) * w + x) * 4,
+                sub_r,
+                sub_g,
+                sub_b,
+                110,
+            );
         }
     }
 
@@ -350,17 +394,35 @@ fn render_waveform_pixels(
         if tip_frac > 0.08 {
             let tip_a = (tip_frac * 165.0) as u8;
             if y_top > 0 {
-                blend_px(&mut buf, ((y_top - 1) * w + x) * 4, crest_c.0, crest_c.1, crest_c.2, tip_a);
+                blend_px(
+                    &mut buf,
+                    ((y_top - 1) * w + x) * 4,
+                    crest_c.0,
+                    crest_c.1,
+                    crest_c.2,
+                    tip_a,
+                );
             }
             if y_bot + 1 < h {
-                blend_px(&mut buf, ((y_bot + 1) * w + x) * 4, crest_c.0, crest_c.1, crest_c.2, tip_a);
+                blend_px(
+                    &mut buf,
+                    ((y_bot + 1) * w + x) * 4,
+                    crest_c.0,
+                    crest_c.1,
+                    crest_c.2,
+                    tip_a,
+                );
             }
         }
     }
 
     // Draw detected Scene / Shot-Cut vertical markers (crisp amber dashed lines + top diamond pip)
     if !s.shot_changes_ms.is_empty() {
-        let (cr, cg, cb) = if is_light { (217, 119, 6) } else { (251, 191, 36) };
+        let (cr, cg, cb) = if is_light {
+            (217, 119, 6)
+        } else {
+            (251, 191, 36)
+        };
         for &cut_ms in &s.shot_changes_ms {
             let cut_s = cut_ms as f64 / 1000.0;
             if cut_s < view_start_s || cut_s > view_end_s {
@@ -405,8 +467,7 @@ pub(super) fn cached_minimap_pixels(
     let dur_safe = dur_s.max(0.1);
     let mut segs_sig = s.segments.len() as u64;
     for seg in s.segments.iter().take(64) {
-        segs_sig = segs_sig
-            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+        segs_sig = segs_sig.wrapping_mul(0x9e37_79b9_7f4a_7c15)
             ^ (seg.start_ms as u64)
             ^ ((seg.end_ms as u64) << 1)
             ^ u64::from(seg.is_music);
@@ -428,7 +489,16 @@ pub(super) fn cached_minimap_pixels(
                 return px.clone();
             }
         }
-        let px = render_minimap_pixels(s, is_light, w, h, dur_safe, view_start_s, view_end_s, zoomed);
+        let px = render_minimap_pixels(
+            s,
+            is_light,
+            w,
+            h,
+            dur_safe,
+            view_start_s,
+            view_end_s,
+            zoomed,
+        );
         *cell.borrow_mut() = Some((key, px.clone()));
         px
     })
@@ -446,8 +516,12 @@ fn render_minimap_pixels(
     zoomed: bool,
 ) -> Pixels {
     let mut buf = vec![0u8; w * h * 4];
-    let (bg_r, bg_g, bg_b) = if is_light { (241, 245, 249) } else { (10, 12, 18) };
-    for px in buf.chunks_exact_mut(4) {
+    let (bg_r, bg_g, bg_b) = if is_light {
+        (241, 245, 249)
+    } else {
+        (10, 12, 18)
+    };
+    for px in buf.as_chunks_mut::<4>().0 {
         px[0] = bg_r;
         px[1] = bg_g;
         px[2] = bg_b;

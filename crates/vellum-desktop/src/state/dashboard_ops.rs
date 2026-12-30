@@ -3,12 +3,12 @@ use super::types::{
     video_thumb_file_path,
 };
 use super::{JobStatus, NavPage, QueueItemStatus, State};
-use vellum_core::edit::{decode_image_rgba, extract_video_thumbnail};
-use vellum_core::glossary::SeriesPreset;
-use vellum_core::translate::ProofreadScope;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
+use vellum_core::edit::{decode_image_rgba, extract_video_thumbnail};
+use vellum_core::glossary::SeriesPreset;
+use vellum_core::translate::ProofreadScope;
 
 impl State {
     // ─── Desktop Notifications & File Manager ────────────────────────────────
@@ -227,8 +227,9 @@ impl State {
 
     pub fn move_queue_item(&mut self, id: u64, delta: isize) {
         if let Some(pos) = self.queue.iter().position(|q| q.id == id) {
-            let target =
-                (pos as isize + delta).clamp(0, self.queue.len().saturating_sub(1) as isize) as usize;
+            let target = (pos as isize + delta)
+                .clamp(0, self.queue.len().saturating_sub(1) as isize)
+                as usize;
             if target != pos {
                 let item = self.queue.remove(pos);
                 self.queue.insert(target, item);

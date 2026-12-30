@@ -321,9 +321,14 @@ pub fn slice_music_segments(
                 let frac = acc as f64 / total_w as f64;
                 let ideal_ms = seg.start_ms + ((dur_ms as f64) * frac).round() as i64;
                 let snapped = match vocals_mono {
-                    Some(v) if sample_rate > 0 => {
-                        snap_to_vocal_valley(v, sample_rate, ideal_ms, 650, seg.start_ms + 700, seg.end_ms - 700)
-                    }
+                    Some(v) if sample_rate > 0 => snap_to_vocal_valley(
+                        v,
+                        sample_rate,
+                        ideal_ms,
+                        650,
+                        seg.start_ms + 700,
+                        seg.end_ms - 700,
+                    ),
                     _ => ideal_ms,
                 };
                 let prev = *bounds.last().unwrap_or(&seg.start_ms);
@@ -368,7 +373,7 @@ pub fn slice_music_segments(
 }
 
 fn has_multiple_clauses(text: &str) -> bool {
-    let trimmed = text.trim_end_matches(|c| matches!(c, '.' | '!' | '?' | ',' | ';' | ' '));
+    let trimmed = text.trim_end_matches(['.', '!', '?', ',', ';', ' ']);
     trimmed.contains('.')
         || trimmed.contains('!')
         || trimmed.contains('?')
@@ -394,7 +399,7 @@ fn split_clauses_exact(text: &str) -> Vec<String> {
         cur.push(c);
         let is_break = matches!(c, '.' | '!' | '?' | '…' | ',' | ';' | '—');
         let next_dot = chars.get(i + 1).is_some_and(|&nc| nc == '.');
-        if is_break && !next_dot && cur.trim().split_whitespace().count() >= 2 {
+        if is_break && !next_dot && cur.split_whitespace().count() >= 2 {
             parts.push(cur.trim().to_string());
             cur.clear();
         }
@@ -441,7 +446,7 @@ fn split_lyric_phrases(text: &str, max_chars: usize, dur_ms: i64, max_dur_ms: i6
             let mut sub = String::new();
             for c in ch.chars() {
                 sub.push(c);
-                if matches!(c, ',' | ';' | '—') && sub.trim().split_whitespace().count() >= 2 {
+                if matches!(c, ',' | ';' | '—') && sub.split_whitespace().count() >= 2 {
                     after_commas.push(sub.trim().to_string());
                     sub.clear();
                 }
@@ -481,7 +486,7 @@ fn split_lyric_phrases(text: &str, max_chars: usize, dur_ms: i64, max_dur_ms: i6
             let pieces = ((ch.chars().count() as f64 / max_chars as f64).ceil() as usize)
                 .max((est_ms as f64 / max_dur_ms as f64).ceil() as usize)
                 .clamp(2, words.len() / 2);
-            let per = (words.len() + pieces - 1) / pieces;
+            let per = words.len().div_ceil(pieces);
             for wchunk in words.chunks(per.max(2)) {
                 final_out.push(wchunk.join(" "));
             }
@@ -582,15 +587,29 @@ mod tests {
 
         let sliced = slice_music_segments(input, Some(&vocals), sr, 42);
         // Music segment must be sliced into multiple timed cues, dialogue left untouched
-        assert!(sliced.len() >= 4, "Expected music to be sliced, got {:?}", sliced);
+        assert!(
+            sliced.len() >= 4,
+            "Expected music to be sliced, got {:?}",
+            sliced
+        );
         let music_slices: Vec<_> = sliced.iter().filter(|s| s.is_music).collect();
         assert!(music_slices.len() >= 3);
         for w in music_slices.windows(2) {
-            assert!(w[0].end_ms <= w[1].start_ms, "Music slices must not overlap");
-            assert!(w[0].end_ms - w[0].start_ms <= 6_000, "Slice too long: {:?}", w[0]);
+            assert!(
+                w[0].end_ms <= w[1].start_ms,
+                "Music slices must not overlap"
+            );
+            assert!(
+                w[0].end_ms - w[0].start_ms <= 6_000,
+                "Slice too long: {:?}",
+                w[0]
+            );
         }
         // Translation also split 1:1 across the 3 clauses
-        assert_eq!(music_slices[0].translation.as_deref(), Some("What epics are written,"));
+        assert_eq!(
+            music_slices[0].translation.as_deref(),
+            Some("What epics are written,")
+        );
         assert_eq!(music_slices[1].translation.as_deref(), Some("O my soul,"));
         assert_eq!(music_slices[2].translation.as_deref(), Some("rinanay."));
         // Dialogue remains non-music and intact

@@ -1,11 +1,11 @@
 use super::State;
-use vellum_core::edit::default_soft_sub_mkv_path;
-use vellum_core::subtitle::BurnTrackMode;
 use std::fs;
 use std::path::{Path, PathBuf};
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 use std::process::{Command, Output};
 use std::sync::{Arc, mpsc};
+use vellum_core::edit::default_soft_sub_mkv_path;
+use vellum_core::subtitle::BurnTrackMode;
 
 #[derive(Clone, Copy)]
 pub(super) enum VideoExportKind {
@@ -216,7 +216,11 @@ fn native_save_dialog(kind: VideoExportKind, suggestion: &Path) -> Result<Option
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("output.mp4");
-        return Ok(vellum_core::platform::save_file(kind.title(), name, &[&filter]));
+        return Ok(vellum_core::platform::save_file(
+            kind.title(),
+            name,
+            &[&filter],
+        ));
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {

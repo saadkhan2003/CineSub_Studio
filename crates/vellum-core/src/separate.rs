@@ -139,7 +139,10 @@ where
         let chunk_l = &pad_l[offset..offset + CHUNK_SIZE];
         let chunk_r = &pad_r[offset..offset + CHUNK_SIZE];
 
-        match classify_chunk(&chunk_l[TRIM..TRIM + GEN_SIZE], &chunk_r[TRIM..TRIM + GEN_SIZE]) {
+        match classify_chunk(
+            &chunk_l[TRIM..TRIM + GEN_SIZE],
+            &chunk_r[TRIM..TRIM + GEN_SIZE],
+        ) {
             ChunkKind::Silence => {
                 vocals_l.extend(std::iter::repeat_n(0.0f32, GEN_SIZE));
                 vocals_r.extend(std::iter::repeat_n(0.0f32, GEN_SIZE));
@@ -149,8 +152,22 @@ where
                 vocals_r.extend_from_slice(&chunk_r[TRIM..TRIM + GEN_SIZE]);
             }
             ChunkKind::MusicOrMixed => {
-                compute_stft_into(chunk_l, &window, &*fft_fwd, &mut fft_buf, &mut input_tensor, 0);
-                compute_stft_into(chunk_r, &window, &*fft_fwd, &mut fft_buf, &mut input_tensor, 2);
+                compute_stft_into(
+                    chunk_l,
+                    &window,
+                    &*fft_fwd,
+                    &mut fft_buf,
+                    &mut input_tensor,
+                    0,
+                );
+                compute_stft_into(
+                    chunk_r,
+                    &window,
+                    &*fft_fwd,
+                    &mut fft_buf,
+                    &mut input_tensor,
+                    2,
+                );
 
                 let tensor = TensorRef::from_array_view((
                     [1usize, 4, DIM_F, DIM_T],
@@ -253,7 +270,11 @@ fn classify_chunk(l: &[f32], r: &[f32]) -> ChunkKind {
 
     for w in 0..sub_windows {
         let s = w * win_len;
-        let e = if w + 1 == sub_windows { n } else { (s + win_len).min(n) };
+        let e = if w + 1 == sub_windows {
+            n
+        } else {
+            (s + win_len).min(n)
+        };
         if e <= s {
             continue;
         }

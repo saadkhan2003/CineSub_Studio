@@ -28,7 +28,8 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
         (Some(s1), Some(d1), Some(s2), Some(d2)) => {
             if (s2 - s1).abs() < 500 {
                 (
-                    "Pick two DIFFERENT cues at least 0.5s apart (early cue + late cue).".to_string(),
+                    "Pick two DIFFERENT cues at least 0.5s apart (early cue + late cue)."
+                        .to_string(),
                     p.warning,
                     false,
                 )
@@ -36,7 +37,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
                 let scale = (d2 - d1) as f64 / (s2 - s1) as f64;
                 let off_ms = d1 as f64 - s1 as f64 * scale;
                 (
-                    format!("Ready · Speed {:.3}% · Offset {:+.0} ms", scale * 100.0, off_ms),
+                    format!(
+                        "Ready · Speed {:.3}% · Offset {:+.0} ms",
+                        scale * 100.0,
+                        off_ms
+                    ),
                     p.success,
                     true,
                 )
@@ -45,7 +50,13 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
         _ => {
             let sel_info = s
                 .selected_segment()
-                .map(|c| format!("Selected #{:02} ({:.2}s)", c.index, c.start_ms as f64 / 1000.0))
+                .map(|c| {
+                    format!(
+                        "Selected #{:02} ({:.2}s)",
+                        c.index,
+                        c.start_ms as f64 / 1000.0
+                    )
+                })
                 .unwrap_or_else(|| "Select a cue on the left".to_string());
             (
                 format!("{sel_info} · Video {:.2}s", s.player_time_s),
@@ -150,7 +161,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
                         "tl-sync-all-vid",
                         "Align All to Video",
                         "A",
-                        if s.selected_index.is_some() { BtnVariant::AccentSoft } else { BtnVariant::Disabled },
+                        if s.selected_index.is_some() {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.sync_selected_to_playhead(false)),
@@ -160,7 +175,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
                         p,
                         "tl-sync-sel-vid",
                         "Align Sel→ to Video",
-                        if s.selected_index.is_some() { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if s.selected_index.is_some() {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.sync_selected_to_playhead(true)),
@@ -300,7 +319,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
     let fps_card = ui::card_padded(p, "sync-card-fps", 14.0)
         .w_full()
         .gap(8.0)
-        .child(ui::card_header(p, "Framerate & Speed %", "Convert PAL/NTSC frame timing or scale playback speed."))
+        .child(ui::card_header(
+            p,
+            "Framerate & Speed %",
+            "Convert PAL/NTSC frame timing or scale playback speed.",
+        ))
         .child(
             row()
                 .w_full()
@@ -366,7 +389,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
                 .w_full()
                 .center_y()
                 .justify_between()
-                .child(text("Duration, Gaps & Shot Cuts").font(p.font_h2()).color(p.fg))
+                .child(
+                    text("Duration, Gaps & Shot Cuts")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
                 .child(ui::badge(
                     p,
                     format!("{} cuts", s.shot_changes_ms.len()),
@@ -425,7 +452,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
                         p,
                         "tl-det-shots",
                         "Detect Shots",
-                        if s.is_running() { BtnVariant::Disabled } else { BtnVariant::Outline },
+                        if s.is_running() {
+                            BtnVariant::Disabled
+                        } else {
+                            BtnVariant::Outline
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.start_detect_shot_changes()),
@@ -454,7 +485,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
                         p,
                         "tl-prev-cut",
                         "◀ Prev Cut",
-                        if !s.shot_changes_ms.is_empty() { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if !s.shot_changes_ms.is_empty() {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.jump_shot_cut(-1)),
@@ -464,7 +499,11 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
                         p,
                         "tl-next-cut",
                         "Next Cut ▶",
-                        if !s.shot_changes_ms.is_empty() { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if !s.shot_changes_ms.is_empty() {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.jump_shot_cut(1)),
@@ -480,4 +519,3 @@ pub(crate) fn page_sync_cards(s: &State, p: &Palette) -> El {
         .child(dur_shots_card)
         .child(el().h(8.0))
 }
-

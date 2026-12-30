@@ -47,7 +47,11 @@ pub fn detect_js_runtime() -> Option<(&'static str, PathBuf)> {
     ];
 
     #[cfg(target_os = "windows")]
-    let runtimes = [("deno", "deno.exe"), ("node", "node.exe"), ("bun", "bun.exe")];
+    let runtimes = [
+        ("deno", "deno.exe"),
+        ("node", "node.exe"),
+        ("bun", "bun.exe"),
+    ];
     #[cfg(not(target_os = "windows"))]
     let runtimes = [("deno", "deno"), ("node", "node"), ("bun", "bun")];
 
@@ -106,10 +110,7 @@ pub fn parse_ytdlp_progress_line(line: &str) -> Option<UrlDownloadProgress> {
     let re = Regex::new(r"(\d+(?:\.\d+)?)%").ok()?;
     let caps = re.captures(line)?;
     let pct = caps.get(1)?.as_str().parse::<f32>().ok()?;
-    let detail = line
-        .trim_start_matches("[download]")
-        .trim()
-        .to_string();
+    let detail = line.trim_start_matches("[download]").trim().to_string();
     Some(UrlDownloadProgress {
         percent: (pct / 100.0).clamp(0.0, 1.0),
         detail,
@@ -259,10 +260,9 @@ mod tests {
 
     #[test]
     fn test_parse_ytdlp_progress_line() {
-        let p = parse_ytdlp_progress_line(
-            "[download]  42.5% of  150.20MiB at    5.10MiB/s ETA 00:18",
-        )
-        .expect("should parse yt-dlp percentage");
+        let p =
+            parse_ytdlp_progress_line("[download]  42.5% of  150.20MiB at    5.10MiB/s ETA 00:18")
+                .expect("should parse yt-dlp percentage");
         assert!((p.percent - 0.425).abs() < 0.001);
         assert!(p.detail.contains("42.5%"));
         assert!(parse_ytdlp_progress_line("[youtube] Extracting URL").is_none());

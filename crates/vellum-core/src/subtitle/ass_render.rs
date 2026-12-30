@@ -307,13 +307,16 @@ pub(super) fn overlay(
                 for y in y_start..y_end {
                     let row = unsafe {
                         std::slice::from_raw_parts(
-                            img.bitmap.add(y as usize * img.stride as usize + x_start as usize),
+                            img.bitmap
+                                .add(y as usize * img.stride as usize + x_start as usize),
                             (x_end - x_start) as usize,
                         )
                     };
                     let start = (((img.y + y - bounds.top) * w + (img.x + x_start - bounds.left))
                         * 4) as usize;
-                    for (pixel, &coverage) in rgba[start..].chunks_exact_mut(4).zip(row) {
+                    for (pixel, &coverage) in
+                        rgba[start..].as_chunks_mut::<4>().0.iter_mut().zip(row)
+                    {
                         let src = u32::from(coverage) * opacity / 255;
                         let dst = u32::from(pixel[3]) * (255 - src) / 255;
                         let out = src + dst;
@@ -363,25 +366,29 @@ mod tests {
             actor: None,
             words: Vec::new(),
         };
-        let Ok(Some((rgba, [_x, _y, w, h]))) =
-            render_ass_overlay(&[seg], BurnTrackMode::OriginalOnly, 48, &style, (960, 540), 2500)
-        else {
+        let Ok(Some((rgba, [_x, _y, w, h]))) = render_ass_overlay(
+            &[seg],
+            BurnTrackMode::OriginalOnly,
+            48,
+            &style,
+            (960, 540),
+            2500,
+        ) else {
             // Skip gracefully on hosts without libass.so.9
             return;
         };
         let w = w as usize;
         let h = h as usize;
         assert!(w > 10 && h > 10);
-        let row_has_alpha = |y: usize| {
-            (0..w).any(|x| rgba[(y * w + x) * 4 + 3] > 0)
-        };
-        let col_has_alpha = |x: usize| {
-            (0..h).any(|y| rgba[(y * w + x) * 4 + 3] > 0)
-        };
+        let row_has_alpha = |y: usize| (0..w).any(|x| rgba[(y * w + x) * 4 + 3] > 0);
+        let col_has_alpha = |x: usize| (0..h).any(|y| rgba[(y * w + x) * 4 + 3] > 0);
         assert!(row_has_alpha(0), "top row must not be empty padding");
         assert!(row_has_alpha(h - 1), "bottom row must not be empty padding");
         assert!(col_has_alpha(0), "left column must not be empty padding");
-        assert!(col_has_alpha(w - 1), "right column must not be empty padding");
+        assert!(
+            col_has_alpha(w - 1),
+            "right column must not be empty padding"
+        );
     }
 
     #[test]
@@ -407,14 +414,24 @@ mod tests {
             words: Vec::new(),
         };
 
-        let Ok(Some((_, [_, _, _, h_base]))) =
-            render_ass_overlay(std::slice::from_ref(&seg), BurnTrackMode::OriginalOnly, 28, &base, (960, 540), 2500)
-        else {
+        let Ok(Some((_, [_, _, _, h_base]))) = render_ass_overlay(
+            std::slice::from_ref(&seg),
+            BurnTrackMode::OriginalOnly,
+            28,
+            &base,
+            (960, 540),
+            2500,
+        ) else {
             return;
         };
-        let Ok(Some((_, [_, _, _, h_tight]))) =
-            render_ass_overlay(&[seg], BurnTrackMode::OriginalOnly, 28, &tight, (960, 540), 2500)
-        else {
+        let Ok(Some((_, [_, _, _, h_tight]))) = render_ass_overlay(
+            &[seg],
+            BurnTrackMode::OriginalOnly,
+            28,
+            &tight,
+            (960, 540),
+            2500,
+        ) else {
             return;
         };
         assert!(

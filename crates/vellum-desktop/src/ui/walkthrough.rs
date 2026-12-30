@@ -107,13 +107,7 @@ pub(super) fn walkthrough_coachmark(s: &State, p: &Palette) -> Option<El> {
                         .on_press(|s: &mut State| s.finish_walkthrough_tour()),
                 ),
         )
-        .child(
-            text(st.title)
-                .font(p.font_h2())
-                .color(p.fg)
-                .w_full()
-                .wrap(),
-        )
+        .child(text(st.title).font(p.font_h2()).color(p.fg).w_full().wrap())
         .child(
             text(st.body)
                 .font(p.font_small())
@@ -154,7 +148,11 @@ pub(super) fn walkthrough_coachmark(s: &State, p: &Palette) -> Option<El> {
                     ui::button_sm(
                         p,
                         "wt-next",
-                        if is_last { "Finish Tour ✓" } else { "Next →" },
+                        if is_last {
+                            "Finish Tour ✓"
+                        } else {
+                            "Next →"
+                        },
                         BtnVariant::Primary,
                     )
                     .on_press(|s: &mut State| s.walkthrough_next()),

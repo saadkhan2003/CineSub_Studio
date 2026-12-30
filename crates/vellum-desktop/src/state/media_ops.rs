@@ -1,6 +1,9 @@
 use super::types::{load_pixels_from_path, pick_dialog, save_dialog};
 use super::{BgMessage, JobStatus, State};
 use crate::settings::NamedLogoPreset;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, mpsc};
 use vellum_core::edit::{
     LogoPlacementMode, LogoPosition, RenderExtraOptions,
     burn_subtitles_and_logo_with_render_options, default_burn_mp4_path,
@@ -8,9 +11,6 @@ use vellum_core::edit::{
 use vellum_core::subtitle::{
     AssStyleConfig, BurnTrackMode, export_ass_style_template, import_ass_style_template,
 };
-use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, mpsc};
 
 impl State {
     // ─── Universal Design Undo / Redo (ASSA Styles, Logo, Extra Layers & Masks) ──
@@ -58,7 +58,11 @@ impl State {
         self.toast = Some(format!(
             "Reverted \"{lbl}\" ({} design step{} left)",
             self.design_undo_stack.len(),
-            if self.design_undo_stack.len() == 1 { "" } else { "s" }
+            if self.design_undo_stack.len() == 1 {
+                ""
+            } else {
+                "s"
+            }
         ));
         true
     }
@@ -107,7 +111,9 @@ impl State {
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
         self.mark_project_unsaved();
-        self.toast = Some(format!("Applied commercial .ASS preset: {name} (Ctrl+Z to undo)"));
+        self.toast = Some(format!(
+            "Applied commercial .ASS preset: {name} (Ctrl+Z to undo)"
+        ));
     }
 
     pub fn pick_export_ass_template(&mut self) {
@@ -178,7 +184,10 @@ impl State {
     pub fn save_named_logo_preset(&mut self) {
         let name = self.logo_preset_name_input.text.trim().to_string();
         let name = if name.is_empty() {
-            format!("Channel Logo {}", self.settings.saved_logo_presets.len() + 1)
+            format!(
+                "Channel Logo {}",
+                self.settings.saved_logo_presets.len() + 1
+            )
         } else {
             name
         };
@@ -235,7 +244,8 @@ impl State {
         let p = Path::new(trimmed);
         if p.is_file() {
             if let Some((px, asp)) = load_pixels_from_path(p, 512) {
-                self.extra_logo_pixels.insert(trimmed.to_string(), (px, asp));
+                self.extra_logo_pixels
+                    .insert(trimmed.to_string(), (px, asp));
             }
         }
     }
@@ -435,10 +445,7 @@ impl State {
         let _ = std::fs::create_dir_all(&prev_dir);
         let out_mp4 = prev_dir.join(format!(
             "vellum_test10s_{}.mp4",
-            media
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("clip")
+            media.file_stem().and_then(|s| s.to_str()).unwrap_or("clip")
         ));
         self.render_burn_mp4_direct(out_mp4, Some((start_s, end_s)));
     }
@@ -465,7 +472,10 @@ impl State {
             == vellum_core::edit::ExportPlatformPreset::Vertical9x16
             && self.settings.use_social_karaoke_on_9x16
         {
-            Some((self.settings.social_caption_style, self.settings.target_lang))
+            Some((
+                self.settings.social_caption_style,
+                self.settings.target_lang,
+            ))
         } else {
             None
         };
@@ -630,11 +640,8 @@ impl State {
             .and_then(|s| s.to_str())
             .unwrap_or("video");
         let default_name = format!("{stem}_softsubs.mp4");
-        let Some(out_mp4) = save_dialog(
-            "Save Multi-Track Soft-Sub MP4",
-            &default_name,
-            &["*.mp4"],
-        ) else {
+        let Some(out_mp4) = save_dialog("Save Multi-Track Soft-Sub MP4", &default_name, &["*.mp4"])
+        else {
             return;
         };
 
@@ -664,13 +671,8 @@ impl State {
                     }
                 }
             };
-            match vellum_core::edit::remux_multitrack_mp4(
-                &media,
-                &segs,
-                &out_mp4,
-                wrap,
-                &lang_code,
-            ) {
+            match vellum_core::edit::remux_multitrack_mp4(&media, &segs, &out_mp4, wrap, &lang_code)
+            {
                 Ok(out) => {
                     let _ = tx.send(BgMessage::BurnDone(out));
                 }
@@ -717,14 +719,19 @@ impl State {
             .unwrap_or("subtitles")
             .to_string();
         let default_name = format!("{stem}_review.html");
-        let Some(dest) = save_dialog("Export Interactive Client Review Sheet (.HTML)", &default_name, &["*.html"]) else {
+        let Some(dest) = save_dialog(
+            "Export Interactive Client Review Sheet (.HTML)",
+            &default_name,
+            &["*.html"],
+        ) else {
             return;
         };
         let meta = self.review_export_meta();
-        let has_tr = self
-            .segments
-            .iter()
-            .any(|c| c.translation.as_deref().is_some_and(|t| !t.trim().is_empty()));
+        let has_tr = self.segments.iter().any(|c| {
+            c.translation
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+        });
         let qc = vellum_core::edit::analyze_qc_for_lang(
             &self.segments,
             self.settings.target_lang,
@@ -736,7 +743,10 @@ impl State {
                 if !self.saved_files.iter().any(|p| p == &dest) {
                     self.saved_files.push(dest.clone());
                 }
-                self.toast = Some(format!("Exported Interactive Review Sheet → {}", dest.display()));
+                self.toast = Some(format!(
+                    "Exported Interactive Review Sheet → {}",
+                    dest.display()
+                ));
                 self.push_notification(
                     "Review Proof Sheet Exported",
                     format!("{}", dest.display()),
@@ -763,14 +773,19 @@ impl State {
             .unwrap_or("subtitles")
             .to_string();
         let default_name = format!("{stem}_review.csv");
-        let Some(dest) = save_dialog("Export Client Review Spreadsheet (.CSV)", &default_name, &["*.csv"]) else {
+        let Some(dest) = save_dialog(
+            "Export Client Review Spreadsheet (.CSV)",
+            &default_name,
+            &["*.csv"],
+        ) else {
             return;
         };
         let meta = self.review_export_meta();
-        let has_tr = self
-            .segments
-            .iter()
-            .any(|c| c.translation.as_deref().is_some_and(|t| !t.trim().is_empty()));
+        let has_tr = self.segments.iter().any(|c| {
+            c.translation
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+        });
         let qc = vellum_core::edit::analyze_qc_for_lang(
             &self.segments,
             self.settings.target_lang,
@@ -809,7 +824,11 @@ impl State {
             .unwrap_or("subtitles")
             .to_string();
         let default_name = format!("{stem}_karaoke_9x16.ass");
-        let Some(dest) = save_dialog("Export 9:16 Kinetic Karaoke (.ASS)", &default_name, &["*.ass"]) else {
+        let Some(dest) = save_dialog(
+            "Export 9:16 Kinetic Karaoke (.ASS)",
+            &default_name,
+            &["*.ass"],
+        ) else {
             return;
         };
         let ass = vellum_core::subtitle::build_vertical_karaoke_ass(
@@ -832,7 +851,11 @@ impl State {
                 ));
                 self.push_notification(
                     "9:16 Karaoke .ASS Exported",
-                    format!("{aligned}/{} cues word-aligned → {}", self.segments.len(), dest.display()),
+                    format!(
+                        "{aligned}/{} cues word-aligned → {}",
+                        self.segments.len(),
+                        dest.display()
+                    ),
                     super::NotifLevel::Success,
                     super::NavPage::ExportBurn,
                 );

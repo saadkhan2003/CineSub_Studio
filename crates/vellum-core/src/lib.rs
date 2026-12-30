@@ -8,6 +8,7 @@ pub mod http;
 pub mod languages;
 pub mod music;
 pub mod platform;
+pub mod secrets;
 pub mod separate;
 pub mod series_memory;
 pub mod speaker;
@@ -246,9 +247,15 @@ impl VocalIsolationMode {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::SmartAuto => "Fast GPU pass + automatic Kim_Vocal_2 rescue on uncovered singing/music gaps (~2× faster on long episodes)",
-            Self::FastGpu => "Skips Kim_Vocal_2 completely (fastest ~6–7× realtime on GPU, ideal for clean dialogue)",
-            Self::FullVocals => "Separates vocals across the entire video before Whisper (best for wall-to-wall music videos)",
+            Self::SmartAuto => {
+                "Fast GPU pass + automatic Kim_Vocal_2 rescue on uncovered singing/music gaps (~2× faster on long episodes)"
+            }
+            Self::FastGpu => {
+                "Skips Kim_Vocal_2 completely (fastest ~6–7× realtime on GPU, ideal for clean dialogue)"
+            }
+            Self::FullVocals => {
+                "Separates vocals across the entire video before Whisper (best for wall-to-wall music videos)"
+            }
         }
     }
 
@@ -321,71 +328,81 @@ where
 {
     let whisper = downloads::inspect_model(&req.whisper_model);
     if !whisper.installed {
-        anyhow::bail!("Whisper model unavailable at {}. {}", req.whisper_model.display(), whisper.detail);
+        anyhow::bail!(
+            "Whisper model unavailable at {}. {}",
+            req.whisper_model.display(),
+            whisper.detail
+        );
     }
     let base_out = req.output_base.clone().unwrap_or_else(|| req.input.clone());
     let total_start = Instant::now();
 
-    let run_full_vocals = req.vocal_mode == VocalIsolationMode::FullVocals && req.vocal_model.exists();
-    let (samples_16k, audio_dur, stems_mono, mut sep_elapsed, sep_used_gpu) =
-        if run_full_vocals {
-            on_event(ProgressEvent::Stage(
-                "Extracting 44.1 kHz stereo audio...".to_string(),
-            ));
-            let (left, right, dur) =
-                audio::extract_stereo_44k(&req.input, req.start_sec, req.duration_sec)?;
+    let run_full_vocals =
+        req.vocal_mode == VocalIsolationMode::FullVocals && req.vocal_model.exists();
+    let (samples_16k, audio_dur, stems_mono, mut sep_elapsed, sep_used_gpu) = if run_full_vocals {
+        on_event(ProgressEvent::Stage(
+            "Extracting 44.1 kHz stereo audio...".to_string(),
+        ));
+        let (left, right, dur) =
+            audio::extract_stereo_44k(&req.input, req.start_sec, req.duration_sec)?;
 
-            on_event(ProgressEvent::Stage(
-                "Separating vocals (Kim_Vocal_2 · fast multi-core)...".to_string(),
-            ));
-            let stems = separate::separate_vocals_mdx(
-                &left,
-                &right,
-                &req.vocal_model,
-                req.threads.max(1) as usize,
-                req.vocal_use_gpu,
-                req.gpu_device,
-                req.gpu_yield_ms,
-                |done, total, elapsed_s, eta_s| {
-                    on_event(ProgressEvent::VocalSeparation {
-                        done,
-                        total,
-                        elapsed_s,
-                        eta_s,
-                    });
-                },
-            )?;
+        on_event(ProgressEvent::Stage(
+            "Separating vocals (Kim_Vocal_2 · fast multi-core)...".to_string(),
+        ));
+        let stems = separate::separate_vocals_mdx(
+            &left,
+            &right,
+            &req.vocal_model,
+            req.threads.max(1) as usize,
+            req.vocal_use_gpu,
+            req.gpu_device,
+            req.gpu_yield_ms,
+            |done, total, elapsed_s, eta_s| {
+                on_event(ProgressEvent::VocalSeparation {
+                    done,
+                    total,
+                    elapsed_s,
+                    eta_s,
+                });
+            },
+        )?;
 
-            let vocals_mono = stems.vocals_mono();
-            let music_mono = stems.music_mono();
+        let vocals_mono = stems.vocals_mono();
+        let music_mono = stems.music_mono();
 
-            if req.save_stems {
-                let v_path = base_out.with_extension("vocals.wav");
-                let m_path = base_out.with_extension("music.wav");
-                audio::write_mono_wav(&v_path, &vocals_mono, stems.sample_rate)?;
-                audio::write_mono_wav(&m_path, &music_mono, stems.sample_rate)?;
-            }
+        if req.save_stems {
+            let v_path = base_out.with_extension("vocals.wav");
+            let m_path = base_out.with_extension("music.wav");
+            audio::write_mono_wav(&v_path, &vocals_mono, stems.sample_rate)?;
+            audio::write_mono_wav(&m_path, &music_mono, stems.sample_rate)?;
+        }
 
-            on_event(ProgressEvent::Stage(
-                "Leveling & resampling isolated vocals to 16 kHz...".to_string(),
-            ));
-            let s16 = audio::resample_mono_44k_to_16k(&vocals_mono, true)?;
-            let sr = stems.sample_rate;
-            let sep_s = stems.elapsed_s;
-            let used_gpu = stems.used_gpu;
-            (s16, dur, Some((vocals_mono, music_mono, sr)), sep_s, used_gpu)
-        } else {
-            on_event(ProgressEvent::Stage(
-                "Extracting 16 kHz mono audio...".to_string(),
-            ));
-            let (s16, dur) = audio::extract_audio_to_f32(
-                &req.input,
-                req.start_sec,
-                req.duration_sec,
-                req.dialogue_filter,
-            )?;
-            (s16, dur, None, 0.0, false)
-        };
+        on_event(ProgressEvent::Stage(
+            "Leveling & resampling isolated vocals to 16 kHz...".to_string(),
+        ));
+        let s16 = audio::resample_mono_44k_to_16k(&vocals_mono, true)?;
+        let sr = stems.sample_rate;
+        let sep_s = stems.elapsed_s;
+        let used_gpu = stems.used_gpu;
+        (
+            s16,
+            dur,
+            Some((vocals_mono, music_mono, sr)),
+            sep_s,
+            used_gpu,
+        )
+    } else {
+        on_event(ProgressEvent::Stage(
+            "Extracting 16 kHz mono audio...".to_string(),
+        ));
+        let (s16, dur) = audio::extract_audio_to_f32(
+            &req.input,
+            req.start_sec,
+            req.duration_sec,
+            req.dialogue_filter,
+        )?;
+        (s16, dur, None, 0.0, false)
+    };
 
     let mem_additions = series_memory::SeriesMemory::load_for_series(req.series.cli_slug())
         .whisper_prompt_additions();
@@ -482,12 +499,8 @@ where
         }
         // Slice any long multi-phrase singing/music cues into individually timed lyric slices
         // aligned to vocal breath pauses so verses appear line-by-line instead of one giant block.
-        stats.segments = music::slice_music_segments(
-            stats.segments,
-            Some(v_mono),
-            sr,
-            req.max_wrap_chars,
-        );
+        stats.segments =
+            music::slice_music_segments(stats.segments, Some(v_mono), sr, req.max_wrap_chars);
         music_count = stats.segments.iter().filter(|s| s.is_music).count();
     } else if req.vocal_mode == VocalIsolationMode::SmartAuto && audio_dur >= 4.0 {
         // Smart Auto Pass 2: fast peak scan (<2ms) to find uncovered loud-music / singing /
@@ -506,7 +519,10 @@ where
             let rescue_t0 = Instant::now();
             let vocal_opts = transcribe::RescueVocalOptions {
                 separate_vocals: req.vocal_model.exists(),
-                vocal_model_path: req.vocal_model.exists().then_some(req.vocal_model.as_path()),
+                vocal_model_path: req
+                    .vocal_model
+                    .exists()
+                    .then_some(req.vocal_model.as_path()),
                 vocal_use_gpu: req.vocal_use_gpu,
                 vocal_gpu_device: req.gpu_device,
             };
@@ -552,13 +568,11 @@ where
         music_count = stats.segments.iter().filter(|s| s.is_music).count();
     }
 
-    on_event(ProgressEvent::Stage("Writing subtitle files...".to_string()));
-    let saved_files = write_outputs_with_wrap(
-        &stats.segments,
-        &base_out,
-        req.format,
-        req.max_wrap_chars,
-    )?;
+    on_event(ProgressEvent::Stage(
+        "Writing subtitle files...".to_string(),
+    ));
+    let saved_files =
+        write_outputs_with_wrap(&stats.segments, &base_out, req.format, req.max_wrap_chars)?;
 
     let result = PipelineResult {
         segments: stats.segments,

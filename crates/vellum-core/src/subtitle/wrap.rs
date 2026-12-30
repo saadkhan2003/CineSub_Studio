@@ -13,7 +13,9 @@ pub fn set_active_max_words_per_line(words: usize) {
 }
 
 pub fn active_max_words_per_line() -> usize {
-    ACTIVE_MAX_WORDS_PER_LINE.load(Ordering::Relaxed).clamp(3, 20)
+    ACTIVE_MAX_WORDS_PER_LINE
+        .load(Ordering::Relaxed)
+        .clamp(3, 20)
 }
 
 /// Splits any subtitle cue exceeding `max_words_per_cue` words (industry default: 14 words = 2 lines)
@@ -37,7 +39,9 @@ pub fn split_segments_by_max_words(
             .as_deref()
             .map(|t| t.split_whitespace().collect::<Vec<_>>())
             .filter(|v| !v.is_empty());
-        let max_track_words = words.len().max(tr_words.as_ref().map(|v| v.len()).unwrap_or(0));
+        let max_track_words = words
+            .len()
+            .max(tr_words.as_ref().map(|v| v.len()).unwrap_or(0));
         if max_track_words <= max_words_per_cue || words.len() < 2 {
             out.push(seg);
             continue;
@@ -75,7 +79,12 @@ pub fn split_segments_by_max_words(
 
         let total_chars: usize = ranges
             .iter()
-            .map(|&(a, b)| words[a..b].iter().map(|w| w.chars().count() + 1).sum::<usize>())
+            .map(|&(a, b)| {
+                words[a..b]
+                    .iter()
+                    .map(|w| w.chars().count() + 1)
+                    .sum::<usize>()
+            })
             .sum::<usize>()
             .max(1);
         let total_dur = (seg.end_ms - seg.start_ms).max(400);
@@ -96,9 +105,11 @@ pub fn split_segments_by_max_words(
             } else if let Some(last_w) = aligned_words.last() {
                 last_w.end_ms.clamp(t_cur + 250, seg.end_ms - 200)
             } else {
-                let share = ((total_dur as f64) * (piece_chars as f64 / total_chars as f64))
-                    .round() as i64;
-                (t_cur + share.max(500)).min(seg.end_ms - 250).max(t_cur + 250)
+                let share =
+                    ((total_dur as f64) * (piece_chars as f64 / total_chars as f64)).round() as i64;
+                (t_cur + share.max(500))
+                    .min(seg.end_ms - 250)
+                    .max(t_cur + 250)
             };
             let piece_tr = tr_words.as_ref().map(|tw| {
                 let raw_tr = if ri + 1 == ranges.len() {
@@ -109,7 +120,9 @@ pub fn split_segments_by_max_words(
                     let target_tr = ((tw.len() as f64) * (piece_chars as f64 / total_chars as f64))
                         .round()
                         .max(1.0) as usize;
-                    let take = target_tr.min(max_words_per_cue).min(rem_tr.saturating_sub(rem_c - 1).max(1));
+                    let take = target_tr
+                        .min(max_words_per_cue)
+                        .min(rem_tr.saturating_sub(rem_c - 1).max(1));
                     let end_tr = (tr_cursor + take).min(tw.len());
                     let s = tw[tr_cursor..end_tr].join(" ");
                     tr_cursor = end_tr;
@@ -170,7 +183,8 @@ pub fn is_cjk_dominant(text: &str) -> bool {
         if (0x3040..=0x30FF).contains(&cp) // Hiragana / Katakana
             || (0x4E00..=0x9FFF).contains(&cp) // CJK Unified Ideographs
             || (0x3400..=0x4DBF).contains(&cp)
-            || (0xAC00..=0xD7AF).contains(&cp) // Hangul
+            || (0xAC00..=0xD7AF).contains(&cp)
+        // Hangul
         {
             cjk += 1;
         }
@@ -185,9 +199,9 @@ fn wrap_cjk_paragraph(text: &str, max_chars: usize) -> String {
         .iter()
         .any(|&c| (0x3040..=0x30FF).contains(&(c as u32)));
     let limit = if has_kana {
-        max_chars.min(13).max(8)
+        max_chars.clamp(8, 13)
     } else {
-        max_chars.min(16).max(10)
+        max_chars.clamp(10, 16)
     };
     if chars.len() <= limit {
         return text.to_string();
@@ -252,22 +266,31 @@ fn wrap_single_paragraph(text: &str, max_chars: usize, max_words: usize) -> Stri
             if left_w > max_words || right_w > max_words {
                 continue;
             }
-            let left_c: usize = words[..split].iter().map(|w| w.chars().count()).sum::<usize>()
+            let left_c: usize = words[..split]
+                .iter()
+                .map(|w| w.chars().count())
+                .sum::<usize>()
                 + split.saturating_sub(1);
-            let right_c: usize = words[split..].iter().map(|w| w.chars().count()).sum::<usize>()
+            let right_c: usize = words[split..]
+                .iter()
+                .map(|w| w.chars().count())
+                .sum::<usize>()
                 + right_w.saturating_sub(1);
             if left_c > max_chars + 4 || right_c > max_chars + 4 {
                 continue;
             }
             // Lower score = better balance; give strong bonus for punctuation break
-            let diff = (left_c as i64 - right_c as i64).abs()
-                + (left_w as i64 - right_w as i64).abs() * 3;
-            let punct_bonus = if words[split - 1].ends_with([',', ';', '،', '؛', '.', '۔', '?', '؟', '!']) {
-                -10
-            } else {
-                0
-            };
-            let overflow_pen = ((left_c.saturating_sub(max_chars) + right_c.saturating_sub(max_chars)) as i64) * 15;
+            let diff =
+                (left_c as i64 - right_c as i64).abs() + (left_w as i64 - right_w as i64).abs() * 3;
+            let punct_bonus =
+                if words[split - 1].ends_with([',', ';', '،', '؛', '.', '۔', '?', '؟', '!']) {
+                    -10
+                } else {
+                    0
+                };
+            let overflow_pen = ((left_c.saturating_sub(max_chars)
+                + right_c.saturating_sub(max_chars)) as i64)
+                * 15;
             let score = diff + punct_bonus + overflow_pen;
             if best_split.is_none_or(|(_, bs)| score < bs) {
                 best_split = Some((split, score));
@@ -332,16 +355,24 @@ mod wrap_tests {
         };
         let ass = build_ass_script(&[cue], BurnTrackMode::Bilingual, 24, &style).unwrap();
         let script = String::from_utf8(ass).unwrap();
-        let events: Vec<_> = script.lines().filter(|line| line.starts_with("Dialogue:")).collect();
+        let events: Vec<_> = script
+            .lines()
+            .filter(|line| line.starts_with("Dialogue:"))
+            .collect();
         assert_eq!(events.len(), 2);
-        assert!(events.iter().all(|line| line.contains(r"\q2") && !line.contains(r"\N")));
+        assert!(
+            events
+                .iter()
+                .all(|line| line.contains(r"\q2") && !line.contains(r"\N"))
+        );
         assert!(events[0].contains("break would"));
         assert!(events[1].contains("میں درآمد"));
     }
 
     #[test]
     fn test_wrap_subtitle_words_balanced_8_words_and_cue_split() {
-        let long_ur = "میں رسم و رواج کا پابند ہوں؛ تمہارے سلطان نے اپنے ہم مذہب کے ساتھ جو سلوک کیا...";
+        let long_ur =
+            "میں رسم و رواج کا پابند ہوں؛ تمہارے سلطان نے اپنے ہم مذہب کے ساتھ جو سلوک کیا...";
         let wrapped = wrap_subtitle_words(long_ur, 42, 8);
         let lines: Vec<&str> = wrapped.lines().collect();
         assert!(lines.len() >= 2, "18-word Urdu line should wrap: {wrapped}");
@@ -350,7 +381,11 @@ mod wrap_tests {
         let med_ur = "تمہارے سلطان نے اپنے ہم مذہب کے ساتھ جو سلوک کیا وہ ناقابلِ معافی ہے۔";
         let med_wrapped = wrap_subtitle_words(med_ur, 42, 8);
         let med_lines: Vec<&str> = med_wrapped.lines().collect();
-        assert_eq!(med_lines.len(), 2, "14-word Urdu line should balance into 2 lines: {med_wrapped}");
+        assert_eq!(
+            med_lines.len(),
+            2,
+            "14-word Urdu line should balance into 2 lines: {med_wrapped}"
+        );
         assert!(med_lines.iter().all(|l| l.split_whitespace().count() <= 8));
 
         // 15-word transcription cue should auto-split into 2 cues of <= 10 words each
@@ -378,25 +413,38 @@ mod wrap_tests {
         set_active_max_words_per_line(5);
         let reels_wrap = wrap_subtitle("One two three four five six seven eight nine ten", 60);
         assert_eq!(reels_wrap.lines().count(), 2);
-        assert!(reels_wrap.lines().all(|l| l.split_whitespace().count() <= 5));
+        assert!(
+            reels_wrap
+                .lines()
+                .all(|l| l.split_whitespace().count() <= 5)
+        );
         set_active_max_words_per_line(DEFAULT_MAX_WORDS_PER_LINE);
     }
 
     #[test]
     fn test_cjk_wrapping_japanese_and_chinese() {
-        assert!(is_cjk_dominant("これは日本語の字幕テストです。長すぎる行を自動で折り返します。"));
+        assert!(is_cjk_dominant(
+            "これは日本語の字幕テストです。長すぎる行を自動で折り返します。"
+        ));
         assert!(!is_cjk_dominant("Hello world this is an English subtitle."));
 
         let jp = "これは日本語の字幕テストです。長すぎる行を折り返します";
         let wrapped_jp = wrap_subtitle_words(jp, 42, 7);
         let lines: Vec<&str> = wrapped_jp.lines().collect();
-        assert!(lines.len() >= 2, "Japanese line should wrap by CJK char limit: {wrapped_jp}");
+        assert!(
+            lines.len() >= 2,
+            "Japanese line should wrap by CJK char limit: {wrapped_jp}"
+        );
         assert!(lines.iter().all(|l| l.chars().count() <= 13));
 
         let zh = "这是一个用于测试中文字幕自动换行功能的长句子例子";
         let wrapped_zh = wrap_subtitle_words(zh, 42, 7);
         let zh_lines: Vec<&str> = wrapped_zh.lines().collect();
-        assert_eq!(zh_lines.len(), 2, "Chinese line should balance into 2 lines: {wrapped_zh}");
+        assert_eq!(
+            zh_lines.len(),
+            2,
+            "Chinese line should balance into 2 lines: {wrapped_zh}"
+        );
         assert!(zh_lines.iter().all(|l| l.chars().count() <= 16));
     }
 }

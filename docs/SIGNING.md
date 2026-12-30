@@ -1,8 +1,22 @@
 # Vellum Release Signing and Notarization
 
-The [Vellum release workflow](../.github/workflows/release.yml) reads the secrets below from **GitHub → Settings → Secrets and variables → Actions**. Signing is optional. Without credentials, the workflow produces unsigned Windows and Linux packages, an ad hoc signed macOS app, and SHA-256 checksums.
+The [Vellum release workflow](../.github/workflows/release.yml) reads the secrets below from **GitHub → Settings → Secrets and variables → Actions**.
 
-## 1. Windows Authenticode Signing
+**Ed25519 update signing is required.** Tagged releases fail if `UPDATE_SIGNING_KEY` is missing, because the in-app updater refuses updates without a valid signature over `SHA256SUMS`/`latest.json`. Windows Authenticode and macOS Developer ID/notarization credentials are optional; without them the workflow produces unsigned Windows packages and an ad hoc signed macOS app. Linux GPG signing is enabled when `GPG_PRIVATE_KEY`/`GPG_KEY_ID` are configured.
+
+## 1. Ed25519 Update Signing (required)
+
+The updater embeds the Ed25519 public key below and verifies `SHA256SUMS.sig` and `latest.json.sig` before offering an update:
+
+- Public key (hex): `a9f6046a531d49b17303c8c0a77a2f97f86f87d078f91f2bd7b084dd08553204`
+
+| GitHub Secret | Value |
+|---|---|
+| `UPDATE_SIGNING_KEY` | Base64-encoded PKCS#8 Ed25519 private key PEM (no line breaks) |
+
+The release workflow signs `SHA256SUMS` and `latest.json` with OpenSSL and publishes the base64 `.sig` files next to the installers. Verify the public key against [docs/RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md) and keep the private key offline in a password manager or hardware-backed secret store.
+
+## 2. Windows Authenticode Signing
 Obtain a Windows Code Signing certificate (`.pfx` / `.p12`, EV or OV) and encode it with `base64 -w0 cert.pfx`:
 
 | GitHub Secret | Value |
@@ -12,7 +26,7 @@ Obtain a Windows Code Signing certificate (`.pfx` / `.p12`, EV or OV) and encode
 
 CI signs `vellum.exe`, `vellum-cli.exe`, and `Vellum-<ver>-windows-x86_64-setup.exe` with `signtool.exe` and DigiCert RFC 3161 timestamping.
 
-## 2. macOS Developer ID Signing and Apple Notarization
+## 3. macOS Developer ID Signing and Apple Notarization
 From your Apple Developer account (`Developer ID Application` certificate exported as `.p12`):
 
 | GitHub Secret | Value |
@@ -26,7 +40,7 @@ From your Apple Developer account (`Developer ID Application` certificate export
 
 CI signs `Vellum.app` with the hardened runtime and builds a signed DMG. When all three notarization credentials are set, CI also submits the DMG with `notarytool` and staples the notarization ticket.
 
-## 3. Linux GPG Signatures (`.deb.asc`, signed `.AppImage`, `SHA256SUMS.asc`)
+## 4. Linux GPG Signatures (`*.deb.asc`, `SHA256SUMS.asc`)
 Export an armored or binary GPG secret key (`gpg --export-secret-keys <KEY_ID> | base64 -w0`):
 
 | GitHub Secret | Value |
@@ -36,17 +50,17 @@ Export an armored or binary GPG secret key (`gpg --export-secret-keys <KEY_ID> |
 
 ## Cutting a New Signed Release
 
-Use a fresh version and move the notes from [Unreleased](../CHANGELOG.md#unreleased) into a heading such as `## [2.0.2]`. The tag workflow extracts that section for GitHub Releases and checks that every platform package is present before publishing.
+Use a fresh version and move the notes from [Unreleased](../CHANGELOG.md#unreleased) into a heading such as `## [2.1.0]`. The tag workflow extracts that section for GitHub Releases, checks that every platform package is present, and requires signed update metadata before publishing.
 
 ```bash
 # After updating Cargo.toml, Cargo.lock, and CHANGELOG.md
 git add Cargo.toml Cargo.lock CHANGELOG.md
-git commit -m "Release v2.0.2"
+git commit -m "Release v2.1.0"
 git push origin main
 
 # Push the new tag to build and publish the packages
-git tag -a v2.0.2 -m "Vellum v2.0.2"
-git push origin v2.0.2
+git tag -a v2.1.0 -m "Vellum v2.1.0"
+git push origin v2.1.0
 ```
 
-After the workflow completes, verify the published Linux, Windows, and macOS downloads and confirm that `latest.json` and `SHA256SUMS` match the tag and uploaded packages.
+After the workflow completes, verify the published Linux, Windows, and macOS downloads and confirm that `latest.json`, `SHA256SUMS`, `SHA256SUMS.sig`, and `latest.json.sig` match the tag and uploaded packages using [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md).

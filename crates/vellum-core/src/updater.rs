@@ -8,6 +8,15 @@ use std::time::{Duration, Instant};
 
 pub const DEFAULT_GITHUB_REPO: &str = "saadkhan2003/Vellum";
 
+/// Ed25519 public key (hex) used to verify release integrity metadata
+/// (`SHA256SUMS`, `latest.json`) before an update is offered or downloaded.
+/// The matching private key is held only in the release workflow's GitHub Secret.
+pub const UPDATE_SIGNING_PUBKEY_HEX: &str =
+    "a9f6046a531d49b17303c8c0a77a2f97f86f87d078f91f2bd7b084dd08553204";
+
+const GH_SHA256SUMS_ASSET: &str = "SHA256SUMS";
+const GH_SHA256SUMS_SIG_ASSET: &str = "SHA256SUMS.sig";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ReleaseInfo {
     pub version: String,
@@ -19,6 +28,12 @@ pub struct ReleaseInfo {
     pub asset_url: String,
     pub asset_size: u64,
     pub expected_sha256: Option<String>,
+    /// GitHub Release asset URL for the signed `SHA256SUMS` manifest.
+    #[serde(default)]
+    pub sha256sums_url: String,
+    /// GitHub Release asset URL for the detached Ed25519 signature over `SHA256SUMS`.
+    #[serde(default)]
+    pub sha256sums_sig_url: String,
 }
 
 #[derive(Clone, Debug)]
@@ -100,6 +115,9 @@ pub struct CdnReleaseManifest {
     pub macos_dmg_url: Option<String>,
     #[serde(default)]
     pub sha256: Option<String>,
+    /// Per-asset SHA-256 digests emitted by `scripts/generate-latest-json.py`.
+    #[serde(default)]
+    pub checksums: std::collections::BTreeMap<String, String>,
 }
 
 fn select_platform_asset<'a>(assets: &'a [GhAsset], os: &str) -> Option<&'a GhAsset> {
@@ -121,11 +139,24 @@ fn select_platform_asset<'a>(assets: &'a [GhAsset], os: &str) -> Option<&'a GhAs
 
 pub fn parse_github_release_json(raw: &str, os: &str) -> Result<ReleaseInfo> {
     let rel: GhRelease = serde_json::from_str(raw).context("Invalid GitHub Release JSON")?;
-    let version = rel.tag_name.trim().trim_start_matches(['v', 'V']).to_string();
+    let version = rel
+        .tag_name
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .to_string();
     let chosen = select_platform_asset(&rel.assets, os);
     let (asset_name, asset_url, asset_size) = chosen
         .map(|a| (a.name.clone(), a.browser_download_url.clone(), a.size))
         .unwrap_or_default();
+    let asset_url_named = |name: &str| {
+        rel.assets
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| a.browser_download_url.clone())
+            .unwrap_or_default()
+    };
+    let sha256sums_url = asset_url_named(GH_SHA256SUMS_ASSET);
+    let sha256sums_sig_url = asset_url_named(GH_SHA256SUMS_SIG_ASSET);
     Ok(ReleaseInfo {
         version,
         tag_name: rel.tag_name,
@@ -136,6 +167,8 @@ pub fn parse_github_release_json(raw: &str, os: &str) -> Result<ReleaseInfo> {
         asset_url,
         asset_size,
         expected_sha256: None,
+        sha256sums_url,
+        sha256sums_sig_url,
     })
 }
 
@@ -158,6 +191,10 @@ pub fn parse_cdn_manifest_json(raw: &str, os: &str) -> Result<ReleaseInfo> {
         .unwrap_or("vellum-update")
         .to_string();
     let clean_ver = m.version.trim().trim_start_matches(['v', 'V']).to_string();
+    let expected_sha256 = m
+        .sha256
+        .clone()
+        .or_else(|| m.checksums.get(&asset_name).cloned());
     Ok(ReleaseInfo {
         tag_name: format!("v{clean_ver}"),
         version: clean_ver,
@@ -167,8 +204,140 @@ pub fn parse_cdn_manifest_json(raw: &str, os: &str) -> Result<ReleaseInfo> {
         asset_name,
         asset_url: url,
         asset_size: 0,
-        expected_sha256: m.sha256,
+        expected_sha256,
+        sha256sums_url: String::new(),
+        sha256sums_sig_url: String::new(),
     })
+}
+
+/// Decodes standard padded base64 (whitespace tolerated; returns an error on malformed input).
+pub fn decode_base64(input: &str) -> Result<Vec<u8>> {
+    fn val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if clean.is_empty() || clean.len() % 4 != 0 {
+        bail!("Invalid base64 length");
+    }
+    let mut out = Vec::with_capacity(clean.len() / 4 * 3);
+    for (ci, chunk) in clean.chunks(4).enumerate() {
+        let last = ci + 1 == clean.len() / 4;
+        let pad = chunk.iter().filter(|&&b| b == b'=').count();
+        if pad > 2 || (pad > 0 && !last) {
+            bail!("Invalid base64 padding");
+        }
+        let mut n = 0u32;
+        for &b in &chunk[..4 - pad] {
+            let v = val(b).context("Invalid base64 character")?;
+            n = (n << 6) | u32::from(v);
+        }
+        n <<= 6 * pad as u32;
+        out.push((n >> 16) as u8);
+        if pad < 2 {
+            out.push((n >> 8) as u8);
+        }
+        if pad < 1 {
+            out.push(n as u8);
+        }
+    }
+    Ok(out)
+}
+
+fn decode_hex32(hex: &str) -> Result<Vec<u8>> {
+    let clean = hex.trim();
+    if clean.len() != 64 {
+        bail!("Expected a 32-byte hex key/digest");
+    }
+    let mut out = Vec::with_capacity(32);
+    let bytes = clean.as_bytes();
+    for pair in bytes.chunks(2) {
+        let hi = (pair[0] as char)
+            .to_digit(16)
+            .context("Invalid hex digit")?;
+        let lo = (pair[1] as char)
+            .to_digit(16)
+            .context("Invalid hex digit")?;
+        out.push(((hi << 4) | lo) as u8);
+    }
+    Ok(out)
+}
+
+/// Verifies a detached Ed25519 signature (base64) over `message` using a hex public key.
+pub fn verify_detached_signature(pubkey_hex: &str, message: &[u8], sig_b64: &str) -> Result<()> {
+    let pubkey = decode_hex32(pubkey_hex).context("Invalid update public key")?;
+    let sig = decode_base64(sig_b64).context("Invalid update signature encoding")?;
+    if sig.len() != 64 {
+        bail!("Invalid update signature length");
+    }
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &pubkey)
+        .verify(message, &sig)
+        .map_err(|_| anyhow::anyhow!("Update signature verification failed"))
+}
+
+/// Extracts the SHA-256 digest for `asset_name` from a `sha256sum`-format manifest.
+pub fn parse_sha256sums(sums: &str, asset_name: &str) -> Option<String> {
+    let target = asset_name.trim();
+    if target.is_empty() {
+        return None;
+    }
+    for line in sums.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(hash) = parts.next() else { continue };
+        let Some(name) = parts.next() else { continue };
+        let name = name.trim_start_matches('*');
+        if name == target && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Some(hash.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+fn fetch_text(agent: &ureq::Agent, url: &str, user_agent: &str) -> Result<String> {
+    let mut resp = agent
+        .get(url)
+        .header("User-Agent", user_agent)
+        .header("Accept", "application/octet-stream, text/plain, */*")
+        .call()
+        .with_context(|| format!("Could not reach update metadata: {url}"))?;
+    Ok(resp.body_mut().read_to_string()?)
+}
+
+fn verify_github_integrity(
+    agent: &ureq::Agent,
+    mut release: ReleaseInfo,
+    user_agent: &str,
+) -> Result<ReleaseInfo> {
+    if release.sha256sums_url.trim().is_empty() || release.sha256sums_sig_url.trim().is_empty() {
+        bail!(
+            "Release {} is missing signed integrity metadata (SHA256SUMS / SHA256SUMS.sig); refusing to update.",
+            release.tag_name
+        );
+    }
+    let sums = fetch_text(agent, &release.sha256sums_url, user_agent)
+        .context("Could not fetch release SHA256SUMS")?;
+    let sig = fetch_text(agent, &release.sha256sums_sig_url, user_agent)
+        .context("Could not fetch release SHA256SUMS.sig")?;
+    verify_detached_signature(UPDATE_SIGNING_PUBKEY_HEX, sums.as_bytes(), &sig)
+        .context("Release SHA256SUMS signature verification failed")?;
+    let digest = parse_sha256sums(&sums, &release.asset_name).with_context(|| {
+        format!(
+            "Release {} SHA256SUMS has no digest for {}",
+            release.tag_name, release.asset_name
+        )
+    })?;
+    release.expected_sha256 = Some(digest);
+    Ok(release)
 }
 
 /// Checks GitHub Releases (or a custom CDN `latest.json` manifest URL) for a newer Vellum release.
@@ -184,15 +353,16 @@ pub fn check_for_updates(
         .build()
         .new_agent();
 
+    let user_agent = format!("Vellum/{current_version}");
     let custom = custom_manifest_url.map(str::trim).filter(|s| !s.is_empty());
-    let release = if let Some(url) = custom {
-        let mut resp = agent
-            .get(url)
-            .header("User-Agent", &format!("Vellum/{current_version}"))
-            .header("Accept", "application/json")
-            .call()
+    let mut release = if let Some(url) = custom {
+        let raw = fetch_text(&agent, url, &user_agent)
             .with_context(|| format!("Could not reach update manifest: {url}"))?;
-        let raw = resp.body_mut().read_to_string()?;
+        let sig_url = format!("{url}.sig");
+        let sig = fetch_text(&agent, &sig_url, &user_agent)
+            .with_context(|| format!("Could not fetch update manifest signature: {sig_url}"))?;
+        verify_detached_signature(UPDATE_SIGNING_PUBKEY_HEX, raw.as_bytes(), &sig)
+            .context("Update manifest signature verification failed")?;
         parse_cdn_manifest_json(&raw, os)?
     } else {
         let slug = if repo_slug.trim().is_empty() {
@@ -203,7 +373,7 @@ pub fn check_for_updates(
         let url = format!("https://api.github.com/repos/{slug}/releases/latest");
         let mut resp = match agent
             .get(&url)
-            .header("User-Agent", &format!("Vellum/{current_version}"))
+            .header("User-Agent", &user_agent)
             .header("Accept", "application/vnd.github+json")
             .call()
         {
@@ -222,6 +392,19 @@ pub fn check_for_updates(
     };
 
     if compare_semver(&release.version, current_version) == Ordering::Greater {
+        if custom.is_none() {
+            release = verify_github_integrity(&agent, release, &user_agent)?;
+        }
+        if release
+            .expected_sha256
+            .as_deref()
+            .is_none_or(|h| h.len() != 64 || !h.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            bail!(
+                "Release {} is missing a valid SHA-256 digest; refusing to update.",
+                release.tag_name
+            );
+        }
         Ok(UpdateCheckResult::UpdateAvailable {
             current: current_version.to_string(),
             latest: release,
@@ -244,7 +427,10 @@ pub fn download_update_asset(
         bail!("Update download cancelled by user.");
     }
     if release.asset_url.trim().is_empty() {
-        bail!("Release {} has no downloadable binary asset for this OS.", release.tag_name);
+        bail!(
+            "Release {} has no downloadable binary asset for this OS.",
+            release.tag_name
+        );
     }
     let dl_dir = crate::platform::home_dir().join("Downloads");
     std::fs::create_dir_all(&dl_dir)?;
@@ -303,15 +489,19 @@ pub fn download_update_asset(
     file.flush()?;
     drop(file);
 
-    if let Some(ref exp) = release.expected_sha256 {
-        let exp_clean = exp.trim().to_ascii_lowercase();
-        if exp_clean.len() == 64 {
-            let actual = sha256_file(&tmp)?;
-            if actual != exp_clean {
-                let _ = std::fs::remove_file(&tmp);
-                bail!("SHA-256 mismatch! Expected {exp_clean}, got {actual}");
-            }
-        }
+    let Some(ref exp) = release.expected_sha256 else {
+        let _ = std::fs::remove_file(&tmp);
+        bail!("Refusing to install update without SHA-256 verification data.");
+    };
+    let exp_clean = exp.trim().to_ascii_lowercase();
+    if exp_clean.len() != 64 || !exp_clean.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let _ = std::fs::remove_file(&tmp);
+        bail!("Invalid expected SHA-256 digest for update.");
+    }
+    let actual = sha256_file(&tmp)?;
+    if actual != exp_clean {
+        let _ = std::fs::remove_file(&tmp);
+        bail!("SHA-256 mismatch! Expected {exp_clean}, got {actual}");
     }
     std::fs::rename(&tmp, &dest)?;
     #[cfg(unix)]
@@ -337,17 +527,20 @@ pub fn sha256_file(path: &Path) -> Result<String> {
 
 pub fn sha256_hex(msg: &[u8]) -> String {
     const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
     ];
     let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
     ];
     let bit_len = (msg.len() as u64) * 8;
     let mut padded = msg.to_vec();
@@ -357,7 +550,7 @@ pub fn sha256_hex(msg: &[u8]) -> String {
     }
     padded.extend_from_slice(&bit_len.to_be_bytes());
 
-    for chunk in padded.chunks_exact(64) {
+    for chunk in padded.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
         for i in 0..16 {
             w[i] = u32::from_be_bytes([
@@ -435,8 +628,18 @@ mod tests {
         let lin = parse_github_release_json(gh, "linux").unwrap();
         assert_eq!(lin.version, "1.2.0");
         assert!(lin.asset_name.ends_with(".AppImage"));
-        assert!(parse_github_release_json(gh, "windows").unwrap().asset_name.ends_with(".exe"));
-        assert!(parse_github_release_json(gh, "macos").unwrap().asset_name.ends_with(".dmg"));
+        assert!(
+            parse_github_release_json(gh, "windows")
+                .unwrap()
+                .asset_name
+                .ends_with(".exe")
+        );
+        assert!(
+            parse_github_release_json(gh, "macos")
+                .unwrap()
+                .asset_name
+                .ends_with(".dmg")
+        );
 
         let cdn = r#"{
             "version": "1.3.0",
@@ -466,10 +669,71 @@ mod tests {
             asset_name: "test.bin".to_string(),
             asset_url: "https://example.invalid/test.bin".to_string(),
             asset_size: 0,
-            expected_sha256: None,
+            expected_sha256: Some(
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_string(),
+            ),
+            sha256sums_url: String::new(),
+            sha256sums_sig_url: String::new(),
         };
         let cancel = AtomicBool::new(true);
         let err = download_update_asset(&rel, Some(&cancel), |_, _, _| {}).unwrap_err();
         assert!(err.to_string().to_ascii_lowercase().contains("cancel"));
+    }
+
+    #[test]
+    fn verifies_detached_ed25519_release_signature_and_sums() {
+        let msg = String::from_utf8(
+            decode_base64("YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCAgVmVsbHVtLTEuMC4wLXg4Nl82NC5BcHBJbWFnZQo=")
+                .unwrap(),
+        )
+        .unwrap();
+        let pubkey = "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664";
+        let sig = "D0hZFQeVZLoG4wveb5hda2YNr9RTGn846r9pZuxkXUPYssX5x+dLSMliSH9ah5pQIS5RPChzuZ9Zktkz5pVHBw==";
+        assert!(verify_detached_signature(pubkey, msg.as_bytes(), sig).is_ok());
+        // Tampered manifest must fail verification.
+        let tampered = msg.replace("Vellum", "Evilum");
+        assert!(verify_detached_signature(pubkey, tampered.as_bytes(), sig).is_err());
+        // Wrong key must fail verification.
+        assert!(verify_detached_signature(&"00".repeat(32), msg.as_bytes(), sig).is_err());
+        // Digest lookup
+        let digest = parse_sha256sums(&msg, "Vellum-1.0.0-x86_64.AppImage").unwrap();
+        assert_eq!(
+            digest,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert!(parse_sha256sums(&msg, "other.bin").is_none());
+    }
+
+    #[test]
+    fn cdn_manifest_uses_per_asset_checksums_and_github_lists_integrity_assets() {
+        let cdn = r#"{
+            "version": "2.1.0",
+            "linux_deb_url": "https://cdn.example.com/vellum_2.1.0_amd64.deb",
+            "checksums": {
+                "vellum_2.1.0_amd64.deb": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+        }"#;
+        let parsed = parse_cdn_manifest_json(cdn, "linux").unwrap();
+        assert_eq!(
+            parsed.expected_sha256.as_deref(),
+            Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        );
+        let gh = r#"{
+            "tag_name": "v2.1.0",
+            "assets": [
+                {"name": "Vellum-2.1.0-x86_64.AppImage", "browser_download_url": "https://example.com/a.AppImage", "size": 1},
+                {"name": "SHA256SUMS", "browser_download_url": "https://example.com/SHA256SUMS", "size": 1},
+                {"name": "SHA256SUMS.sig", "browser_download_url": "https://example.com/SHA256SUMS.sig", "size": 1}
+            ]
+        }"#;
+        let rel = parse_github_release_json(gh, "linux").unwrap();
+        assert_eq!(rel.sha256sums_url, "https://example.com/SHA256SUMS");
+        assert_eq!(rel.sha256sums_sig_url, "https://example.com/SHA256SUMS.sig");
+    }
+
+    #[test]
+    fn base64_rejects_malformed_input() {
+        assert!(decode_base64("not valid base64!").is_err());
+        assert!(decode_base64("YWJj").is_ok());
     }
 }

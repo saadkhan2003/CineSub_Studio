@@ -82,7 +82,7 @@ fn cue_qc_flags(
             .as_deref()
             .is_some_and(|t| !t.trim().is_empty())
         {
-            target_lang.netflix_max_cps() as f64
+            target_lang.netflix_max_cps()
         } else {
             20.0
         };
@@ -172,7 +172,11 @@ pub fn build_review_html(
             badges.push_str("<span class=\"pill pill-music\">♪ Music</span>");
         }
         for fl in &flags {
-            let cls = if *fl == "OVERLAP" { "pill-err" } else { "pill-warn" };
+            let cls = if *fl == "OVERLAP" {
+                "pill-err"
+            } else {
+                "pill-warn"
+            };
             badges.push_str(&format!("<span class=\"pill {cls}\">{fl}</span>"));
         }
         if badges.is_empty() {
@@ -517,14 +521,26 @@ mod tests {
 
         let html = build_review_html(&segs, &meta, &qc);
         assert!(html.contains("<!DOCTYPE html>"));
-        assert!(!html.contains("<script>alert(1)</script>"), "must escape HTML in cues");
+        assert!(
+            !html.contains("<script>alert(1)</script>"),
+            "must escape HTML in cues"
+        );
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
-        assert!(html.contains("dir=\"rtl\""), "Urdu translation column must set RTL direction");
-        assert!(html.contains("OVERLAP"), "overlap flag must appear in HTML proof sheet");
+        assert!(
+            html.contains("dir=\"rtl\""),
+            "Urdu translation column must set RTL direction"
+        );
+        assert!(
+            html.contains("OVERLAP"),
+            "overlap flag must appear in HTML proof sheet"
+        );
         assert!(html.contains("Download Review Notes (.CSV)"));
 
         let csv = build_review_csv(&segs, &meta, &qc);
-        assert!(csv.starts_with('\u{FEFF}'), "CSV must include UTF-8 BOM for Excel");
+        assert!(
+            csv.starts_with('\u{FEFF}'),
+            "CSV must include UTF-8 BOM for Excel"
+        );
         assert!(csv.contains("Detective"));
         assert!(csv.contains("OVERLAP"));
         assert!(csv.contains("ہیلو دنیا، خوش آمدید۔"));

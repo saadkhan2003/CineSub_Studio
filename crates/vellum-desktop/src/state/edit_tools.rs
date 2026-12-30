@@ -1,21 +1,21 @@
-use super::video_export::{VideoExportDestination, VideoExportKind};
 use super::types::{DialogKind, run_native_file_dialog};
+use super::video_export::{VideoExportDestination, VideoExportKind};
 use super::{BgMessage, HistoryEntry, JobStatus, NavPage, State};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, mpsc};
 use vellum_core::edit::{
     CasingMode, ConsistencyAuditReport, QcReport, SortCriteria, SubtitleStats, adjust_duration_ms,
     analyze_qc, apply_duration_limits, apply_min_gap, apply_multiple_replace_script,
-    audit_episode_consistency_with_memory, auto_fix_episode_consistency, bridge_gaps, change_casing,
-    change_speed_percent, compute_stats, convert_framerate, detect_shot_changes,
-    extract_embedded_subtitles, find_and_replace_regex, fix_common_errors,
-    merge_same_text, merge_short_lines, recalculate_optimal_duration,
-    remux_soft_subtitles_to_path, remove_formatting_tags, remove_hearing_impaired,
-    restore_latest_backup, save_auto_backup, shift_timestamps, snap_to_shot_changes, sort_segments,
-    split_long_cues, split_subtitle_at_index, two_point_sync, unbreak_lines,
+    audit_episode_consistency_with_memory, auto_fix_episode_consistency, bridge_gaps,
+    change_casing, change_speed_percent, compute_stats, convert_framerate, detect_shot_changes,
+    extract_embedded_subtitles, find_and_replace_regex, fix_common_errors, merge_same_text,
+    merge_short_lines, recalculate_optimal_duration, remove_formatting_tags,
+    remove_hearing_impaired, remux_soft_subtitles_to_path, restore_latest_backup, save_auto_backup,
+    shift_timestamps, snap_to_shot_changes, sort_segments, split_long_cues,
+    split_subtitle_at_index, two_point_sync, unbreak_lines,
 };
 use vellum_core::subtitle::TranscriptSegment;
 use vellum_core::translate::normalize_urdu_subtitle;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, mpsc};
 
 impl State {
     // ─── Subtitle Edit Full A-to-Z Operations ──────────────────────────────────
@@ -143,11 +143,13 @@ impl State {
         }
         let raw = self.input_path.text.trim().to_string();
         if raw.is_empty() || !Path::new(&raw).exists() {
-            self.toast = Some("Load a video or audio file first to detect voice pitch.".to_string());
+            self.toast =
+                Some("Load a video or audio file first to detect voice pitch.".to_string());
             return;
         }
         if self.segments.is_empty() {
-            self.toast = Some("Transcribe or load subtitles before detecting voice genders.".to_string());
+            self.toast =
+                Some("Transcribe or load subtitles before detecting voice genders.".to_string());
             return;
         }
         self.sync_selected_editor_to_cue();
@@ -214,7 +216,8 @@ impl State {
         let raw = self.input_path.text.trim();
         if raw.is_empty() || self.waveform_peaks.is_empty() {
             self.toast = Some(
-                "Load a video/audio file first so waveform peaks are available to scan.".to_string(),
+                "Load a video/audio file first so waveform peaks are available to scan."
+                    .to_string(),
             );
             return;
         }
@@ -286,7 +289,8 @@ impl State {
         let raw = self.input_path.text.trim();
         if raw.is_empty() || self.waveform_peaks.is_empty() {
             self.toast = Some(
-                "Load a video or audio file first so waveform peaks are available to scan.".to_string(),
+                "Load a video or audio file first so waveform peaks are available to scan."
+                    .to_string(),
             );
             return;
         }
@@ -295,10 +299,7 @@ impl State {
             self.toast = Some("No uncovered speech gaps detected on waveform ✓".to_string());
             return;
         }
-        let regions: Vec<(i64, i64)> = gaps
-            .into_iter()
-            .map(|g| (g.start_ms, g.end_ms))
-            .collect();
+        let regions: Vec<(i64, i64)> = gaps.into_iter().map(|g| (g.start_ms, g.end_ms)).collect();
         let n = regions.len();
         self.start_rescue_transcribe_regions(regions, &format!("{n} Missing Gap(s)"));
     }
@@ -312,14 +313,16 @@ impl State {
         }
         let raw = self.input_path.text.trim().to_string();
         if raw.is_empty() || !Path::new(&raw).exists() {
-            self.toast = Some("Load a video or audio file first to rescue missed audio.".to_string());
+            self.toast =
+                Some("Load a video or audio file first to rescue missed audio.".to_string());
             return;
         }
         let model_path = self
             .settings
             .resolve_model_path(&self.project_root, &self.settings.whisper_model_path);
         if !model_path.exists() {
-            self.toast = Some("Whisper model missing — download it from Downloads & Setup.".to_string());
+            self.toast =
+                Some("Whisper model missing — download it from Downloads & Setup.".to_string());
             return;
         }
         if regions_ms.is_empty() {
@@ -341,13 +344,10 @@ impl State {
                 Some(cleaned.join(", "))
             }
         };
-        let prompt = vellum_core::glossary::build_initial_prompt(
-            self.series,
-            None,
-            extra_prompt.as_deref(),
-        )
-        .ok()
-        .flatten();
+        let prompt =
+            vellum_core::glossary::build_initial_prompt(self.series, None, extra_prompt.as_deref())
+                .ok()
+                .flatten();
         let use_gpu = self.settings.use_gpu;
         let gpu_device = self.settings.gpu_device;
         let gpu_yield_ms = self.settings.gpu_yield_ms;
@@ -369,7 +369,11 @@ impl State {
             detail: format!(
                 "High-sensitivity Whisper ({} · VAD OFF · beam {beam_size}{})",
                 if use_gpu { "Vulkan GPU" } else { "CPU" },
-                if separate_vocals { " · Vocal Split ON" } else { "" }
+                if separate_vocals {
+                    " · Vocal Split ON"
+                } else {
+                    ""
+                }
             ),
         };
 
@@ -441,7 +445,11 @@ impl State {
     }
 
     pub fn insert_cue(&mut self, after: bool) {
-        self.push_undo(if after { "Insert Cue After" } else { "Insert Cue Before" });
+        self.push_undo(if after {
+            "Insert Cue After"
+        } else {
+            "Insert Cue Before"
+        });
         if self.segments.is_empty() {
             let start = (self.player_time_s * 1000.0).round() as i64;
             self.segments.push(TranscriptSegment {
@@ -655,7 +663,11 @@ impl State {
             return;
         }
         self.push_undo(&format!("Shift {delta_ms:+}ms"));
-        let from_idx = if from_selected { self.selected_index } else { None };
+        let from_idx = if from_selected {
+            self.selected_index
+        } else {
+            None
+        };
         let count = shift_timestamps(&mut self.segments, delta_ms, from_idx);
         self.dirty = true;
         self.toast = Some(format!("Shifted {count} cues by {delta_ms:+} ms."));
@@ -672,7 +684,8 @@ impl State {
     /// 1-click Point Sync: shifts all cues (or from selected onward) so the selected cue starts at the exact video playhead.
     pub fn sync_selected_to_playhead(&mut self, from_selected: bool) {
         let Some(seg) = self.selected_segment().cloned() else {
-            self.toast = Some("Select a cue first, then scrub video to where it speaks.".to_string());
+            self.toast =
+                Some("Select a cue first, then scrub video to where it speaks.".to_string());
             return;
         };
         let target_ms = (self.player_time_s * 1000.0).round() as i64;
@@ -927,7 +940,10 @@ impl State {
         self.push_undo("Fix Urdu Nastaleeq Script");
         let mut changed = 0usize;
         for seg in &mut self.segments {
-            let has_ur_main = seg.text.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+            let has_ur_main = seg
+                .text
+                .chars()
+                .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
             if has_ur_main {
                 let fixed = normalize_urdu_subtitle(&seg.text);
                 if fixed != seg.text {
@@ -952,7 +968,9 @@ impl State {
         } else {
             self.dirty = true;
             self.reselect_after_mutation();
-            self.toast = Some(format!("Normalized Urdu Nastaleeq script in {changed} cue(s)."));
+            self.toast = Some(format!(
+                "Normalized Urdu Nastaleeq script in {changed} cue(s)."
+            ));
         }
     }
 
@@ -996,7 +1014,11 @@ impl State {
         let script = self.multi_replace_input.text.clone();
         self.sync_selected_editor_to_cue();
         self.push_undo("Multiple Replace Batch");
-        match apply_multiple_replace_script(&mut self.segments, &script, self.replace_in_translations) {
+        match apply_multiple_replace_script(
+            &mut self.segments,
+            &script,
+            self.replace_in_translations,
+        ) {
             Ok((rules, hits)) => {
                 if hits == 0 {
                     self.undo_stack.pop();
@@ -1056,7 +1078,12 @@ impl State {
         self.sync_selected_editor_to_cue();
         let lbl = self.active_filename();
         match save_auto_backup(&self.segments, &lbl) {
-            Ok(p) => self.toast = Some(format!("Saved backup {}", p.file_name().and_then(|n| n.to_str()).unwrap_or("backup"))),
+            Ok(p) => {
+                self.toast = Some(format!(
+                    "Saved backup {}",
+                    p.file_name().and_then(|n| n.to_str()).unwrap_or("backup")
+                ))
+            }
             Err(e) => self.toast = Some(format!("Backup failed: {e}")),
         }
     }
@@ -1147,7 +1174,10 @@ impl State {
         self.burn_cancel = None;
         self.burn_running = true;
         self.status = JobStatus::Running {
-            stage: format!("Remuxing lossless Soft-Sub MKV ({})...", track.short_label()),
+            stage: format!(
+                "Remuxing lossless Soft-Sub MKV ({})...",
+                track.short_label()
+            ),
             progress: 0.50,
             detail: "Stream-copy (zero video re-encoding)".to_string(),
         };
@@ -1208,5 +1238,4 @@ impl State {
             }
         });
     }
-
 }

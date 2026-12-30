@@ -70,53 +70,62 @@ pub fn build_vertical_karaoke_ass(
     };
 
     // ASS colors are &HAABBGGRR
-    let (font_size, bold, primary, active_pop, outline_col, outline_w, shadow_d, border_style, margin_v) =
-        match style {
-            SocialCaptionStyle::HormoziPop => (
-                78,
-                -1,
-                "&H00FFFFFF",
-                "&H0000EAFF", // vivid yellow
-                "&H00000000",
-                6.0,
-                3.0,
-                1,
-                420,
-            ),
-            SocialCaptionStyle::NeonGlow => (
-                74,
-                -1,
-                "&H00FFFFFF",
-                "&H00FFF000", // electric cyan
-                "&H004A0055",
-                5.5,
-                4.0,
-                1,
-                430,
-            ),
-            SocialCaptionStyle::CinemaClean => (
-                62,
-                -1,
-                "&H00FFFFFF",
-                "&H0066E5FF",
-                "&H99000000",
-                2.5,
-                0.0,
-                3,
-                400,
-            ),
-            SocialCaptionStyle::UrduNastaleeqVertical => (
-                86,
-                0,
-                "&H00FFFFFF",
-                "&H0042D4FF", // warm royal gold
-                "&H00000000",
-                4.5,
-                2.5,
-                1,
-                410,
-            ),
-        };
+    let (
+        font_size,
+        bold,
+        primary,
+        active_pop,
+        outline_col,
+        outline_w,
+        shadow_d,
+        border_style,
+        margin_v,
+    ) = match style {
+        SocialCaptionStyle::HormoziPop => (
+            78,
+            -1,
+            "&H00FFFFFF",
+            "&H0000EAFF", // vivid yellow
+            "&H00000000",
+            6.0,
+            3.0,
+            1,
+            420,
+        ),
+        SocialCaptionStyle::NeonGlow => (
+            74,
+            -1,
+            "&H00FFFFFF",
+            "&H00FFF000", // electric cyan
+            "&H004A0055",
+            5.5,
+            4.0,
+            1,
+            430,
+        ),
+        SocialCaptionStyle::CinemaClean => (
+            62,
+            -1,
+            "&H00FFFFFF",
+            "&H0066E5FF",
+            "&H99000000",
+            2.5,
+            0.0,
+            3,
+            400,
+        ),
+        SocialCaptionStyle::UrduNastaleeqVertical => (
+            86,
+            0,
+            "&H00FFFFFF",
+            "&H0042D4FF", // warm royal gold
+            "&H00000000",
+            4.5,
+            2.5,
+            1,
+            410,
+        ),
+    };
 
     let mut out = format!(
         "[Script Info]\n\
@@ -168,7 +177,13 @@ pub fn build_vertical_karaoke_ass(
         } else {
             let words: Vec<String> = clean
                 .split_whitespace()
-                .map(|w| if uppercase { w.to_uppercase() } else { w.to_string() })
+                .map(|w| {
+                    if uppercase {
+                        w.to_uppercase()
+                    } else {
+                        w.to_string()
+                    }
+                })
                 .collect();
             let total_ms = (seg.end_ms - seg.start_ms).max(300) as f64;
             let weights: Vec<f64> = words
@@ -262,11 +277,31 @@ mod tests {
             is_music: false,
             no_speech_prob: 0.01,
             words: vec![
-                WordTimestamp { start_ms: 100, end_ms: 350, text: "This".into() },
-                WordTimestamp { start_ms: 360, end_ms: 820, text: "changes".into() },
-                WordTimestamp { start_ms: 850, end_ms: 1300, text: "cinema".into() },
-                WordTimestamp { start_ms: 1350, end_ms: 1900, text: "subtitles".into() },
-                WordTimestamp { start_ms: 1920, end_ms: 2380, text: "forever.".into() },
+                WordTimestamp {
+                    start_ms: 100,
+                    end_ms: 350,
+                    text: "This".into(),
+                },
+                WordTimestamp {
+                    start_ms: 360,
+                    end_ms: 820,
+                    text: "changes".into(),
+                },
+                WordTimestamp {
+                    start_ms: 850,
+                    end_ms: 1300,
+                    text: "cinema".into(),
+                },
+                WordTimestamp {
+                    start_ms: 1350,
+                    end_ms: 1900,
+                    text: "subtitles".into(),
+                },
+                WordTimestamp {
+                    start_ms: 1920,
+                    end_ms: 2380,
+                    text: "forever.".into(),
+                },
             ],
         }];
 
@@ -281,7 +316,10 @@ mod tests {
         assert!(en.contains("CINEMA"));
         assert!(en.contains("\\fscx110\\fscy110"));
         // Verify exact Whisper word timestamp for "changes" (0:00:00.36) is used!
-        assert!(en.contains("0:00:00.36"), "expected exact Whisper word timestamp in:\n{en}");
+        assert!(
+            en.contains("0:00:00.36"),
+            "expected exact Whisper word timestamp in:\n{en}"
+        );
 
         let ur = build_vertical_karaoke_ass(
             &segs,

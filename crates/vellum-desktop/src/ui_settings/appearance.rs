@@ -129,7 +129,12 @@ pub(super) fn tab_appearance(s: &State, p: &Palette, compact: bool) -> El {
     );
 
     let global_body = if compact {
-        col().w_full().gap(8.0).child(locale_dd).child(src_dd).child(genre_dd)
+        col()
+            .w_full()
+            .gap(8.0)
+            .child(locale_dd)
+            .child(src_dd)
+            .child(genre_dd)
     } else {
         row()
             .w_full()
@@ -156,12 +161,22 @@ pub(super) fn tab_appearance(s: &State, p: &Palette, compact: bool) -> El {
                         .gap(6.0)
                         .center_y()
                         .child(
-                            ui::button_sm(p, "set-start-tour", "Interactive Tour", BtnVariant::Outline)
-                                .on_press(|s: &mut State| s.start_walkthrough_tour()),
+                            ui::button_sm(
+                                p,
+                                "set-start-tour",
+                                "Interactive Tour",
+                                BtnVariant::Outline,
+                            )
+                            .on_press(|s: &mut State| s.start_walkthrough_tour()),
                         )
                         .child(
-                            ui::button_sm(p, "set-open-onb", "Run Setup Wizard", BtnVariant::AccentSoft)
-                                .on_press(|s: &mut State| s.open_onboarding()),
+                            ui::button_sm(
+                                p,
+                                "set-open-onb",
+                                "Run Setup Wizard",
+                                BtnVariant::AccentSoft,
+                            )
+                            .on_press(|s: &mut State| s.open_onboarding()),
                         ),
                 ),
         )
@@ -276,86 +291,96 @@ pub(super) fn tab_appearance(s: &State, p: &Palette, compact: bool) -> El {
             "row-st-tb",
             "Search & Slice Bar",
             "",
-            ui::switch_pill(p, "sw-st-tb", s.settings.show_studio_toolbar)
-                .on_press(|s: &mut State| {
+            ui::switch_pill(p, "sw-st-tb", s.settings.show_studio_toolbar).on_press(
+                |s: &mut State| {
                     s.settings.show_studio_toolbar = !s.settings.show_studio_toolbar;
                     s.settings_dirty = true;
-                }),
+                },
+            ),
         ))
         .child(ui::setting_row(
             p,
             "row-st-bar",
             "Bottom Status Bar",
             "",
-            ui::switch_pill(p, "sw-st-bar", s.settings.show_status_bar).on_press(|s: &mut State| {
-                s.settings.show_status_bar = !s.settings.show_status_bar;
-                s.settings_dirty = true;
-            }),
+            ui::switch_pill(p, "sw-st-bar", s.settings.show_status_bar).on_press(
+                |s: &mut State| {
+                    s.settings.show_status_bar = !s.settings.show_status_bar;
+                    s.settings_dirty = true;
+                },
+            ),
         ))
         .child(ui::setting_row(
             p,
             "row-line-numbers",
             "Cue # Column",
             "",
-            ui::switch_pill(p, "sw-line-nums", s.settings.show_line_numbers)
-                .on_press(|s: &mut State| {
+            ui::switch_pill(p, "sw-line-nums", s.settings.show_line_numbers).on_press(
+                |s: &mut State| {
                     s.settings.show_line_numbers = !s.settings.show_line_numbers;
                     s.settings_dirty = true;
-                }),
+                },
+            ),
         ))
         .child(ui::setting_row(
             p,
             "row-tc-col",
             "Timecode Column",
             "",
-            ui::switch_pill(p, "sw-tc-col", s.settings.show_timecode_col)
-                .on_press(|s: &mut State| {
+            ui::switch_pill(p, "sw-tc-col", s.settings.show_timecode_col).on_press(
+                |s: &mut State| {
                     s.settings.show_timecode_col = !s.settings.show_timecode_col;
                     s.settings_dirty = true;
-                }),
+                },
+            ),
         ))
         .child(ui::setting_row(
             p,
             "row-tr-inline",
             "Inline Translation",
             "",
-            ui::switch_pill(p, "sw-tr-inline", s.settings.show_translation_inline)
-                .on_press(|s: &mut State| {
+            ui::switch_pill(p, "sw-tr-inline", s.settings.show_translation_inline).on_press(
+                |s: &mut State| {
                     s.settings.show_translation_inline = !s.settings.show_translation_inline;
                     s.settings_dirty = true;
-                }),
+                },
+            ),
         ))
         .child(ui::setting_row(
             p,
             "row-type-col",
             "Voice / ♪ Column",
             "",
-            ui::switch_pill(p, "sw-type-col", s.settings.show_type_col).on_press(|s: &mut State| {
-                s.settings.show_type_col = !s.settings.show_type_col;
-                s.settings_dirty = true;
-            }),
+            ui::switch_pill(p, "sw-type-col", s.settings.show_type_col).on_press(
+                |s: &mut State| {
+                    s.settings.show_type_col = !s.settings.show_type_col;
+                    s.settings_dirty = true;
+                },
+            ),
         ))
         .child(ui::setting_row(
             p,
             "row-srt-prev",
             "SRT Preview Box",
             "",
-            ui::switch_pill(p, "sw-srt-prev", s.settings.show_srt_preview)
-                .on_press(|s: &mut State| {
+            ui::switch_pill(p, "sw-srt-prev", s.settings.show_srt_preview).on_press(
+                |s: &mut State| {
                     s.settings.show_srt_preview = !s.settings.show_srt_preview;
                     s.settings_dirty = true;
-                }),
+                },
+            ),
         ))
         .child(ui::setting_row(
             p,
             "row-conf-badges",
             "Confidence Warnings",
             "",
-            ui::switch_pill(p, "sw-conf-badges", s.settings.show_confidence_badges)
-                .on_press(|s: &mut State| {
+            ui::switch_pill(p, "sw-conf-badges", s.settings.show_confidence_badges).on_press(
+                |s: &mut State| {
                     s.settings.show_confidence_badges = !s.settings.show_confidence_badges;
                     s.settings_dirty = true;
-                }),
+                },
+            ),
         ));
 
     col()
@@ -385,10 +410,9 @@ fn accent_btn(s: &State, p: &Palette, acc: AccentColor) -> El {
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.set_accent(acc))
         .child(el().w(9.0).h(9.0).radius(p.r_sm.min(2.0)).fill(swatch))
-        .child(
-            text(acc.label())
-                .font(p.font_small())
-                .color(if active { p.fg } else { p.fg_secondary }),
-        )
+        .child(text(acc.label()).font(p.font_small()).color(if active {
+            p.fg
+        } else {
+            p.fg_secondary
+        }))
 }
-

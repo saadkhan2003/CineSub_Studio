@@ -8,20 +8,25 @@ use crate::state::{AssCanvasTool, AssColorTarget, AssaBgMode, AssaDesignTab, Nav
 use crate::ui::icons::Icon;
 use crate::ui::video_scrubber_bar;
 use crate::ui_tools::{style_logo_tab, visual_number_control, visual_optional_number_control};
+use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use rune_headless::{Hsv, color_picker::ColorPicker};
 use vellum_core::edit::{LogoPlacementMode, LogoPosition};
 use vellum_core::subtitle::{
     AssAlignment, AssBorderStyle, AssColorPreset, ass_limits, format_short_ts,
 };
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
-use rune_headless::{Hsv, color_picker::ColorPicker};
 
 macro_rules! style_control {
     ($s:expr, $p:expr, $style:expr, $key:literal, $label:literal, $unit:literal, $field:ident, $limits:ident, $step:literal) => {
         visual_number_control(
-            $s, $p, $key, ($label, $unit), $style.$field as f64,
+            $s,
+            $p,
+            $key,
+            ($label, $unit),
+            $style.$field as f64,
             vellum_core::subtitle::AssStyleConfig::default().$field as f64,
             *ass_limits::$limits.start() as f64..=*ass_limits::$limits.end() as f64,
-            $step, |s, value| {
+            $step,
+            |s, value| {
                 s.settings.ass_style.$field = value as _;
                 s.settings_dirty = true;
             },
@@ -71,13 +76,21 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                 .grow(1.0),
                         )
                         .child(
-                            text(format!("{} · {}px", preset.style.font_name, preset.style.font_size))
-                                .font(p.font_mono_sm())
-                                .color(p.fg_muted),
+                            text(format!(
+                                "{} · {}px",
+                                preset.style.font_name, preset.style.font_size
+                            ))
+                            .font(p.font_mono_sm())
+                            .color(p.fg_muted),
                         )
                         .child(
-                            ui::button_sm(p, format!("as-my-load-{idx}"), "Apply", BtnVariant::AccentSoft)
-                                .on_press(move |s: &mut State| s.apply_custom_ass_preset(idx)),
+                            ui::button_sm(
+                                p,
+                                format!("as-my-load-{idx}"),
+                                "Apply",
+                                BtnVariant::AccentSoft,
+                            )
+                            .on_press(move |s: &mut State| s.apply_custom_ass_preset(idx)),
                         )
                         .child(
                             ui::button_sm(p, format!("as-my-del-{idx}"), "×", BtnVariant::Ghost)
@@ -672,13 +685,20 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
 
     // Right column: Full self-design ASSA controls (Font Picker, Colors & Swatches, 9-Pt Alignment, Box/Outline, Effects)
     let rec_font = s.settings.target_lang.default_font();
-    let rec_label = format!("{rec_font} ({} Recommended)", s.settings.target_lang.short_code());
+    let rec_label = format!(
+        "{rec_font} ({} Recommended)",
+        s.settings.target_lang.short_code()
+    );
     let mut font_chips = col().w_full().gap(4.0).child(
         ui::button_sm(
             p,
             "as-font-rec",
             rec_label,
-            if style.font_name.eq_ignore_ascii_case(rec_font) { BtnVariant::Primary } else { BtnVariant::Outline },
+            if style.font_name.eq_ignore_ascii_case(rec_font) {
+                BtnVariant::Primary
+            } else {
+                BtnVariant::Outline
+            },
         )
         .w_full()
         .h(p.sz(28.0))
@@ -711,7 +731,11 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                     p,
                     format!("as-fnt-{fname}"),
                     fname.as_str(),
-                    if active { BtnVariant::Primary } else { BtnVariant::Outline },
+                    if active {
+                        BtnVariant::Primary
+                    } else {
+                        BtnVariant::Outline
+                    },
                 )
                 .grow(1.0)
                 .on_press(move |s: &mut State| s.set_ass_font(&f_clone)),
@@ -768,7 +792,11 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                     p,
                     format!("as-al-{}", al.label()),
                     al.label(),
-                    if active { BtnVariant::Primary } else { BtnVariant::Outline },
+                    if active {
+                        BtnVariant::Primary
+                    } else {
+                        BtnVariant::Outline
+                    },
                 )
                 .grow(1.0)
                 .on_press(move |s: &mut State| {
@@ -1362,7 +1390,11 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                             "Save Layout"
                         },
                         "⌃S",
-                        if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Secondary },
+                        if s.has_unsaved_changes() {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Secondary
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.save_all_changes("Logo layout")),
@@ -1387,7 +1419,9 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .scroll(ScrollSpec { stick_bottom: false })
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
                 .child(if is_logo_tab {
                     logo_right_card
                 } else {
@@ -1407,30 +1441,37 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
 }
 
 fn line_mode_button(p: &Palette, label: &str, single_line: bool, current: bool) -> El {
-    ui::button_sm(p, format!("line-mode-{single_line}"), label,
-        if single_line == current { BtnVariant::AccentSoft } else { BtnVariant::Outline })
-        .on_press(move |s: &mut State| {
-            s.settings.ass_style.single_line = single_line;
-            s.settings_dirty = true;
-            s.mark_project_unsaved();
-        })
+    ui::button_sm(
+        p,
+        format!("line-mode-{single_line}"),
+        label,
+        if single_line == current {
+            BtnVariant::AccentSoft
+        } else {
+            BtnVariant::Outline
+        },
+    )
+    .on_press(move |s: &mut State| {
+        s.settings.ass_style.single_line = single_line;
+        s.settings_dirty = true;
+        s.mark_project_unsaved();
+    })
 }
 
-fn canvas_tool(
-    s: &State, p: &Palette, tool: AssCanvasTool, label: &str, hint: &str,
-) -> El {
+fn canvas_tool(s: &State, p: &Palette, tool: AssCanvasTool, label: &str, hint: &str) -> El {
     let variant = if s.ass_canvas_tool == Some(tool) {
         BtnVariant::AccentSoft
     } else {
         BtnVariant::Outline
     };
-    ui::button_sm(p, format!("as-tool-{label}"), label, variant).px(9.0).help(hint)
+    ui::button_sm(p, format!("as-tool-{label}"), label, variant)
+        .px(9.0)
+        .help(hint)
         .on_press(move |s: &mut State| {
             if s.ass_canvas_tool == Some(tool) {
                 s.ass_canvas_tool = None;
             } else {
-                if tool == AssCanvasTool::BoxPadding
-                    && !s.settings.ass_style.border_style.is_box()
+                if tool == AssCanvasTool::BoxPadding && !s.settings.ass_style.border_style.is_box()
                 {
                     s.settings.ass_style.border_style = AssBorderStyle::OpaqueBox;
                     s.settings_dirty = true;
@@ -1455,7 +1496,10 @@ fn box_bg_swatch(
         .radius(p.r_sm)
         .cursor(Cursor::Pointer)
         .fill(ui::rgb(rgb_t.0, rgb_t.1, rgb_t.2))
-        .border(if active { 2.0 } else { 1.0 }, if active { p.accent } else { p.border_strong })
+        .border(
+            if active { 2.0 } else { 1.0 },
+            if active { p.accent } else { p.border_strong },
+        )
         .on_press(move |s: &mut State| {
             s.settings.ass_style.back_color_hex = hex.to_string();
             s.ass_back_hex_input.replace_text(hex.to_string());
@@ -1476,26 +1520,53 @@ fn hex_field(s: &State, p: &Palette, target: AssColorTarget, (r, g, b): (u8, u8,
     };
     let hex = format!("#{r:02X}{g:02X}{b:02X}");
     let hint = format!("Pick {label} color");
-    col().key(label).grow(1.0).min_w(0.0).gap(3.0)
+    col()
+        .key(label)
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
         .child(
-            row().gap(4.0).center_y()
+            row()
+                .gap(4.0)
+                .center_y()
                 .child(
-                    el().key("pick").size(p.sz(17.0), p.sz(17.0))
-                        .radius(p.r_sm).fill(ui::rgb(r, g, b))
-                        .border(1.0, if s.ass_color_target == Some(target) { p.accent } else { p.border })
-                        .label(&hint).help(hint).cursor(Cursor::Pointer)
+                    el().key("pick")
+                        .size(p.sz(17.0), p.sz(17.0))
+                        .radius(p.r_sm)
+                        .fill(ui::rgb(r, g, b))
+                        .border(
+                            1.0,
+                            if s.ass_color_target == Some(target) {
+                                p.accent
+                            } else {
+                                p.border
+                            },
+                        )
+                        .label(&hint)
+                        .help(hint)
+                        .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut State| {
-                            s.ass_color_target = (s.ass_color_target != Some(target)).then_some(target);
+                            s.ass_color_target =
+                                (s.ass_color_target != Some(target)).then_some(target);
                             s.ass_color_hue = Hsv::from_srgb8([r, g, b]).h;
                         }),
                 )
                 .child(text(label).font(p.font_micro()).color(p.fg_muted)),
         )
         .child(
-            text_input(edit, p.font_mono_sm()).key("hex").label(format!("{label} color hex"))
-                .placeholder(hex, p.fg_muted).color(p.fg).w_full().h(p.sz(28.0))
-                .px(7.0).py(4.0).radius(p.r_sm).fill(p.input_bg)
-                .border(1.0, p.border).focus_border(p.ring)
+            text_input(edit, p.font_mono_sm())
+                .key("hex")
+                .label(format!("{label} color hex"))
+                .placeholder(hex, p.fg_muted)
+                .color(p.fg)
+                .w_full()
+                .h(p.sz(28.0))
+                .px(7.0)
+                .py(4.0)
+                .radius(p.r_sm)
+                .fill(p.input_bg)
+                .border(1.0, p.border)
+                .focus_border(p.ring)
                 .on_edit(move |s: &mut State| color_edit(s, target)),
         )
 }
@@ -1513,7 +1584,12 @@ fn color_edit(s: &mut State, target: AssColorTarget) -> &mut rune::TextEdit {
     }
 }
 
-pub(super) fn color_picker(p: &Palette, target: AssColorTarget, (r, g, b): (u8, u8, u8), last_hue: f32) -> El {
+pub(super) fn color_picker(
+    p: &Palette,
+    target: AssColorTarget,
+    (r, g, b): (u8, u8, u8),
+    last_hue: f32,
+) -> El {
     let mut hsv = Hsv::from_srgb8([r, g, b]);
     if hsv.s == 0.0 {
         hsv.h = last_hue;
@@ -1533,24 +1609,53 @@ pub(super) fn color_picker(p: &Palette, target: AssColorTarget, (r, g, b): (u8, 
         });
     let pure = Hsv::new(hsv.h, 1.0, 1.0).to_color();
     let thumb = |x, y, color| {
-        el().pin_frac(Some(x), Some(y), None, None).ml(-5.0).mt(-5.0)
-            .size(10.0, 10.0).radius(5.0).fill(color).border(1.5, Color::WHITE)
+        el().pin_frac(Some(x), Some(y), None, None)
+            .ml(-5.0)
+            .mt(-5.0)
+            .size(10.0, 10.0)
+            .radius(5.0)
+            .fill(color)
+            .border(1.5, Color::WHITE)
     };
-    let plane = el().key("color-saturation").w_full().h(p.sz(90.0)).fill(pure)
-        .radius(p.r_sm).clip_rounded(p.r_sm).cursor(Cursor::Crosshair)
-        .child(el().w_full().h_full().linear_gradient(std::f32::consts::FRAC_PI_2,
-            [(0.0, Color::WHITE), (1.0, Color::WHITE.alpha(0.0))]))
-        .child(el().w_full().h_full().gradient(Color::BLACK.alpha(0.0), Color::BLACK)
-            .pin_frac(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+    let plane = el()
+        .key("color-saturation")
+        .w_full()
+        .h(p.sz(90.0))
+        .fill(pure)
+        .radius(p.r_sm)
+        .clip_rounded(p.r_sm)
+        .cursor(Cursor::Crosshair)
+        .child(el().w_full().h_full().linear_gradient(
+            std::f32::consts::FRAC_PI_2,
+            [(0.0, Color::WHITE), (1.0, Color::WHITE.alpha(0.0))],
+        ))
+        .child(
+            el().w_full()
+                .h_full()
+                .gradient(Color::BLACK.alpha(0.0), Color::BLACK)
+                .pin_frac(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
+        )
         .child(thumb(hsv.s, 1.0 - hsv.v, hsv.to_color()));
     let stops: [(f32, Color); 7] = std::array::from_fn(|i| {
-        (i as f32 / 6.0, Hsv::new(i as f32 * 60.0, 1.0, 1.0).to_color())
+        (
+            i as f32 / 6.0,
+            Hsv::new(i as f32 * 60.0, 1.0, 1.0).to_color(),
+        )
     });
-    let hue = el().key("color-hue").w_full().h(p.sz(18.0)).radius(p.r_sm)
-        .clip_rounded(p.r_sm).cursor(Cursor::Pointer)
+    let hue = el()
+        .key("color-hue")
+        .w_full()
+        .h(p.sz(18.0))
+        .radius(p.r_sm)
+        .clip_rounded(p.r_sm)
+        .cursor(Cursor::Pointer)
         .linear_gradient(std::f32::consts::FRAC_PI_2, stops)
         .child(thumb(hsv.h / 360.0, 0.5, pure));
-    picker.wire_group(col().key("ass-color-picker").w_full().gap(6.0), Some("Subtitle color"))
+    picker
+        .wire_group(
+            col().key("ass-color-picker").w_full().gap(6.0),
+            Some("Subtitle color"),
+        )
         .child(picker.wire_plane(plane))
         .child(picker.wire_hue(hue))
 }

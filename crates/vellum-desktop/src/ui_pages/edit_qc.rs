@@ -41,11 +41,7 @@ fn section_heading(p: &Palette, title: &str, subtitle: &str) -> El {
                 .font(rune::tok::TextStyle::new(p.fs(10.5), 700.0).mono())
                 .color(p.fg_muted),
         )
-        .child(
-            text(subtitle)
-                .font(p.font_micro())
-                .color(p.fg_muted),
-        )
+        .child(text(subtitle).font(p.font_micro()).color(p.fg_muted))
         .child(el().grow(1.0).h(1.0).fill(p.border))
 }
 
@@ -124,10 +120,18 @@ pub fn page_edit_qc(s: &State, p: &Palette) -> El {
                 format!(
                     "{} timing / CPS {}",
                     qc.total_issues,
-                    if qc.total_issues == 1 { "issue" } else { "issues" }
+                    if qc.total_issues == 1 {
+                        "issue"
+                    } else {
+                        "issues"
+                    }
                 )
             },
-            if qc.total_issues == 0 { p.success } else { p.warning },
+            if qc.total_issues == 0 {
+                p.success
+            } else {
+                p.warning
+            },
         ))
         .child(kpi_tile(
             p,
@@ -139,7 +143,11 @@ pub fn page_edit_qc(s: &State, p: &Palette) -> El {
             } else {
                 format!("{} issue(s) across episode", audit.total_issues())
             },
-            if audit.total_issues() == 0 { p.success } else { p.warning },
+            if audit.total_issues() == 0 {
+                p.success
+            } else {
+                p.warning
+            },
         ))
         .child(kpi_tile(
             p,
@@ -188,7 +196,9 @@ pub fn page_edit_qc(s: &State, p: &Palette) -> El {
         .min_h(0.0)
         .padding(20.0)
         .gap(14.0)
-        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
         .child(header)
         .child(kpi_strip)
         // Row 1: Primary Broadcast QC & Episode Consistency Audit

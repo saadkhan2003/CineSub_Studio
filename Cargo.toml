@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.0.6"
+version = "2.1.0"
 edition = "2024"
 license = "MIT"
 
@@ -17,6 +17,7 @@ clap = { version = "4.5", features = ["derive"] }
 hound = "3.5"
 ort = "2.0.0-rc.15"
 regex = "1.13"
+ring = "0.17.14"
 rustfft = "6.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -43,3 +44,17 @@ opt-level = 3
 codegen-units = 16
 incremental = false
 strip = "symbols"
+
+[workspace.lints.clippy]
+# Style-preference lints that do not indicate defects in this codebase.
+collapsible_if = "allow"
+field_reassign_with_default = "allow"
+type_complexity = "allow"
+too_many_arguments = "allow"
+if_same_then_else = "allow"
+needless_borrows_for_generic_args = "allow"
+empty_line_after_doc_comments = "allow"
+doc_lazy_continuation = "allow"
+needless_range_loop = "allow"
+large_enum_variant = "allow"
+manual_checked_ops = "allow"

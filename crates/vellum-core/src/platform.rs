@@ -104,10 +104,7 @@ pub fn cache_dir() -> PathBuf {
 
     #[cfg(target_os = "macos")]
     {
-        return home_dir()
-            .join("Library")
-            .join("Caches")
-            .join("Vellum");
+        return home_dir().join("Library").join("Caches").join("Vellum");
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -128,10 +125,7 @@ pub fn atomic_write(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()>
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let tmp_path = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
     std::fs::write(&tmp_path, bytes.as_ref())?;
     if let Err(err) = std::fs::rename(&tmp_path, path) {
@@ -203,7 +197,10 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
     {
         let t = title.replace('"', "'");
         let script = format!("POSIX path of (choose folder with prompt \"{t}\")");
-        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
+        let out = Command::new("osascript")
+            .args(["-e", &script])
+            .output()
+            .ok()?;
         if out.status.success() {
             let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if !p.is_empty() {
@@ -238,7 +235,11 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         if let Ok(out) = Command::new("zenity")
-            .args(["--file-selection", "--directory", &format!("--title={title}")])
+            .args([
+                "--file-selection",
+                "--directory",
+                &format!("--title={title}"),
+            ])
             .output()
         {
             if out.status.success() {
@@ -301,10 +302,7 @@ pub fn pick_files(title: &str, multi: bool, filters: &[&str]) -> Vec<PathBuf> {
         let mut win_filters = Vec::new();
         for f in filters {
             if let Some((label, exts)) = f.split_once('|') {
-                let semi = exts
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(";");
+                let semi = exts.split_whitespace().collect::<Vec<_>>().join(";");
                 win_filters.push(format!("{}|{}", label.trim().replace('\'', ""), semi));
             }
         }
@@ -381,8 +379,12 @@ pub fn save_file(title: &str, suggested_name: &str, filters: &[&str]) -> Option<
         let _ = filters;
         let t = title.replace('"', "'");
         let n = suggested_name.replace('"', "'");
-        let script = format!("POSIX path of (choose file name with prompt \"{t}\" default name \"{n}\")");
-        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
+        let script =
+            format!("POSIX path of (choose file name with prompt \"{t}\" default name \"{n}\")");
+        let out = Command::new("osascript")
+            .args(["-e", &script])
+            .output()
+            .ok()?;
         if out.status.success() {
             let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if !p.is_empty() {

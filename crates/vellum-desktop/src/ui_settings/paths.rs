@@ -1,9 +1,9 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
 use crate::ui::dropdown::{DropdownKind, select_trigger};
+use rune::{El, col, row, spacer, text, text_input};
 use vellum_core::storage::format_bytes;
 use vellum_core::subtitle::OutputFormat;
-use rune::{El, col, row, spacer, text, text_input};
 
 pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
     let pad = if compact { 10.0 } else { 14.0 };
@@ -458,32 +458,37 @@ fn storage_cleanup_card(s: &State, p: &Palette, pad: f32) -> El {
     let cleanable_str = format_bytes(r.cleanable_bytes());
     let total_str = format_bytes(r.total_bytes());
 
-    let stat_row = |key: &str, title: &str, sub: &str, files: usize, bytes: u64, accent_badge: bool| -> El {
-        row()
-            .key(key)
-            .w_full()
-            .center_y()
-            .gap(8.0)
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(1.0)
-                    .child(text(title).font(p.font_small()).color(p.fg))
-                    .child(text(sub).font(p.font_micro()).color(p.fg_muted)),
-            )
-            .child(ui::badge(
-                p,
-                format!("{files} file{} · {}", if files == 1 { "" } else { "s" }, format_bytes(bytes)),
-                if accent_badge {
-                    BadgeVariant::Success
-                } else if bytes > 0 {
-                    BadgeVariant::Secondary
-                } else {
-                    BadgeVariant::Secondary
-                },
-            ))
-    };
+    let stat_row =
+        |key: &str, title: &str, sub: &str, files: usize, bytes: u64, accent_badge: bool| -> El {
+            row()
+                .key(key)
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(1.0)
+                        .child(text(title).font(p.font_small()).color(p.fg))
+                        .child(text(sub).font(p.font_micro()).color(p.fg_muted)),
+                )
+                .child(ui::badge(
+                    p,
+                    format!(
+                        "{files} file{} · {}",
+                        if files == 1 { "" } else { "s" },
+                        format_bytes(bytes)
+                    ),
+                    if accent_badge {
+                        BadgeVariant::Success
+                    } else if bytes > 0 {
+                        BadgeVariant::Secondary
+                    } else {
+                        BadgeVariant::Secondary
+                    },
+                ))
+        };
 
     ui::card_padded(p, "card-storage-cleanup", pad)
         .gap(10.0)
@@ -650,4 +655,3 @@ fn storage_cleanup_card(s: &State, p: &Palette, pad: f32) -> El {
                 ),
         )
 }
-

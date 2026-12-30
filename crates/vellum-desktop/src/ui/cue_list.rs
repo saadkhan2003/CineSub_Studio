@@ -3,10 +3,10 @@ use super::icons::{Icon, icon_el};
 use super::shell::{job_status_banner, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{JobStatus, NavPage, SegmentFilter, State, StudioViewMode};
-use vellum_core::edit::QcReport;
-use vellum_core::subtitle::{BurnTrackMode, SourceViewFormat, TranscriptSegment, format_short_ts};
 use rune::tok::motion;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use vellum_core::edit::QcReport;
+use vellum_core::subtitle::{BurnTrackMode, SourceViewFormat, TranscriptSegment, format_short_ts};
 
 pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
     let total = s.segments.len();
@@ -43,24 +43,26 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     .fill(p.input_bg)
                     .border(1.0, p.border)
                     .child(icon_el(Icon::Search, p.sz(13.5), p.fg_muted))
-                    .child(
-                        ui::studio_control(
-                            p,
-                            text_input(&s.search_query, p.font_small())
-                                .key("studio-search")
-                                .label("Filter subtitles")
-                                .placeholder(
-                                    if p.scale >= 1.15 { "Search…" } else { "Search cues…" },
-                                    p.fg_muted,
-                                )
-                                .color(p.fg)
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .py(4.0)
-                                .on_edit(|s: &mut State| &mut s.search_query),
-                            "studio-search",
-                        ),
-                    ),
+                    .child(ui::studio_control(
+                        p,
+                        text_input(&s.search_query, p.font_small())
+                            .key("studio-search")
+                            .label("Filter subtitles")
+                            .placeholder(
+                                if p.scale >= 1.15 {
+                                    "Search…"
+                                } else {
+                                    "Search cues…"
+                                },
+                                p.fg_muted,
+                            )
+                            .color(p.fg)
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .py(4.0)
+                            .on_edit(|s: &mut State| &mut s.search_query),
+                        "studio-search",
+                    )),
             )
             .child(
                 row()
@@ -145,7 +147,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     ui::badge(
                         p,
                         format!("{match_n} match{}", if match_n == 1 { "" } else { "es" }),
-                        if match_n > 0 { BadgeVariant::Accent } else { BadgeVariant::Warning },
+                        if match_n > 0 {
+                            BadgeVariant::Accent
+                        } else {
+                            BadgeVariant::Warning
+                        },
                     )
                 } else {
                     el()
@@ -155,7 +161,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                         p,
                         "st-inline-prev",
                         "◀",
-                        if match_n > 0 { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if match_n > 0 {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .px(5.0)
                     .help("Jump to previous matching cue")
@@ -166,7 +176,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                         p,
                         "st-inline-next",
                         "▶",
-                        if match_n > 0 { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if match_n > 0 {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .px(5.0)
                     .help("Jump to next matching cue")
@@ -199,7 +213,9 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                             BtnVariant::Outline
                         },
                     )
-                    .on_press(|s: &mut State| s.replace_in_translations = !s.replace_in_translations),
+                    .on_press(|s: &mut State| {
+                        s.replace_in_translations = !s.replace_in_translations
+                    }),
                 )
                 .child(
                     ui::button_sm(p, "st-inline-go", "Replace All", BtnVariant::Primary)
@@ -228,7 +244,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                 .gap(8.0)
                 .center_y()
                 .fill(p.accent_soft)
-                .child(ui::badge(p, format!("FULL AUTO · {stage_name}"), BadgeVariant::Accent))
+                .child(ui::badge(
+                    p,
+                    format!("FULL AUTO · {stage_name}"),
+                    BadgeVariant::Accent,
+                ))
                 .child(
                     text("Pipeline advancing automatically across all 5 commercial stages...")
                         .font(p.font_micro())
@@ -253,14 +273,22 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                 .gap(5.0)
                 .center_y()
                 .fill(p.accent_soft)
-                .child(ui::badge(p, format!("{bulk_n} selected"), BadgeVariant::Accent))
+                .child(ui::badge(
+                    p,
+                    format!("{bulk_n} selected"),
+                    BadgeVariant::Accent,
+                ))
                 .child(
                     ui::button_sm_icon(
                         p,
                         "blk-ai-fix",
                         crate::ui::icons::Icon::AiTranslate,
                         "AI Fix Sel",
-                        if s.is_running() { BtnVariant::Disabled } else { BtnVariant::Primary },
+                        if s.is_running() {
+                            BtnVariant::Disabled
+                        } else {
+                            BtnVariant::Primary
+                        },
                     )
                     .help("Translate / AI-fix ONLY the checked cues (saves tokens)")
                     .on_press(|s: &mut State| s.start_ai_fix_selected_cues()),
@@ -310,7 +338,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
 
     let show_center_processing =
         s.segments.is_empty() && matches!(s.status, JobStatus::Running { .. });
-    if !show_center_processing && matches!(s.status, JobStatus::Running { .. } | JobStatus::Error(_) | JobStatus::SetupRequired(_))
+    if !show_center_processing
+        && matches!(
+            s.status,
+            JobStatus::Running { .. } | JobStatus::Error(_) | JobStatus::SetupRequired(_)
+        )
     {
         if let Some(banner) = job_status_banner(s, p) {
             out = out.child(el().w_full().px(10.0).py(5.0).child(banner));
@@ -332,8 +364,9 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
         .radius(p.r_sm)
         .fill(p.bg)
         .border(1.0, p.border)
-        .child(
-            ui::studio_control(p, el().key("studio-vm-list")
+        .child(ui::studio_control(
+            p,
+            el().key("studio-vm-list")
                 .px(7.0)
                 .h(p.sz(19.0))
                 .center()
@@ -345,18 +378,18 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     Color::TRANSPARENT
                 })
                 .on_press(|s: &mut State| s.switch_studio_view_mode(StudioViewMode::List))
-                .child(
-                    text("List")
-                        .font(p.font_micro())
-                        .color(if s.studio_view_mode == StudioViewMode::List {
-                            p.accent_fg
-                        } else {
-                            p.fg_secondary
-                        }),
-                ), "studio-vm-list"),
-        )
-        .child(
-            ui::studio_control(p, el().key("studio-vm-src")
+                .child(text("List").font(p.font_micro()).color(
+                    if s.studio_view_mode == StudioViewMode::List {
+                        p.accent_fg
+                    } else {
+                        p.fg_secondary
+                    },
+                )),
+            "studio-vm-list",
+        ))
+        .child(ui::studio_control(
+            p,
+            el().key("studio-vm-src")
                 .px(7.0)
                 .h(p.sz(19.0))
                 .center()
@@ -368,16 +401,15 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     Color::TRANSPARENT
                 })
                 .on_press(|s: &mut State| s.switch_studio_view_mode(StudioViewMode::Source))
-                .child(
-                    text("Source")
-                        .font(p.font_micro())
-                        .color(if s.studio_view_mode == StudioViewMode::Source {
-                            p.accent_fg
-                        } else {
-                            p.fg_secondary
-                        }),
-                ), "studio-vm-src"),
-        );
+                .child(text("Source").font(p.font_micro()).color(
+                    if s.studio_view_mode == StudioViewMode::Source {
+                        p.accent_fg
+                    } else {
+                        p.fg_secondary
+                    },
+                )),
+            "studio-vm-src",
+        ));
 
     // Subtitle Edit Feature #2: Live Raw Source View (.SRT / .ASS / .VTT)
     if s.studio_view_mode == StudioViewMode::Source {
@@ -390,7 +422,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     p,
                     format!("src-fmt-{}", fmt.label()),
                     fmt.label(),
-                    if active { BtnVariant::Primary } else { BtnVariant::Outline },
+                    if active {
+                        BtnVariant::Primary
+                    } else {
+                        BtnVariant::Outline
+                    },
                 )
                 .on_press(move |s: &mut State| {
                     s.source_format = fmt;
@@ -527,13 +563,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                         s.source_lang_code()
                     })
                     .font(p.font_micro())
-                    .color(
-                        if tm == BurnTrackMode::OriginalOnly {
-                            p.accent_fg
-                        } else {
-                            p.fg_muted
-                        },
-                    ),
+                    .color(if tm == BurnTrackMode::OriginalOnly {
+                        p.accent_fg
+                    } else {
+                        p.fg_muted
+                    }),
                 ),
         )
         .child(
@@ -553,15 +587,13 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     s.settings_dirty = true;
                     s.mark_project_unsaved();
                 })
-                .child(
-                    text(&lang_code_up).font(p.font_micro()).color(
-                        if tm == BurnTrackMode::TranslatedOnly {
-                            p.accent_fg
-                        } else {
-                            p.fg_muted
-                        },
-                    ),
-                ),
+                .child(text(&lang_code_up).font(p.font_micro()).color(
+                    if tm == BurnTrackMode::TranslatedOnly {
+                        p.accent_fg
+                    } else {
+                        p.fg_muted
+                    },
+                )),
         )
         .child(
             el().key("cue-trk-both")
@@ -580,15 +612,13 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                     s.settings_dirty = true;
                     s.mark_project_unsaved();
                 })
-                .child(
-                    text("Both").font(p.font_micro()).color(
-                        if tm == BurnTrackMode::Bilingual {
-                            p.accent_fg
-                        } else {
-                            p.fg_muted
-                        },
-                    ),
-                ),
+                .child(text("Both").font(p.font_micro()).color(
+                    if tm == BurnTrackMode::Bilingual {
+                        p.accent_fg
+                    } else {
+                        p.fg_muted
+                    },
+                )),
         );
     let inline_tr_btn = ui::studio_control(p, inline_tr_btn, "cue-track-switch");
 
@@ -648,7 +678,11 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
         if s.settings.show_timecode_col {
             h = h.child(el().w(col_time_w).child(ui::section_label(p, "TIME")));
         }
-        h = h.child(el().grow(1.0).min_w(0.0).child(ui::section_label(p, "SUBTITLE")));
+        h = h.child(
+            el().grow(1.0)
+                .min_w(0.0)
+                .child(ui::section_label(p, "SUBTITLE")),
+        );
         h = h.child(word_limit_pill);
         h = h.child(inline_tr_btn);
         h = h.child(mode_switch);
@@ -704,26 +738,14 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
             let row_el = if compact_cards {
                 cue_card_row(s, p, seg, selected, qc)
             } else {
-                cue_row(
-                    s,
-                    p,
-                    seg,
-                    selected,
-                    qc,
-                    col_num_w,
-                    col_time_w,
-                    col_type_w,
-                )
+                cue_row(s, p, seg, selected, qc, col_num_w, col_time_w, col_type_w)
             };
             rows_col = rows_col.child(row_el).child(ui::separator(p));
         }
     }
 
-    out.child(tbl_hdr)
-        .child(ui::separator(p))
-        .child(rows_col)
+    out.child(tbl_hdr).child(ui::separator(p)).child(rows_col)
 }
-
 
 /// Premiere Pro / CapCut-style full-width transcript cue row used in Side-by-Side Split mode.
 /// Metadata (`#01  00:00.96 → 00:04.26   [VOICE]`) sits on top; Turkish + translation get 100% width!
@@ -756,7 +778,11 @@ fn cue_card_row(
             .size(13.0, 13.0)
             .radius(3.0)
             .cursor(Cursor::Pointer)
-            .fill(if in_bulk { p.accent } else { Color::TRANSPARENT })
+            .fill(if in_bulk {
+                p.accent
+            } else {
+                Color::TRANSPARENT
+            })
             .border(1.0, if in_bulk { p.accent } else { p.border })
             .center()
             .help("Toggle cue in multi-selection for bulk shift / tag / delete")
@@ -789,7 +815,12 @@ fn cue_card_row(
     for &iss in issues.iter().take(2) {
         meta = meta.child(ui::badge(p, iss.label(), BadgeVariant::Destructive));
     }
-    if let Some(actor) = seg.actor.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+    if let Some(actor) = seg
+        .actor
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+    {
         let (r, g, b) = vellum_core::speaker::speaker_palette_color(actor);
         meta = meta.child(
             row()
@@ -892,11 +923,11 @@ fn cue_card_row(
         .fill(bg)
         .hover_fill(if selected { p.selected } else { p.hover })
         .on_press(move |s: &mut State| s.select_cue(idx))
-        .child(
-            el().w(2.0)
-                .h_full()
-                .fill(if selected { p.accent } else { Color::TRANSPARENT }),
-        )
+        .child(el().w(2.0).h_full().fill(if selected {
+            p.accent
+        } else {
+            Color::TRANSPARENT
+        }))
         .child(body)
 }
 
@@ -983,7 +1014,11 @@ fn cue_row(
     }
 
     let issues = qc.issues_for(idx);
-    let actor_opt = seg.actor.as_deref().map(str::trim).filter(|a| !a.is_empty());
+    let actor_opt = seg
+        .actor
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty());
     if !issues.is_empty() || actor_opt.is_some() {
         let mut qrow = row().gap(4.0).center_y();
         if let Some(actor) = actor_opt {
@@ -1021,17 +1056,21 @@ fn cue_row(
         .hover_fill(if selected { p.selected } else { p.hover })
         .on_press(move |s: &mut State| s.select_cue(idx))
         // Crisp 2px Linear/VS Code selection bar
-        .child(
-            el().w(2.0)
-                .h(p.sz(24.0))
-                .fill(if selected { p.accent } else { Color::TRANSPARENT }),
-        )
+        .child(el().w(2.0).h(p.sz(24.0)).fill(if selected {
+            p.accent
+        } else {
+            Color::TRANSPARENT
+        }))
         .child(
             el().key(format!("cue-rchk-{idx}"))
                 .size(13.0, 13.0)
                 .radius(3.0)
                 .cursor(Cursor::Pointer)
-                .fill(if in_bulk { p.accent } else { Color::TRANSPARENT })
+                .fill(if in_bulk {
+                    p.accent
+                } else {
+                    Color::TRANSPARENT
+                })
                 .border(1.0, if in_bulk { p.accent } else { p.border })
                 .center()
                 .help("Toggle cue in multi-selection for bulk AI fix / shift / tag / delete")
@@ -1091,13 +1130,7 @@ fn cue_row(
     r
 }
 
-fn studio_processing_state(
-    s: &State,
-    p: &Palette,
-    stage: &str,
-    progress: f32,
-    detail: &str,
-) -> El {
+fn studio_processing_state(s: &State, p: &Palette, stage: &str, progress: f32, detail: &str) -> El {
     let pct = (progress.clamp(0.0, 1.0) * 100.0).round() as i32;
     let stage_low = stage.to_lowercase();
     let is_vocal = stage_low.contains("vocal") || stage_low.contains("stage 1");
@@ -1264,7 +1297,11 @@ fn studio_empty_state(s: &State, p: &Palette) -> El {
                         .child(
                             ui::button(
                                 p,
-                                if s.input_path.text.trim().is_empty() { "empty-open-media" } else { "empty-transcribe" },
+                                if s.input_path.text.trim().is_empty() {
+                                    "empty-open-media"
+                                } else {
+                                    "empty-transcribe"
+                                },
                                 if s.input_path.text.trim().is_empty() {
                                     "Open Video"
                                 } else {
@@ -1289,28 +1326,26 @@ fn studio_empty_state(s: &State, p: &Palette) -> El {
         )
 }
 
-
-fn filter_tab(
-    p: &Palette,
-    key: &str,
-    label: &str,
-    active: bool,
-    target: SegmentFilter,
-) -> El {
-    let button = el().key(key)
+fn filter_tab(p: &Palette, key: &str, label: &str, active: bool, target: SegmentFilter) -> El {
+    let button = el()
+        .key(key)
         .h(p.sz(25.0))
         .px(10.0)
         .radius(13.0)
         .center()
         .cursor(Cursor::Pointer)
-        .fill(if active { p.accent_soft } else { Color::TRANSPARENT })
+        .fill(if active {
+            p.accent_soft
+        } else {
+            Color::TRANSPARENT
+        })
         .hover_fill(if active { p.accent_soft } else { p.hover })
         .motion(motion::SNAPPY)
         .on_press(move |s: &mut State| s.filter = target)
-        .child(
-            text(label)
-                .font(p.font_small())
-                .color(if active { p.accent } else { p.fg_secondary }),
-        );
+        .child(text(label).font(p.font_small()).color(if active {
+            p.accent
+        } else {
+            p.fg_secondary
+        }));
     ui::studio_control(p, button, key)
 }

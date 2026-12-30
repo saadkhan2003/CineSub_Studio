@@ -132,7 +132,9 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         .px(12.0)
         .py(4.0)
         .gap(2.0)
-        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
         .child(sidebar_section_header(p, "Workspace", false))
         .child(sidebar_item(
             p,
@@ -390,16 +392,13 @@ fn sidebar_google_fab_section(p: &Palette) -> El {
 fn sidebar_section_header(p: &Palette, label: &str, with_divider: bool) -> El {
     let mut wrap = col().w_full().gap(4.0);
     if with_divider {
-        wrap = wrap.pt(4.0).child(
-            el().w_full()
-                .h(1.0)
-                .mx(10.0)
-                .fill(if p.is_light {
-                    ui::rgba(15, 23, 42, 0.08)
-                } else {
-                    ui::rgba(255, 255, 255, 0.08)
-                }),
-        );
+        wrap = wrap
+            .pt(4.0)
+            .child(el().w_full().h(1.0).mx(10.0).fill(if p.is_light {
+                ui::rgba(15, 23, 42, 0.08)
+            } else {
+                ui::rgba(255, 255, 255, 0.08)
+            }));
     }
     wrap.child(
         el().w_full().px(14.0).pt(2.0).pb(1.0).child(
@@ -436,7 +435,12 @@ fn sidebar_item(
     };
 
     let (row_fill, row_hover, icon_color, label_color) = if active {
-        (active_fill, active_fill, active_on_container, active_on_container)
+        (
+            active_fill,
+            active_fill,
+            active_on_container,
+            active_on_container,
+        )
     } else {
         (Color::TRANSPARENT, p.hover, p.fg_secondary, p.fg_secondary)
     };
@@ -606,15 +610,10 @@ fn sidebar_google_system_footer(s: &State, p: &Palette) -> El {
         .pt(6.0)
         .pb(10.0)
         .gap(6.0)
-        .child(
-            el().w_full()
-                .h(1.0)
-                .mx(6.0)
-                .fill(if p.is_light {
-                    ui::rgba(15, 23, 42, 0.08)
-                } else {
-                    ui::rgba(255, 255, 255, 0.08)
-                }),
-        )
+        .child(el().w_full().h(1.0).mx(6.0).fill(if p.is_light {
+            ui::rgba(15, 23, 42, 0.08)
+        } else {
+            ui::rgba(255, 255, 255, 0.08)
+        }))
         .child(hw_block)
 }

@@ -7,6 +7,23 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-31
+
+### Added
+
+- **Signed, fail-closed in-app updater:** GitHub releases now require `SHA256SUMS` plus its Ed25519 signature (`SHA256SUMS.sig`), and custom CDN manifests require a detached `latest.json.sig`. The updater verifies the signature against an embedded public key before offering an update and refuses any download without a valid SHA-256 digest.
+- **SLSA release provenance:** tagged releases attest Linux, Windows, and macOS installers with `actions/attest-build-provenance`, alongside the existing GPG signatures for `SHA256SUMS` and the Debian package.
+- **OS-backed API key storage:** API keys are stored through the macOS Keychain, Linux Secret Service (`secret-tool`), or a DPAPI-protected file on Windows, with a `0600` fallback file when no secret store is available. Existing plaintext keys in `settings.json` are migrated automatically. API keys are excluded from `settings.json` and exported `.vellumprofile` bundles.
+- **Legal and compliance documentation:** MIT `LICENSE`, `EULA.md`, `PRIVACY.md`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, generated `THIRD_PARTY_CRATES.md` (from `Cargo.lock`), public release key `docs/keys/vellum-release-key.asc`, and dedicated `docs/DEPLOYMENT.md` and `docs/RELEASE_VERIFICATION.md` guides.
+- **Expanded CI and supply-chain checks:** new `ci.yml` runs `rustfmt`, `cargo clippy -D warnings`, release builds, and full workspace tests on Linux, Windows, and macOS, plus `rustsec/audit-check` and an SPDX SBOM artifact. Added weekly Dependabot updates for Cargo, GitHub Actions, and Python scripts.
+- **Linux desktop metadata:** AppStream metainfo (`assets/vellum.appdata.xml`) is now shipped in `.deb` and AppImage builds; license, EULA, privacy, security, and third-party notices are bundled in Linux, Windows, and macOS packages and the portable archive.
+
+### Changed
+
+- Packaging and UI copy now describe Vellum as a subtitle and localization suite without unsubstantiated "Enterprise" claims; managed deployment guidance remains in `docs/DEPLOYMENT.md`.
+- Release workflow requires the `UPDATE_SIGNING_KEY` secret and fails if it is missing; `ring` is used for Ed25519 verification in the updater.
+- Repository formatted with `cargo fmt --all`; remaining style-preference clippy lints are explicitly configured in the workspace manifest.
+
 ## [2.0.6] - 2026-12-31
 
 ### Fixed

@@ -1,8 +1,8 @@
 use super::{BgMessage, JobStatus, NavPage, SegmentFilter, State};
-use vellum_core::edit::auto_sync_subtitles_to_peaks;
-use vellum_core::translate::translate_segments_with_status;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
+use vellum_core::edit::auto_sync_subtitles_to_peaks;
+use vellum_core::translate::translate_segments_with_status;
 
 impl State {
     // ─── Tab 2: Studio Multi-Cue Bulk Operations, Inline Find & Volume ───────
@@ -31,7 +31,10 @@ impl State {
             self.toast = Some("Cleared cue selection.".into());
         } else {
             self.selected_indices = self.segments.iter().map(|s| s.index).collect();
-            self.toast = Some(format!("Selected all {} cues for bulk action.", self.selected_indices.len()));
+            self.toast = Some(format!(
+                "Selected all {} cues for bulk action.",
+                self.selected_indices.len()
+            ));
         }
     }
 
@@ -49,9 +52,18 @@ impl State {
         }
         let cur = self.selected_index.unwrap_or(0);
         let next = if delta >= 0 {
-            issue_ids.iter().copied().find(|&i| i > cur).unwrap_or(issue_ids[0])
+            issue_ids
+                .iter()
+                .copied()
+                .find(|&i| i > cur)
+                .unwrap_or(issue_ids[0])
         } else {
-            issue_ids.iter().rev().copied().find(|&i| i < cur).unwrap_or(*issue_ids.last().unwrap())
+            issue_ids
+                .iter()
+                .rev()
+                .copied()
+                .find(|&i| i < cur)
+                .unwrap_or(*issue_ids.last().unwrap())
         };
         self.select_cue(next);
     }

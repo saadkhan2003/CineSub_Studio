@@ -1,11 +1,11 @@
 use crate::state::{
-    AssCanvasTool, AssaBgMode, AssaDesignTab, CompareFilter, NavPage,
-    SettingsTab, State, StudioViewMode,
+    AssCanvasTool, AssaBgMode, AssaDesignTab, CompareFilter, NavPage, SettingsTab, State,
+    StudioViewMode,
 };
+use rune::{Key, KeyEvent, Tx};
 use vellum_core::edit::{ExportPlatformPreset, LogoPlacementMode, LogoPosition};
 use vellum_core::subtitle::{AssBorderStyle, BurnTrackMode, OutputFormat, ass_limits};
 use vellum_core::translate::ProofreadScope;
-use rune::{Key, KeyEvent, Tx};
 
 pub(super) fn handle_dashboard_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
     match &ev.key {
@@ -226,14 +226,38 @@ pub(super) fn handle_downloads_single_keys(s: &mut State, ev: &KeyEvent) -> bool
 pub(super) fn handle_settings_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
     if let Key::Text(ref t) = ev.key {
         match t.to_ascii_lowercase().as_str() {
-            "1" => { s.settings_tab = SettingsTab::Appearance; return true; }
-            "2" => { s.settings_tab = SettingsTab::Engine; return true; }
-            "3" => { s.settings_tab = SettingsTab::AudioVad; return true; }
-            "4" => { s.settings_tab = SettingsTab::WhisperMusic; return true; }
-            "5" => { s.settings_tab = SettingsTab::Translation; return true; }
-            "6" => { s.settings_tab = SettingsTab::Paths; return true; }
-            "e" => { s.pick_export_profile(); return true; }
-            "i" => { s.pick_import_profile(); return true; }
+            "1" => {
+                s.settings_tab = SettingsTab::Appearance;
+                return true;
+            }
+            "2" => {
+                s.settings_tab = SettingsTab::Engine;
+                return true;
+            }
+            "3" => {
+                s.settings_tab = SettingsTab::AudioVad;
+                return true;
+            }
+            "4" => {
+                s.settings_tab = SettingsTab::WhisperMusic;
+                return true;
+            }
+            "5" => {
+                s.settings_tab = SettingsTab::Translation;
+                return true;
+            }
+            "6" => {
+                s.settings_tab = SettingsTab::Paths;
+                return true;
+            }
+            "e" => {
+                s.pick_export_profile();
+                return true;
+            }
+            "i" => {
+                s.pick_import_profile();
+                return true;
+            }
             _ => {}
         }
     }
@@ -596,7 +620,8 @@ pub(super) fn handle_assa_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
             "-" => {
                 s.push_design_undo("Font Size −2");
                 let lo = *ass_limits::FONT_SIZE.start();
-                s.settings.ass_style.font_size = s.settings.ass_style.font_size.saturating_sub(2).max(lo);
+                s.settings.ass_style.font_size =
+                    s.settings.ass_style.font_size.saturating_sub(2).max(lo);
                 s.settings_dirty = true;
                 s.mark_project_unsaved();
                 return true;
@@ -683,10 +708,16 @@ pub(super) fn handle_export_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
             }
             "p" | "P" => {
                 let all = ExportPlatformPreset::ALL;
-                let cur = all.iter().position(|&p| p == s.settings.export_platform).unwrap_or(0);
+                let cur = all
+                    .iter()
+                    .position(|&p| p == s.settings.export_platform)
+                    .unwrap_or(0);
                 s.settings.export_platform = all[(cur + 1) % all.len()];
                 s.settings_dirty = true;
-                s.toast = Some(format!("Platform preset: {}", s.settings.export_platform.label()));
+                s.toast = Some(format!(
+                    "Platform preset: {}",
+                    s.settings.export_platform.label()
+                ));
                 true
             }
             _ => false,
@@ -764,4 +795,3 @@ pub(super) fn handle_sync_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
         _ => false,
     }
 }
-

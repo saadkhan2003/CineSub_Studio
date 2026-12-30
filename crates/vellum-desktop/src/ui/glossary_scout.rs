@@ -1,7 +1,7 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
-use vellum_core::series_memory::EntityKind;
 use rune::{El, col, el, row, spacer, text, text_input};
+use vellum_core::series_memory::EntityKind;
 
 /// Commercial Living Series Memory & 2-Stage AI Unknown Entity Scout UI Panel.
 /// Solves new characters, places, forts, and Whisper ASR misspellings in brand-new episodes
@@ -199,7 +199,10 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
             } else {
                 BadgeVariant::Accent
             };
-            chip_row = chip_row.child(el().key(format!("gl-sc-cand-{ci}")).child(ui::badge(p, label, var)));
+            chip_row = chip_row.child(
+                el().key(format!("gl-sc-cand-{ci}"))
+                    .child(ui::badge(p, label, var)),
+            );
         }
         scout_card = scout_card
             .child(ui::section_label(
@@ -256,14 +259,16 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                                 .color(p.fg_muted),
                             ),
                     )
-                    .child(
-                        el().grow(0.9).min_w(0.0).child({
-                            let target_sp = ent.target_spelling(s.settings.target_lang.code());
-                            text(if target_sp.is_empty() { "—" } else { target_sp })
-                                .font(p.translation_font_for(p.font_body(), Some(target_sp)))
-                                .color(p.info)
-                        }),
-                    )
+                    .child(el().grow(0.9).min_w(0.0).child({
+                        let target_sp = ent.target_spelling(s.settings.target_lang.code());
+                        text(if target_sp.is_empty() {
+                            "—"
+                        } else {
+                            target_sp
+                        })
+                        .font(p.translation_font_for(p.font_body(), Some(target_sp)))
+                        .color(p.info)
+                    }))
                     .child(if ent.needs_review {
                         ui::badge(p, "Verify?", BadgeVariant::Warning)
                     } else if !ent.source_note.is_empty() {
@@ -277,8 +282,13 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                         el()
                     })
                     .child(
-                        ui::button_sm(p, format!("gl-sc-ok-{ei}"), "✓ Learn", BtnVariant::AccentSoft)
-                            .on_press(move |s: &mut State| s.approve_scouted_entity(ei, true)),
+                        ui::button_sm(
+                            p,
+                            format!("gl-sc-ok-{ei}"),
+                            "✓ Learn",
+                            BtnVariant::AccentSoft,
+                        )
+                        .on_press(move |s: &mut State| s.approve_scouted_entity(ei, true)),
                     )
                     .child(
                         ui::button_sm(p, format!("gl-sc-no-{ei}"), "×", BtnVariant::Ghost)

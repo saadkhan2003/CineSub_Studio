@@ -28,7 +28,7 @@ cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Vellum
-GenericName=Enterprise Subtitle & Localization Suite
+GenericName=Subtitle & Localization Suite
 Comment=Universal GPU transcription (99 languages), AI localization, .ASS mastering & MP4 burn-in
 Exec="$BIN_PATH" %F
 Icon=vellum

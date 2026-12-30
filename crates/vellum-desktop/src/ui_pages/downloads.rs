@@ -1,8 +1,8 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{JobStatus, State};
 use crate::ui::{download_error_banner, job_error_banner, setup_issue_banner};
-use vellum_core::downloads::{DownloadableId, ItemHealth, dir_total_bytes};
 use rune::{El, ScrollSpec, col, el, row, text};
+use vellum_core::downloads::{DownloadableId, ItemHealth, dir_total_bytes};
 
 // ─── Page F: In-App Downloads & Live Dependency Health Center ────────────────
 
@@ -19,7 +19,9 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         .min_h(0.0)
         .padding(20.0)
         .gap(16.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
 
     let setup_issue = s.transcription_setup_issue();
     let mut header_actions = row()
@@ -27,13 +29,26 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         .center_y()
         .child(ui::badge(
             p,
-            if core_ready { "Core ready" } else { "Setup needed" },
-            if core_ready { BadgeVariant::Success } else { BadgeVariant::Warning },
+            if core_ready {
+                "Core ready"
+            } else {
+                "Setup needed"
+            },
+            if core_ready {
+                BadgeVariant::Success
+            } else {
+                BadgeVariant::Warning
+            },
         ))
         .child(
-            ui::button_sm(p, "dl-install-desk", "Install App Menu", BtnVariant::Outline)
-                .help("Install Vellum icon and launcher in the Linux application menu")
-                .on_press(|s: &mut State| s.install_desktop_launcher()),
+            ui::button_sm(
+                p,
+                "dl-install-desk",
+                "Install App Menu",
+                BtnVariant::Outline,
+            )
+            .help("Install Vellum icon and launcher in the Linux application menu")
+            .on_press(|s: &mut State| s.install_desktop_launcher()),
         )
         .child(
             ui::button_sm(p, "dl-refresh", "Verify All", BtnVariant::Outline).on_press(
@@ -45,9 +60,17 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         );
     if missing_n > usize::from(setup_issue.is_some()) {
         header_actions = header_actions.child(
-            ui::button_sm(p, "dl-all-missing", format!("Download Missing ({missing_n})"),
-                if busy { BtnVariant::Disabled } else { BtnVariant::Primary })
-                .on_press(|s: &mut State| s.start_download_all_missing()),
+            ui::button_sm(
+                p,
+                "dl-all-missing",
+                format!("Download Missing ({missing_n})"),
+                if busy {
+                    BtnVariant::Disabled
+                } else {
+                    BtnVariant::Primary
+                },
+            )
+            .on_press(|s: &mut State| s.start_download_all_missing()),
         );
     }
     page = page.child(ui::page_header(
@@ -74,7 +97,11 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             };
             (dp.label.clone(), dp.percent.clamp(0.01, 1.0), det)
         } else {
-            ("Preparing download...".to_string(), 0.03, "Connecting...".to_string())
+            (
+                "Preparing download...".to_string(),
+                0.03,
+                "Connecting...".to_string(),
+            )
         };
         let pct_i = (pct * 100.0).round() as i32;
         page = page.child(
@@ -89,9 +116,10 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                         .gap(8.0)
                         .child(ui::badge(p, "DOWNLOADING", BadgeVariant::Accent))
                         .child(
-                            el().grow(1.0).min_w(0.0).clip_x().child(
-                                text(title).font(p.font_label()).color(p.fg),
-                            ),
+                            el().grow(1.0)
+                                .min_w(0.0)
+                                .clip_x()
+                                .child(text(title).font(p.font_label()).color(p.fg)),
                         )
                         .child(text(format!("{pct_i}%")).font(p.font_h2()).color(p.accent))
                         .child(
@@ -100,7 +128,13 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                         ),
                 )
                 .child(ui::progress_bar(p, pct, p.accent, 8.0))
-                .child(text(detail).font(p.font_mono_sm()).color(p.fg_secondary).w_full().wrap()),
+                .child(
+                    text(detail)
+                        .font(p.font_mono_sm())
+                        .color(p.fg_secondary)
+                        .w_full()
+                        .wrap(),
+                ),
         );
     } else if let JobStatus::DownloadError { id, detail } = &s.status {
         page = page.child(download_error_banner(p, *id, detail));
@@ -113,7 +147,11 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         }
     }
 
-    let active_wh_id = d.active_whisper.path.as_deref().and_then(vellum_core::downloads::catalog_whisper_id);
+    let active_wh_id = d
+        .active_whisper
+        .path
+        .as_deref()
+        .and_then(vellum_core::downloads::catalog_whisper_id);
     let rec_missing = d.missing_recommended_pack_ids();
     if !rec_missing.is_empty() && !s.download_running && setup_issue.is_none() {
         page = page.child(
@@ -159,13 +197,15 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         );
     }
 
-    let models_dir = d.active_whisper.path.as_deref()
+    let models_dir = d
+        .active_whisper
+        .path
+        .as_deref()
         .and_then(std::path::Path::parent)
         .filter(|path| path.is_absolute())
         .map(std::path::Path::to_path_buf)
         .unwrap_or_else(vellum_core::storage::models_dir);
-    let models_dir_disp = std::fs::canonicalize(&models_dir)
-        .unwrap_or_else(|_| models_dir.clone());
+    let models_dir_disp = std::fs::canonicalize(&models_dir).unwrap_or_else(|_| models_dir.clone());
     let models_gb = dir_total_bytes(&models_dir_disp) as f64 / (1024.0 * 1024.0 * 1024.0);
     let models_size_lbl = if models_gb >= 1.0 {
         format!("{models_gb:.2} GB used")
@@ -188,19 +228,32 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(text("Core AI Transcription & Audio Models").font(p.font_h2()).color(p.fg))
+                        .child(
+                            text("Core AI Transcription & Audio Models")
+                                .font(p.font_h2())
+                                .color(p.fg),
+                        )
                         .child(
                             el().w_full().clip_x().child(
                                 text(format!("{} · {models_size_lbl}", models_dir_disp.display()))
-                                    .font(p.font_mono_sm()).color(p.fg_muted),
+                                    .font(p.font_mono_sm())
+                                    .color(p.fg_muted),
                             ),
                         ),
                 )
                 .child(
-                    ui::button_sm(p, "dl-open-models-dir", "Open Folder",
-                        if models_dir_disp.is_dir() { BtnVariant::Outline } else { BtnVariant::Disabled })
-                        .help(models_dir_disp.display().to_string())
-                        .on_press(move |s: &mut State| s.open_path_in_file_manager(&models_dir_open)),
+                    ui::button_sm(
+                        p,
+                        "dl-open-models-dir",
+                        "Open Folder",
+                        if models_dir_disp.is_dir() {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
+                    )
+                    .help(models_dir_disp.display().to_string())
+                    .on_press(move |s: &mut State| s.open_path_in_file_manager(&models_dir_open)),
                 ),
         )
         .child(download_item_row(
@@ -276,7 +329,11 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
     let fonts_card = ui::card_padded(p, "dl-fonts-card", 16.0)
         .w_full()
         .gap(10.0)
-        .child(ui::card_header(p, "Broadcast & RTL Calligraphy Fonts", "Installed to ~/.local/share/fonts"))
+        .child(ui::card_header(
+            p,
+            "Broadcast & RTL Calligraphy Fonts",
+            "Installed to ~/.local/share/fonts",
+        ))
         .child(download_item_row(
             s,
             p,
@@ -308,7 +365,11 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
     };
 
     let ollama_action = if !d.ollama_installed {
-        ui::badge(p, "Optional (or use Gemini/OpenAI)", BadgeVariant::Secondary)
+        ui::badge(
+            p,
+            "Optional (or use Gemini/OpenAI)",
+            BadgeVariant::Secondary,
+        )
     } else if !d.ollama_running {
         ui::button_sm(p, "dl-start-ollama", "Start Ollama", BtnVariant::Outline)
             .on_press(|s: &mut State| s.start_ollama_daemon())
@@ -316,7 +377,11 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         ui::button_sm(
             p,
             "dl-pull-ollama",
-            if d.ollama_model_ready { "Re-Pull Model" } else { "Download Model" },
+            if d.ollama_model_ready {
+                "Re-Pull Model"
+            } else {
+                "Download Model"
+            },
             if busy {
                 BtnVariant::Disabled
             } else if d.ollama_model_ready {
@@ -388,9 +453,17 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             "Official ACP / App-Server integrations and system playback tools",
         ))
         .child(sys_tool_row(p, "OpenCode (Official ACP)", &d.opencode_acp))
-        .child(sys_tool_row(p, "Antigravity (Official ACP)", &d.antigravity_acp))
+        .child(sys_tool_row(
+            p,
+            "Antigravity (Official ACP)",
+            &d.antigravity_acp,
+        ))
         .child(sys_tool_row(p, "Codex (Official App-Server)", &d.codex_cli))
-        .child(sys_tool_row(p, "FFprobe (Resolution & Duration)", &d.ffprobe))
+        .child(sys_tool_row(
+            p,
+            "FFprobe (Resolution & Duration)",
+            &d.ffprobe,
+        ))
         .child(sys_tool_row(p, "mpv (External Cinema Playback)", &d.mpv));
 
     page.child(
@@ -466,7 +539,11 @@ fn download_item_row(
         ui::button_sm(
             p,
             format!("dl-btn-{}", id.title()),
-            if health.installed { "Re-Download" } else { "Download" },
+            if health.installed {
+                "Re-Download"
+            } else {
+                "Download"
+            },
             if busy {
                 BtnVariant::Disabled
             } else if health.installed {
@@ -483,7 +560,11 @@ fn download_item_row(
                 p,
                 format!("dl-del-{}", id.title()),
                 "Delete",
-                if busy { BtnVariant::Disabled } else { BtnVariant::Ghost },
+                if busy {
+                    BtnVariant::Disabled
+                } else {
+                    BtnVariant::Ghost
+                },
             )
             .help("Delete local file to reclaim disk space")
             .on_press(move |s: &mut State| s.delete_local_model(id)),
@@ -508,7 +589,13 @@ fn download_item_row(
                         .child(text(id.title()).font(p.font_label()).color(p.fg))
                         .child(ui::badge(p, badge_lbl, badge_var)),
                 )
-                .child(text(id.description()).font(p.font_small()).color(p.fg_muted).w_full().wrap())
+                .child(
+                    text(id.description())
+                        .font(p.font_small())
+                        .color(p.fg_muted)
+                        .w_full()
+                        .wrap(),
+                )
                 .child(text(size_note).font(p.font_mono_sm()).color(p.fg_secondary)),
         )
         .child(actions)
@@ -529,14 +616,25 @@ fn sys_tool_row(p: &Palette, name: &str, health: &ItemHealth) -> El {
                         .min_w(0.0)
                         .gap(1.0)
                         .child(text(name).font(p.font_small()).color(p.fg))
-                        .child(text(health.detail.clone()).font(p.font_mono_sm()).color(p.fg_muted)),
+                        .child(
+                            text(health.detail.clone())
+                                .font(p.font_mono_sm())
+                                .color(p.fg_muted),
+                        ),
                 )
                 .child(ui::badge(
                     p,
-                    if health.installed { "Working ✓" } else { "Missing" },
-                    if health.installed { BadgeVariant::Success } else { BadgeVariant::Warning },
+                    if health.installed {
+                        "Working ✓"
+                    } else {
+                        "Missing"
+                    },
+                    if health.installed {
+                        BadgeVariant::Success
+                    } else {
+                        BadgeVariant::Warning
+                    },
                 )),
         )
         .child(ui::separator(p))
 }
-

@@ -167,7 +167,18 @@ fn find_leftover_latin_word(tr: &str) -> Option<String> {
             let up = clean.to_ascii_uppercase();
             if matches!(
                 up.as_str(),
-                "TRT" | "ATV" | "FOX" | "NOW" | "VIP" | "HD" | "UHD" | "FBI" | "CIA" | "DNA" | "USA" | "CEO"
+                "TRT"
+                    | "ATV"
+                    | "FOX"
+                    | "NOW"
+                    | "VIP"
+                    | "HD"
+                    | "UHD"
+                    | "FBI"
+                    | "CIA"
+                    | "DNA"
+                    | "USA"
+                    | "CEO"
             ) {
                 continue;
             }
@@ -221,13 +232,18 @@ pub fn audit_episode_consistency_with_memory(
         return rep;
     }
 
-    let any_translated = segments
-        .iter()
-        .any(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()));
+    let any_translated = segments.iter().any(|s| {
+        s.translation
+            .as_deref()
+            .is_some_and(|t| !t.trim().is_empty())
+    });
     let mut glossary_pairs = parse_custom_glossary_pairs(custom_glossary);
     if let Some(mem) = memory {
         for pair in mem.glossary_pairs(target_lang.code()) {
-            if !glossary_pairs.iter().any(|(s, _)| s.eq_ignore_ascii_case(&pair.0)) {
+            if !glossary_pairs
+                .iter()
+                .any(|(s, _)| s.eq_ignore_ascii_case(&pair.0))
+            {
                 glossary_pairs.push(pair);
             }
         }
@@ -371,18 +387,15 @@ pub fn auto_fix_episode_consistency(
             || (!tr_ref.trim().is_empty() && is_quran_or_religious_recitation(tr_ref));
         if is_quran && (seg.is_music || seg.text.contains('♪') || tr_ref.contains('♪')) {
             seg.is_music = false;
-            seg.text = seg
-                .text
-                .replace(['♪', '♫'], "")
-                .trim()
-                .to_string();
+            seg.text = seg.text.replace(['♪', '♫'], "").trim().to_string();
             if let Some(ref mut tr) = seg.translation {
                 *tr = tr.replace(['♪', '♫'], "").trim().to_string();
             }
             sum.music_quran_fixed += 1;
         } else if seg.is_music {
             let mut touched = false;
-            if !seg.text.trim().is_empty() && !seg.text.contains('♪') && !seg.text.contains('♫') {
+            if !seg.text.trim().is_empty() && !seg.text.contains('♪') && !seg.text.contains('♫')
+            {
                 seg.text = format!("♪ {} ♪", seg.text.trim());
                 touched = true;
             }
@@ -526,8 +539,14 @@ mod tests {
             },
         ];
         let ar_rep = audit_episode_consistency(&ar_segs, TargetLanguage::Arabic, "");
-        assert!(ar_rep.urdu_script_count >= 1, "expected Arabic punctuation issue");
-        assert!(ar_rep.foreign_leak_count >= 1, "expected Latin leak in Arabic");
+        assert!(
+            ar_rep.urdu_script_count >= 1,
+            "expected Arabic punctuation issue"
+        );
+        assert!(
+            ar_rep.foreign_leak_count >= 1,
+            "expected Latin leak in Arabic"
+        );
         let ar_fix = auto_fix_episode_consistency(&mut ar_segs, TargetLanguage::Arabic);
         assert!(ar_fix.urdu_script_fixed >= 1);
         assert_eq!(ar_segs[0].translation.as_deref(), Some("مرحبا، كيف حالك؟"));
@@ -545,7 +564,10 @@ mod tests {
             words: Vec::new(),
         }];
         let hi_rep = audit_episode_consistency(&hi_segs, TargetLanguage::Hindi, "");
-        assert!(hi_rep.foreign_leak_count >= 1, "expected Latin leak in Hindi");
+        assert!(
+            hi_rep.foreign_leak_count >= 1,
+            "expected Latin leak in Hindi"
+        );
 
         // Universal English double-whitespace cleanup
         let mut en_segs = vec![TranscriptSegment {
@@ -563,6 +585,9 @@ mod tests {
         assert!(en_rep.urdu_script_count >= 1, "expected double-space issue");
         let en_fix = auto_fix_episode_consistency(&mut en_segs, TargetLanguage::English);
         assert!(en_fix.urdu_script_fixed >= 1);
-        assert_eq!(en_segs[0].translation.as_deref(), Some("Hello everyone here."));
+        assert_eq!(
+            en_segs[0].translation.as_deref(),
+            Some("Hello everyone here.")
+        );
     }
 }

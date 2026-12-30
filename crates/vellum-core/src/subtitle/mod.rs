@@ -177,4 +177,3 @@ pub fn format_sbv_ts(ms: i64) -> String {
     let millis = clamped % 1_000;
     format!("{hours}:{minutes:02}:{seconds:02}.{millis:03}")
 }
-

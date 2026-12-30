@@ -5,9 +5,9 @@ use super::waveform::studio_timeline_dock;
 use crate::settings::StudioLayout;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{ActiveSplitter, NavPage, State};
-use vellum_core::subtitle::format_ts;
 use rune::tok::motion;
 use rune::{Color, Cursor, Drag, El, Phase, Tx, col, el, row, spacer, text, text_input};
+use vellum_core::subtitle::format_ts;
 
 // ─── Page 2: Subtitle Studio (9 Switchable Subtitle Edit Draggable Layouts) ──
 
@@ -81,13 +81,12 @@ fn responsive_monitor_width(s: &State, p: &Palette, win_size: (f32, f32)) -> f32
         } else {
             0.0
         };
-        let editor_h = if s.settings.show_right_panel
-            && s.settings.studio_layout == StudioLayout::ClassicSe
-        {
-            s.settings.editor_bar_height + 5.0
-        } else {
-            0.0
-        };
+        let editor_h =
+            if s.settings.show_right_panel && s.settings.studio_layout == StudioLayout::ClassicSe {
+                s.settings.editor_bar_height + 5.0
+            } else {
+                0.0
+            };
         let timeline_h = if s.settings.show_timeline {
             let base = if s.settings.studio_layout == StudioLayout::WaveformMaster {
                 s.settings.timeline_height.max(220.0)
@@ -117,33 +116,35 @@ fn splitter_monitor_v(s: &State, p: &Palette, monitor_on_left: bool, current_w: 
         "split-monitor-v",
         s.active_splitter == ActiveSplitter::Monitor,
     )
-    .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
-        Phase::Down => {
-            if d.clicks == 2 {
-                s.settings.monitor_width = 760.0;
-                s.settings_dirty = true;
-                return;
+    .on_drag(
+        move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+            Phase::Down => {
+                if d.clicks == 2 {
+                    s.settings.monitor_width = 760.0;
+                    s.settings_dirty = true;
+                    return;
+                }
+                d.data = current_w;
+                s.active_splitter = ActiveSplitter::Monitor;
             }
-            d.data = current_w;
-            s.active_splitter = ActiveSplitter::Monitor;
-        }
-        Phase::Move => {
-            let next = if monitor_on_left {
-                d.data + d.dx
-            } else {
-                d.data - d.dx
-            };
-            s.settings.monitor_width = next.clamp(280.0, 960.0);
-        }
-        Phase::Up => {
-            if d.cancelled {
-                s.settings.monitor_width = d.data;
-            } else {
-                s.settings_dirty = true;
+            Phase::Move => {
+                let next = if monitor_on_left {
+                    d.data + d.dx
+                } else {
+                    d.data - d.dx
+                };
+                s.settings.monitor_width = next.clamp(280.0, 960.0);
             }
-            s.active_splitter = ActiveSplitter::None;
-        }
-    })
+            Phase::Up => {
+                if d.cancelled {
+                    s.settings.monitor_width = d.data;
+                } else {
+                    s.settings_dirty = true;
+                }
+                s.active_splitter = ActiveSplitter::None;
+            }
+        },
+    )
 }
 
 fn splitter_monitor_h(s: &State, p: &Palette, monitor_on_bottom: bool) -> El {
@@ -152,33 +153,35 @@ fn splitter_monitor_h(s: &State, p: &Palette, monitor_on_bottom: bool) -> El {
         "split-monitor-h",
         s.active_splitter == ActiveSplitter::Monitor,
     )
-    .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
-        Phase::Down => {
-            if d.clicks == 2 {
-                s.settings.player_height = 240.0;
-                s.settings_dirty = true;
-                return;
+    .on_drag(
+        move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+            Phase::Down => {
+                if d.clicks == 2 {
+                    s.settings.player_height = 240.0;
+                    s.settings_dirty = true;
+                    return;
+                }
+                d.data = s.settings.player_height;
+                s.active_splitter = ActiveSplitter::Monitor;
             }
-            d.data = s.settings.player_height;
-            s.active_splitter = ActiveSplitter::Monitor;
-        }
-        Phase::Move => {
-            let next = if monitor_on_bottom {
-                d.data - d.dy
-            } else {
-                d.data + d.dy
-            };
-            s.settings.player_height = next.clamp(150.0, 480.0);
-        }
-        Phase::Up => {
-            if d.cancelled {
-                s.settings.player_height = d.data;
-            } else {
-                s.settings_dirty = true;
+            Phase::Move => {
+                let next = if monitor_on_bottom {
+                    d.data - d.dy
+                } else {
+                    d.data + d.dy
+                };
+                s.settings.player_height = next.clamp(150.0, 480.0);
             }
-            s.active_splitter = ActiveSplitter::None;
-        }
-    })
+            Phase::Up => {
+                if d.cancelled {
+                    s.settings.player_height = d.data;
+                } else {
+                    s.settings_dirty = true;
+                }
+                s.active_splitter = ActiveSplitter::None;
+            }
+        },
+    )
 }
 
 fn splitter_timeline_h(s: &State, p: &Palette) -> El {
@@ -259,7 +262,11 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                     .min_h(0.0)
                     .child(studio_cue_pane(s, p, &qc))
                     .child(splitter_monitor_v(s, p, false, eff_mon_w))
-                    .child(studio_monitor_pane(s, p, MonitorSizing::FixedWidth(eff_mon_w)))
+                    .child(studio_monitor_pane(
+                        s,
+                        p,
+                        MonitorSizing::FixedWidth(eff_mon_w),
+                    ))
             } else {
                 studio_cue_pane(s, p, &qc)
             };
@@ -275,9 +282,16 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                     .child(splitter_timeline_h(s, p))
                     .child(studio_timeline_dock(s, p, &qc));
             }
-            let mut root = row().key("page-studio").w_full().grow(1.0).min_h(0.0).child(center);
+            let mut root = row()
+                .key("page-studio")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(center);
             if show_e {
-                root = root.child(splitter_right_dock(s, p)).child(studio_right_dock(s, p));
+                root = root
+                    .child(splitter_right_dock(s, p))
+                    .child(studio_right_dock(s, p));
             }
             root
         }
@@ -292,7 +306,11 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                     .min_h(0.0)
                     .child(studio_cue_pane(s, p, &qc))
                     .child(splitter_monitor_v(s, p, false, eff_mon_w))
-                    .child(studio_monitor_pane(s, p, MonitorSizing::FixedWidth(eff_mon_w)))
+                    .child(studio_monitor_pane(
+                        s,
+                        p,
+                        MonitorSizing::FixedWidth(eff_mon_w),
+                    ))
             } else {
                 studio_cue_pane(s, p, &qc)
             };
@@ -338,13 +356,10 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                 .child(left_col);
             if show_v || show_w {
                 let side_w = eff_mon_w.max(360.0);
-                let mut right_col = col()
-                    .key("studio-l3-right")
-                    .w(side_w)
-                    .h_full()
-                    .fill(p.bg);
+                let mut right_col = col().key("studio-l3-right").w(side_w).h_full().fill(p.bg);
                 if show_v {
-                    right_col = right_col.child(studio_monitor_pane(s, p, MonitorSizing::Flex(1.0)));
+                    right_col =
+                        right_col.child(studio_monitor_pane(s, p, MonitorSizing::Flex(1.0)));
                 }
                 if show_v && show_w {
                     right_col = right_col.child(splitter_timeline_h(s, p));
@@ -352,7 +367,9 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                 if show_w {
                     right_col = right_col.child(studio_timeline_dock(s, p, &qc));
                 }
-                root = root.child(splitter_monitor_v(s, p, false, side_w)).child(right_col);
+                root = root
+                    .child(splitter_monitor_v(s, p, false, side_w))
+                    .child(right_col);
             }
             root
         }
@@ -374,11 +391,7 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
             let mut root = row().key("page-studio").w_full().grow(1.0).min_h(0.0);
             if show_v || show_w {
                 let side_w = eff_mon_w.max(360.0);
-                let mut left_col = col()
-                    .key("studio-l4-left")
-                    .w(side_w)
-                    .h_full()
-                    .fill(p.bg);
+                let mut left_col = col().key("studio-l4-left").w(side_w).h_full().fill(p.bg);
                 if show_v {
                     left_col = left_col.child(studio_monitor_pane(s, p, MonitorSizing::Flex(1.0)));
                 }
@@ -388,7 +401,9 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                 if show_w {
                     left_col = left_col.child(studio_timeline_dock(s, p, &qc));
                 }
-                root = root.child(left_col).child(splitter_monitor_v(s, p, true, side_w));
+                root = root
+                    .child(left_col)
+                    .child(splitter_monitor_v(s, p, true, side_w));
             }
             root.child(right_col)
         }
@@ -403,7 +418,11 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                 .fill(p.bg);
             if show_v {
                 center = center
-                    .child(studio_monitor_pane(s, p, MonitorSizing::FixedHeight(s.settings.player_height)))
+                    .child(studio_monitor_pane(
+                        s,
+                        p,
+                        MonitorSizing::FixedHeight(s.settings.player_height),
+                    ))
                     .child(splitter_monitor_h(s, p, false));
             }
             center = center.child(studio_cue_pane(s, p, &qc));
@@ -412,9 +431,16 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                     .child(splitter_timeline_h(s, p))
                     .child(studio_timeline_dock(s, p, &qc));
             }
-            let mut root = row().key("page-studio").w_full().grow(1.0).min_h(0.0).child(center);
+            let mut root = row()
+                .key("page-studio")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(center);
             if show_e {
-                root = root.child(splitter_right_dock(s, p)).child(studio_right_dock(s, p));
+                root = root
+                    .child(splitter_right_dock(s, p))
+                    .child(studio_right_dock(s, p));
             }
             root
         }
@@ -486,14 +512,14 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
 
         // 8 — Waveform Pro: Top [ Video | List | Inspector ] / Bot [ Extra-Tall Full-Width Waveform ]
         StudioLayout::WaveformMaster => {
-            let mut top_row = row()
-                .key("studio-l8-top")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0);
+            let mut top_row = row().key("studio-l8-top").w_full().grow(1.0).min_h(0.0);
             if show_v {
                 top_row = top_row
-                    .child(studio_monitor_pane(s, p, MonitorSizing::FixedWidth(eff_mon_w)))
+                    .child(studio_monitor_pane(
+                        s,
+                        p,
+                        MonitorSizing::FixedWidth(eff_mon_w),
+                    ))
                     .child(splitter_monitor_v(s, p, true, eff_mon_w));
             }
             top_row = top_row.child(studio_cue_pane(s, p, &qc));
@@ -527,7 +553,11 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                 .fill(p.bg);
             if show_v {
                 left = left
-                    .child(studio_monitor_pane(s, p, MonitorSizing::FixedHeight(s.settings.player_height)))
+                    .child(studio_monitor_pane(
+                        s,
+                        p,
+                        MonitorSizing::FixedHeight(s.settings.player_height),
+                    ))
                     .child(splitter_monitor_h(s, p, false));
             }
             left = left.child(studio_cue_pane(s, p, &qc));
@@ -536,9 +566,16 @@ pub(super) fn page_studio(s: &State, p: &Palette, win_size: (f32, f32)) -> El {
                     .child(splitter_timeline_h(s, p))
                     .child(studio_timeline_dock(s, p, &qc));
             }
-            let mut root = row().key("page-studio").w_full().grow(1.0).min_h(0.0).child(left);
+            let mut root = row()
+                .key("page-studio")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(left);
             if show_e {
-                root = root.child(splitter_right_dock(s, p)).child(studio_right_dock(s, p));
+                root = root
+                    .child(splitter_right_dock(s, p))
+                    .child(studio_right_dock(s, p));
             }
             root
         }
@@ -599,7 +636,11 @@ fn studio_editor_strip(s: &State, p: &Palette) -> El {
                                 p,
                                 "es-type",
                                 if seg.is_music { "♪ Music" } else { "Voice" },
-                                if seg.is_music { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                                if seg.is_music {
+                                    BtnVariant::AccentSoft
+                                } else {
+                                    BtnVariant::Outline
+                                },
                             )
                             .px(6.0)
                             .on_press(move |s: &mut State| {
@@ -621,7 +662,12 @@ fn studio_editor_strip(s: &State, p: &Palette) -> El {
                         ),
                 ),
         )
-        .child(time_nudge_row(p, "Start", &format_ts(seg.start_ms, ','), true))
+        .child(time_nudge_row(
+            p,
+            "Start",
+            &format_ts(seg.start_ms, ','),
+            true,
+        ))
         .child(time_nudge_row(p, "End", &format_ts(seg.end_ms, ','), false))
         .child(
             row()
@@ -679,7 +725,11 @@ fn studio_editor_strip(s: &State, p: &Palette) -> El {
                                     ui::button_sm(
                                         p,
                                         "es-sp-m",
-                                        if cur_sp.ends_with("(M)") { cur_sp } else { "♂ (M)" },
+                                        if cur_sp.ends_with("(M)") {
+                                            cur_sp
+                                        } else {
+                                            "♂ (M)"
+                                        },
                                         if cur_sp.ends_with("(M)") {
                                             BtnVariant::AccentSoft
                                         } else {
@@ -693,7 +743,11 @@ fn studio_editor_strip(s: &State, p: &Palette) -> El {
                                     ui::button_sm(
                                         p,
                                         "es-sp-f",
-                                        if cur_sp.ends_with("(F)") { cur_sp } else { "♀ (F)" },
+                                        if cur_sp.ends_with("(F)") {
+                                            cur_sp
+                                        } else {
+                                            "♀ (F)"
+                                        },
                                         if cur_sp.ends_with("(F)") {
                                             BtnVariant::AccentSoft
                                         } else {
@@ -789,19 +843,19 @@ fn studio_editor_strip(s: &State, p: &Palette) -> El {
                 &s.translation_editor,
                 p.translation_font_for(p.font_cue(), Some(&s.translation_editor.text)),
             )
-                .key("es-tr-edit")
-                .label("Translated subtitle text")
-                .placeholder("Translation...", p.fg_muted)
-                .color(p.info)
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .padding(8.0)
-                .radius(p.r_sm)
-                .fill(p.input_bg)
-                .border(1.0, p.border)
-                .focus_border(p.ring)
-                .on_edit(|s: &mut State| &mut s.translation_editor),
+            .key("es-tr-edit")
+            .label("Translated subtitle text")
+            .placeholder("Translation...", p.fg_muted)
+            .color(p.info)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .padding(8.0)
+            .radius(p.r_sm)
+            .fill(p.input_bg)
+            .border(1.0, p.border)
+            .focus_border(p.ring)
+            .on_edit(|s: &mut State| &mut s.translation_editor),
         );
 
     row()
@@ -893,8 +947,16 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
             ui::button_sm(
                 p,
                 "lp-tog-vid",
-                if s.settings.show_player { "Video ✓" } else { "Video" },
-                if s.settings.show_player { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                if s.settings.show_player {
+                    "Video ✓"
+                } else {
+                    "Video"
+                },
+                if s.settings.show_player {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .on_press(|s: &mut State| {
                 s.settings.show_player = !s.settings.show_player;
@@ -905,8 +967,16 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
             ui::button_sm(
                 p,
                 "lp-tog-wf",
-                if s.settings.show_timeline { "Waveform ✓" } else { "Waveform" },
-                if s.settings.show_timeline { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                if s.settings.show_timeline {
+                    "Waveform ✓"
+                } else {
+                    "Waveform"
+                },
+                if s.settings.show_timeline {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .on_press(|s: &mut State| {
                 s.settings.show_timeline = !s.settings.show_timeline;
@@ -917,8 +987,16 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
             ui::button_sm(
                 p,
                 "lp-tog-ed",
-                if s.settings.show_right_panel { "Editor ✓" } else { "Editor" },
-                if s.settings.show_right_panel { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                if s.settings.show_right_panel {
+                    "Editor ✓"
+                } else {
+                    "Editor"
+                },
+                if s.settings.show_right_panel {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .on_press(|s: &mut State| {
                 s.settings.show_right_panel = !s.settings.show_right_panel;
@@ -929,8 +1007,16 @@ pub(super) fn studio_layout_picker_overlay(s: &State, p: &Palette) -> El {
             ui::button_sm(
                 p,
                 "lp-tog-tb",
-                if s.settings.show_studio_toolbar { "Search ✓" } else { "Search" },
-                if s.settings.show_studio_toolbar { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                if s.settings.show_studio_toolbar {
+                    "Search ✓"
+                } else {
+                    "Search"
+                },
+                if s.settings.show_studio_toolbar {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .on_press(|s: &mut State| {
                 s.settings.show_studio_toolbar = !s.settings.show_studio_toolbar;
@@ -994,7 +1080,13 @@ fn mini_legend_dot(p: &Palette, fill: Color, border: Color, lbl: &str) -> El {
     row()
         .gap(4.0)
         .center_y()
-        .child(el().w(9.0).h(9.0).radius(2.0).fill(fill).border(1.0, border))
+        .child(
+            el().w(9.0)
+                .h(9.0)
+                .radius(2.0)
+                .fill(fill)
+                .border(1.0, border),
+        )
         .child(text(lbl).font(p.font_micro()).color(p.fg_secondary))
 }
 
@@ -1159,4 +1251,3 @@ fn layout_thumbnail(p: &Palette, lay: StudioLayout) -> El {
         .border(1.0, p.border)
         .child(inner)
 }
-

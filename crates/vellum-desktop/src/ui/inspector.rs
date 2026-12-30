@@ -1,7 +1,7 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
-use vellum_core::subtitle::{BurnTrackMode, format_segment_text, format_ts};
 use rune::{El, ScrollSpec, col, row, text, text_input};
+use vellum_core::subtitle::{BurnTrackMode, format_segment_text, format_ts};
 
 pub(super) fn studio_right_dock(s: &State, p: &Palette) -> El {
     let hdr = row()
@@ -47,7 +47,9 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
         .grow(1.0)
         .min_h(0.0)
         .gap(10.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
 
     let Some(seg) = s.selected_segment().cloned() else {
         return panel.child(
@@ -120,7 +122,12 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
         .w_full()
         .gap(5.0)
         .child(ui::inspector_header(p, "TIMECODE", None))
-        .child(time_nudge_row(p, "Start", &format_ts(seg.start_ms, ','), true))
+        .child(time_nudge_row(
+            p,
+            "Start",
+            &format_ts(seg.start_ms, ','),
+            true,
+        ))
         .child(time_nudge_row(p, "End", &format_ts(seg.end_ms, ','), false));
 
     let type_row = row()
@@ -237,7 +244,11 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
                         ui::button_sm(
                             p,
                             "insp-ai-fix-cue",
-                            if s.cue_ai_running { "Fixing..." } else { "AI Fix" },
+                            if s.cue_ai_running {
+                                "Fixing..."
+                            } else {
+                                "AI Fix"
+                            },
                             BtnVariant::Secondary,
                         )
                         .px(6.0)
@@ -260,18 +271,18 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
                 &s.translation_editor,
                 p.translation_font_for(p.font_cue(), Some(&s.translation_editor.text)),
             )
-                .key("insp-tl-edit")
-                .label("Translated text")
-                .placeholder("Translation...", p.fg_muted)
-                .color(p.info)
-                .w_full()
-                .h(p.sz(72.0))
-                .padding(8.0)
-                .radius(p.r_sm)
-                .fill(p.input_bg)
-                .border(1.0, p.border)
-                .focus_border(p.ring)
-                .on_edit(|s: &mut State| &mut s.translation_editor),
+            .key("insp-tl-edit")
+            .label("Translated text")
+            .placeholder("Translation...", p.fg_muted)
+            .color(p.info)
+            .w_full()
+            .h(p.sz(72.0))
+            .padding(8.0)
+            .radius(p.r_sm)
+            .fill(p.input_bg)
+            .border(1.0, p.border)
+            .focus_border(p.ring)
+            .on_edit(|s: &mut State| &mut s.translation_editor),
         );
 
     let actions = col()
@@ -331,7 +342,11 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
                 p,
                 "insp-sp-1",
                 quick_speakers[0],
-                if cur_actor == quick_speakers[0] { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                if cur_actor == quick_speakers[0] {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .px(5.0)
             .on_press(move |s: &mut State| s.set_selected_speaker_tag(quick_speakers[0])),
@@ -341,7 +356,11 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
                 p,
                 "insp-sp-2",
                 quick_speakers[1],
-                if cur_actor == quick_speakers[1] { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                if cur_actor == quick_speakers[1] {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .px(5.0)
             .on_press(move |s: &mut State| s.set_selected_speaker_tag(quick_speakers[1])),
@@ -351,7 +370,11 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
                 p,
                 "insp-sp-3",
                 quick_speakers[2],
-                if cur_actor == quick_speakers[2] { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                if cur_actor == quick_speakers[2] {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .px(5.0)
             .on_press(move |s: &mut State| s.set_selected_speaker_tag(quick_speakers[2])),
@@ -361,7 +384,11 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
                 p,
                 "insp-sp-m",
                 "(M)",
-                if cur_actor.ends_with("(M)") { BtnVariant::Primary } else { BtnVariant::Ghost },
+                if cur_actor.ends_with("(M)") {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Ghost
+                },
             )
             .px(5.0)
             .on_press(|s: &mut State| s.set_selected_speaker_gender('M')),
@@ -371,7 +398,11 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
                 p,
                 "insp-sp-f",
                 "(F)",
-                if cur_actor.ends_with("(F)") { BtnVariant::Primary } else { BtnVariant::Ghost },
+                if cur_actor.ends_with("(F)") {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Ghost
+                },
             )
             .px(5.0)
             .on_press(|s: &mut State| s.set_selected_speaker_gender('F')),
@@ -452,27 +483,25 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
             }
             _ => format_segment_text(&seg, s.settings.max_wrap_chars),
         };
-        panel = panel
-            .child(ui::separator(p))
-            .child(
-                col()
+        panel = panel.child(ui::separator(p)).child(
+            col()
+                .w_full()
+                .gap(4.0)
+                .child(ui::inspector_header(p, "SRT PREVIEW", None))
+                .child(
+                    text(format!(
+                        "{}\n{} --> {}\n{}",
+                        seg.index,
+                        format_ts(seg.start_ms, ','),
+                        format_ts(seg.end_ms, ','),
+                        srt_body
+                    ))
+                    .font(p.font_mono_sm())
+                    .color(p.fg_secondary)
                     .w_full()
-                    .gap(4.0)
-                    .child(ui::inspector_header(p, "SRT PREVIEW", None))
-                    .child(
-                        text(format!(
-                            "{}\n{} --> {}\n{}",
-                            seg.index,
-                            format_ts(seg.start_ms, ','),
-                            format_ts(seg.end_ms, ','),
-                            srt_body
-                        ))
-                        .font(p.font_mono_sm())
-                        .color(p.fg_secondary)
-                        .w_full()
-                        .wrap(),
-                    ),
-            );
+                    .wrap(),
+                ),
+        );
     }
 
     panel
@@ -512,4 +541,3 @@ pub(super) fn time_nudge_row(p: &Palette, label: &str, ts: &str, is_start: bool)
                 ),
         )
 }
-

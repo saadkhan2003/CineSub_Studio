@@ -78,7 +78,11 @@ pub fn parse_sbv(path: &Path) -> Result<Vec<TranscriptSegment>> {
     let normalized = content.replace("\r\n", "\n");
     let mut out = Vec::new();
     for block in normalized.split("\n\n") {
-        let lines: Vec<&str> = block.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        let lines: Vec<&str> = block
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
         if lines.len() < 2 {
             continue;
         }
@@ -154,15 +158,12 @@ pub fn parse_microdvd(path: &Path, fps: f64) -> Result<Vec<TranscriptSegment>> {
 pub fn parse_ttml(path: &Path) -> Result<Vec<TranscriptSegment>> {
     let content = std::fs::read_to_string(path)
         .with_context(|| format!("Failed to read TTML: {}", path.display()))?;
-    let re_p = regex::Regex::new(
-        r#"(?s)<p[^>]*begin="([^"]+)"[^>]*end="([^"]+)"[^>]*>(.*?)</p>"#,
-    )
-    .unwrap();
+    let re_p = regex::Regex::new(r#"(?s)<p[^>]*begin="([^"]+)"[^>]*end="([^"]+)"[^>]*>(.*?)</p>"#)
+        .unwrap();
     let re_tag = regex::Regex::new(r"<[^>]+>").unwrap();
     let mut out = Vec::new();
     for caps in re_p.captures_iter(&content) {
-        let (Some(start_ms), Some(end_ms)) =
-            (parse_ttml_ts(&caps[1]), parse_ttml_ts(&caps[2]))
+        let (Some(start_ms), Some(end_ms)) = (parse_ttml_ts(&caps[1]), parse_ttml_ts(&caps[2]))
         else {
             continue;
         };
@@ -179,9 +180,7 @@ pub fn parse_ttml(path: &Path) -> Result<Vec<TranscriptSegment>> {
             .replace("&#39;", "'");
         let clean_ws = plain.split_whitespace().collect::<Vec<_>>().join(" ");
         let is_music = clean_ws.contains('♪');
-        let clean = clean_ws
-            .trim_matches(|c| c == '♪' || c == ' ')
-            .to_string();
+        let clean = clean_ws.trim_matches(|c| c == '♪' || c == ' ').to_string();
         if clean.is_empty() || end_ms <= start_ms {
             continue;
         }
@@ -203,7 +202,10 @@ pub fn parse_ttml(path: &Path) -> Result<Vec<TranscriptSegment>> {
 fn parse_ttml_ts(s: &str) -> Option<i64> {
     let s = s.trim();
     if let Some(secs) = s.strip_suffix('s') {
-        return secs.parse::<f64>().ok().map(|v| (v * 1000.0).round() as i64);
+        return secs
+            .parse::<f64>()
+            .ok()
+            .map(|v| (v * 1000.0).round() as i64);
     }
     if let Some(ticks) = s.strip_suffix('t') {
         return ticks.parse::<i64>().ok().map(|t| t / 10_000);
@@ -230,20 +232,46 @@ pub fn parse_csv(path: &Path) -> Result<Vec<TranscriptSegment>> {
         }
         // Accept either (Start, End, Text) or (Index, Start, End, Actor, Type, Text, Translation)
         let (start_ms, end_ms, actor, is_music, text, translation) = if fields.len() >= 6 {
-            let Some(s) = parse_srt_ts(&fields[1]) else { continue };
-            let Some(e) = parse_srt_ts(&fields[2]) else { continue };
-            let act = if fields[3].trim().is_empty() { None } else { Some(fields[3].trim().to_string()) };
+            let Some(s) = parse_srt_ts(&fields[1]) else {
+                continue;
+            };
+            let Some(e) = parse_srt_ts(&fields[2]) else {
+                continue;
+            };
+            let act = if fields[3].trim().is_empty() {
+                None
+            } else {
+                Some(fields[3].trim().to_string())
+            };
             let mus = fields[4].to_lowercase().contains("music") || fields[5].contains('♪');
             let tr = fields.get(6).and_then(|t| {
                 let t = t.trim();
-                if t.is_empty() { None } else { Some(t.to_string()) }
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(t.to_string())
+                }
             });
             (s, e, act, mus, fields[5].trim().to_string(), tr)
         } else {
-            let Some(s) = parse_srt_ts(&fields[0]) else { continue };
-            let Some(e) = parse_srt_ts(&fields[1]) else { continue };
+            let Some(s) = parse_srt_ts(&fields[0]) else {
+                continue;
+            };
+            let Some(e) = parse_srt_ts(&fields[1]) else {
+                continue;
+            };
             let mus = fields[2].contains('♪');
-            (s, e, None, mus, fields[2].trim().to_string(), fields.get(3).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()))
+            (
+                s,
+                e,
+                None,
+                mus,
+                fields[2].trim().to_string(),
+                fields
+                    .get(3)
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty()),
+            )
         };
         let clean = text.trim_matches(|c| c == '♪' || c == ' ').to_string();
         if clean.is_empty() {
@@ -356,7 +384,6 @@ pub(super) fn strip_ass_tags(s: &str) -> String {
     out
 }
 
-
 pub fn parse_srt(path: &Path) -> Result<Vec<TranscriptSegment>> {
     let content = std::fs::read_to_string(path)
         .with_context(|| format!("Failed to read SRT/VTT file: {}", path.display()))?;
@@ -364,7 +391,11 @@ pub fn parse_srt(path: &Path) -> Result<Vec<TranscriptSegment>> {
     let mut out = Vec::new();
 
     for block in normalized.split("\n\n") {
-        let lines: Vec<&str> = block.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        let lines: Vec<&str> = block
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
         if lines.len() < 2 {
             continue;
         }
@@ -384,9 +415,7 @@ pub fn parse_srt(path: &Path) -> Result<Vec<TranscriptSegment>> {
         };
         let raw_text = lines[ts_idx + 1..].join(" ");
         let is_music = raw_text.contains('♪');
-        let clean_text = raw_text
-            .trim_matches(|c| c == '♪' || c == ' ')
-            .to_string();
+        let clean_text = raw_text.trim_matches(|c| c == '♪' || c == ' ').to_string();
         if clean_text.is_empty() {
             continue;
         }
@@ -423,4 +452,3 @@ pub fn parse_srt_ts(s: &str) -> Option<i64> {
     };
     Some(h * 3_600_000 + m * 60_000 + sec * 1_000 + ms_padded)
 }
-

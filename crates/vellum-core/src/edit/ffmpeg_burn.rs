@@ -106,7 +106,15 @@ pub fn remux_soft_subtitles_mkv(
     } else {
         BurnTrackMode::OriginalOnly
     };
-    remux_soft_subtitles_with_track(media_path, segments, track, None, true, max_wrap_chars, style)
+    remux_soft_subtitles_with_track(
+        media_path,
+        segments,
+        track,
+        None,
+        true,
+        max_wrap_chars,
+        style,
+    )
 }
 
 /// Instant lossless MKV remux supporting Original, Translated Only, Bilingual, or an External `.srt`/`.ass` file.
@@ -143,7 +151,10 @@ pub fn default_soft_sub_mkv_path(media_path: &Path, track: BurnTrackMode) -> Pat
 }
 
 fn default_video_output_path(media_path: &Path, suffix: &str, extension: &str) -> PathBuf {
-    let mut name = media_path.file_stem().unwrap_or_else(|| "episode".as_ref()).to_os_string();
+    let mut name = media_path
+        .file_stem()
+        .unwrap_or_else(|| "episode".as_ref())
+        .to_os_string();
     name.push(format!("_{suffix}.{extension}"));
     media_path.with_file_name(name)
 }
@@ -225,9 +236,11 @@ pub fn remux_multitrack_mp4(
     let orig_guard = crate::storage::scratch_file("mp4mux_orig", "srt");
     crate::subtitle::write_srt(segments, orig_guard.path(), max_wrap_chars)?;
 
-    let has_tr = segments
-        .iter()
-        .any(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()));
+    let has_tr = segments.iter().any(|s| {
+        s.translation
+            .as_deref()
+            .is_some_and(|t| !t.trim().is_empty())
+    });
     let tr_guard = if has_tr {
         let g = crate::storage::scratch_file("mp4mux_tr", "srt");
         let tr_only: Vec<TranscriptSegment> = segments
@@ -261,8 +274,16 @@ pub fn remux_multitrack_mp4(
         cmd.args(["-map", "2:0"]);
     }
     cmd.args([
-        "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "-movflags", "+faststart",
-        "-metadata:s:s:0", "title=Original",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "copy",
+        "-c:s",
+        "mov_text",
+        "-movflags",
+        "+faststart",
+        "-metadata:s:s:0",
+        "title=Original",
     ]);
     if tr_guard.is_some() {
         let iso3 = match target_lang_code {
@@ -313,7 +334,9 @@ fn prepare_burn_ass_file(
     if track == BurnTrackMode::ExternalFile {
         let ext = external_sub_path
             .filter(|p| !p.as_os_str().is_empty())
-            .ok_or_else(|| anyhow::anyhow!("Choose an external .srt / .ass / .vtt subtitle file first"))?;
+            .ok_or_else(|| {
+                anyhow::anyhow!("Choose an external .srt / .ass / .vtt subtitle file first")
+            })?;
         if !ext.exists() {
             bail!("External subtitle file not found: {}", ext.display());
         }
@@ -329,12 +352,20 @@ fn prepare_burn_ass_file(
         if parsed.is_empty() {
             bail!("No subtitle cues found in {}", ext.display());
         }
-        write_ass_for_track(&parsed, tmp_ass, BurnTrackMode::OriginalOnly, max_wrap_chars, style)?;
+        write_ass_for_track(
+            &parsed,
+            tmp_ass,
+            BurnTrackMode::OriginalOnly,
+            max_wrap_chars,
+            style,
+        )?;
         return Ok((tmp_ass.to_path_buf(), true));
     }
 
     if segments.is_empty() {
-        bail!("No subtitles loaded — transcribe, open a subtitle file, or select External .SRT/.ASS mode");
+        bail!(
+            "No subtitles loaded — transcribe, open a subtitle file, or select External .SRT/.ASS mode"
+        );
     }
     write_ass_for_track(segments, tmp_ass, track, max_wrap_chars, style)?;
     Ok((tmp_ass.to_path_buf(), true))
@@ -368,25 +399,9 @@ pub fn extract_waveform_peaks(media_path: &Path, num_bars: usize) -> Result<(Vec
         bail!("Media file not found: {}", media_path.display());
     }
     let out = Command::new(crate::downloads::resolve_ffmpeg_bin())
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-threads",
-            "2",
-            "-i",
-        ])
+        .args(["-hide_banner", "-loglevel", "error", "-threads", "2", "-i"])
         .arg(media_path)
-        .args([
-            "-vn",
-            "-ac",
-            "1",
-            "-ar",
-            "2000",
-            "-f",
-            "s16le",
-            "-",
-        ])
+        .args(["-vn", "-ac", "1", "-ar", "2000", "-f", "s16le", "-"])
         .output()
         .context("Failed to run ffmpeg for waveform extraction")?;
 
@@ -762,7 +777,10 @@ pub struct RenderExtraOptions {
     pub intro_clip_path: Option<PathBuf>,
     pub outro_clip_path: Option<PathBuf>,
     /// Optional 9:16 Social / Shorts / TikTok / Reels word-pop karaoke caption style + language.
-    pub social_karaoke: Option<(crate::subtitle::SocialCaptionStyle, crate::languages::TargetLanguage)>,
+    pub social_karaoke: Option<(
+        crate::subtitle::SocialCaptionStyle,
+        crate::languages::TargetLanguage,
+    )>,
 }
 
 /// Losslessly muxes multiple translated subtitle files (`.srt` / `.ass`) with proper ISO-639-2
@@ -842,12 +860,7 @@ pub fn extract_video_thumbnail(
             "-i",
         ])
         .arg(video_path)
-        .args([
-            "-frames:v",
-            "1",
-            "-vf",
-            &format!("scale={w}:-2"),
-        ])
+        .args(["-frames:v", "1", "-vf", &format!("scale={w}:-2")])
         .arg(out_png)
         .status()
         .context("Failed running ffmpeg thumbnail extract")?;
@@ -1028,9 +1041,7 @@ where
     // When rendering a short test clip (e.g. 10s around playhead), slice & shift segments,
     // logos, and masks relative to clip_start_s so burned subtitles/overlays align 1:1!
     let clip_start_s = extra.clip_range_s.map(|(s, _)| s.max(0.0)).unwrap_or(0.0);
-    let clip_dur_s = extra
-        .clip_range_s
-        .map(|(s, e)| (e - s).clamp(1.0, 120.0));
+    let clip_dur_s = extra.clip_range_s.map(|(s, e)| (e - s).clamp(1.0, 120.0));
     let shifted_segments: Vec<TranscriptSegment> = if let Some(dur) = clip_dur_s {
         let s_ms = (clip_start_s * 1000.0).round() as i64;
         let e_ms = ((clip_start_s + dur) * 1000.0).round() as i64;
@@ -1042,7 +1053,8 @@ where
                 let mut c = seg.clone();
                 c.index = i + 1;
                 c.start_ms = (seg.start_ms - s_ms).max(0);
-                c.end_ms = (seg.end_ms - s_ms).clamp(c.start_ms + 100, (dur * 1000.0).round() as i64);
+                c.end_ms =
+                    (seg.end_ms - s_ms).clamp(c.start_ms + 100, (dur * 1000.0).round() as i64);
                 c
             })
             .collect()
@@ -1069,7 +1081,11 @@ where
         prepare_burn_ass_file(
             &shifted_segments,
             track,
-            if clip_dur_s.is_some() { None } else { external_sub_path },
+            if clip_dur_s.is_some() {
+                None
+            } else {
+                external_sub_path
+            },
             apply_style_to_external,
             max_wrap_chars,
             style,
@@ -1127,10 +1143,10 @@ where
         })
         .collect();
 
-    let use_intro = clip_dur_s.is_none()
-        && extra.intro_clip_path.as_ref().is_some_and(|p| p.exists());
-    let use_outro = clip_dur_s.is_none()
-        && extra.outro_clip_path.as_ref().is_some_and(|p| p.exists());
+    let use_intro =
+        clip_dur_s.is_none() && extra.intro_clip_path.as_ref().is_some_and(|p| p.exists());
+    let use_outro =
+        clip_dur_s.is_none() && extra.outro_clip_path.as_ref().is_some_and(|p| p.exists());
 
     let effective_encoder = super::hw_encode::resolve_effective_encoder(encoder);
     let vaapi_dev = if effective_encoder.is_vaapi() {
@@ -1164,14 +1180,24 @@ where
         video_in_idx = next_input_idx;
         next_input_idx += 1;
         if let Some(dur) = clip_dur_s {
-            cmd.args(["-ss", &format!("{clip_start_s:.3}"), "-t", &format!("{dur:.3}")]);
+            cmd.args([
+                "-ss",
+                &format!("{clip_start_s:.3}"),
+                "-t",
+                &format!("{dur:.3}"),
+            ]);
         }
         cmd.arg("-i").arg(media_path);
         audio_in_idx = next_input_idx;
         next_input_idx += 1;
     } else {
         if let Some(dur) = clip_dur_s {
-            cmd.args(["-ss", &format!("{clip_start_s:.3}"), "-t", &format!("{dur:.3}")]);
+            cmd.args([
+                "-ss",
+                &format!("{clip_start_s:.3}"),
+                "-t",
+                &format!("{dur:.3}"),
+            ]);
         }
         cmd.arg("-i").arg(media_path);
         video_in_idx = next_input_idx;
@@ -1221,7 +1247,11 @@ where
     let (mut fc_parts, mut cur_v) = build_blur_masks_filtergraph(&video_in, &shifted_masks, vw, vh);
 
     // Overlay primary + any secondary watermarks with smooth alpha fade-in / fade-out!
-    for (li, ((lg, lasp), &in_idx)) in active_logos.iter().zip(logo_input_indices.iter()).enumerate() {
+    for (li, ((lg, lasp), &in_idx)) in active_logos
+        .iter()
+        .zip(logo_input_indices.iter())
+        .enumerate()
+    {
         let (x, y, w, h) = lg.resolve_rect(vw, vh, *lasp);
         let alpha = (lg.opacity_pct.clamp(10, 100) as f32) / 100.0;
         let rot = lg.rotation_deg.clamp(-180.0, 180.0);
@@ -1300,8 +1330,8 @@ where
 
     // Audio chain (loudness normalization and/or intro+outro concat)
     let needs_audio_reencode = audio_only || extra.normalize_loudness || use_intro || use_outro;
-    let mapped_audio: String;
-    if use_intro || use_outro {
+
+    let mapped_audio: String = if use_intro || use_outro {
         let mut concat_inputs = String::new();
         let mut seg_cnt = 0usize;
         if let Some(ii) = intro_idx {
@@ -1331,20 +1361,27 @@ where
         fc_parts.push(format!(
             "{concat_inputs}concat=n={seg_cnt}:v=1:a=1[vcat][aout];[vcat]null{hw_tail}[vout]"
         ));
-        mapped_audio = "[aout]".to_string();
+        "[aout]".to_string()
     } else if extra.normalize_loudness {
         fc_parts.push(format!("{cur_v}null{hw_tail}[vout]"));
         fc_parts.push(format!(
             "[{audio_in_idx}:a]loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
         ));
-        mapped_audio = "[aout]".to_string();
+        "[aout]".to_string()
     } else {
         fc_parts.push(format!("{cur_v}null{hw_tail}[vout]"));
-        mapped_audio = format!("{audio_in_idx}:a?");
-    }
+        format!("{audio_in_idx}:a?")
+    };
 
     let fc = fc_parts.join(";");
-    cmd.args(["-filter_complex", &fc, "-map", "[vout]", "-map", &mapped_audio]);
+    cmd.args([
+        "-filter_complex",
+        &fc,
+        "-map",
+        "[vout]",
+        "-map",
+        &mapped_audio,
+    ]);
 
     if audio_only {
         cmd.arg("-shortest");
@@ -1588,7 +1625,9 @@ pub fn render_exact_burn_preview_frame(
     cmd.args(["-filter_complex", &fc, "-map", "[vout]", "-frames:v", "1"])
         .arg(&tmp_png);
 
-    let output = cmd.output().context("Failed running ffmpeg preview frame")?;
+    let output = cmd
+        .output()
+        .context("Failed running ffmpeg preview frame")?;
     if remove_tmp {
         let _ = std::fs::remove_file(&tmp_ass);
     }
@@ -1602,4 +1641,3 @@ pub fn render_exact_burn_preview_frame(
     let _ = std::fs::remove_file(&tmp_png);
     Ok((rgba, w, h))
 }
-

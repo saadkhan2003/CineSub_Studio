@@ -13,3 +13,6 @@ path = "src/main.rs"
 anyhow.workspace = true
 clap.workspace = true
 vellum-core = { path = "../vellum-core" }
+
+[lints]
+workspace = true

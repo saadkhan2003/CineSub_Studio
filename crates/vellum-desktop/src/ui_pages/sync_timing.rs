@@ -3,8 +3,8 @@ use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
 use crate::ui::video_scrubber_bar;
 use crate::ui_tools::page_sync_cards;
-use vellum_core::subtitle::format_short_ts;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use vellum_core::subtitle::format_short_ts;
 
 // ─── Page D: Dedicated Sync, Drift & Shot-Change Timing Studio ───────────────
 
@@ -40,7 +40,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                         p,
                         "sync-undo",
                         "↶ Undo",
-                        if can_undo { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if can_undo {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .on_press(|s: &mut State| s.undo()),
                 )
@@ -49,7 +53,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                         p,
                         "sync-redo",
                         "↷ Redo",
-                        if can_redo { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if can_redo {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .on_press(|s: &mut State| s.redo()),
                 )
@@ -57,8 +65,16 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                     ui::button_sm(
                         p,
                         "sync-save-btn",
-                        if s.has_unsaved_changes() { "Save Timing •" } else { "Save Timing" },
-                        if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Outline },
+                        if s.has_unsaved_changes() {
+                            "Save Timing •"
+                        } else {
+                            "Save Timing"
+                        },
+                        if s.has_unsaved_changes() {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Outline
+                        },
                     )
                     .help("Save synced subtitles & project permanently (Ctrl+S)")
                     .on_press(|s: &mut State| {
@@ -70,7 +86,9 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                     }),
                 ),
         )
-        .child(wysiwyg_stage_sized(s, p, "sync-pv", false, false, None, None, 224.0))
+        .child(wysiwyg_stage_sized(
+            s, p, "sync-pv", false, false, None, None, 224.0,
+        ))
         .child(video_scrubber_bar(
             p,
             "syn-scrub",
@@ -104,7 +122,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                         p,
                         "syn-play",
                         if is_playing { "⏸ Pause" } else { "▶ Play" },
-                        if has_media { BtnVariant::Primary } else { BtnVariant::Disabled },
+                        if has_media {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .on_press(|s: &mut State| s.toggle_play()),
                 )
@@ -130,7 +152,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                         "syn-set-in",
                         "In=Vid",
                         "I",
-                        if s.selected_index.is_some() { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if s.selected_index.is_some() {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .px(7.0)
                     .on_press(|s: &mut State| s.set_selected_in_from_playhead()),
@@ -141,7 +167,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                         "syn-set-out",
                         "Out=Vid",
                         "O",
-                        if s.selected_index.is_some() { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if s.selected_index.is_some() {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .px(7.0)
                     .on_press(|s: &mut State| s.set_selected_out_from_playhead()),
@@ -153,7 +183,9 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
 
     if s.segments.is_empty() {
         cue_list = cue_list.child(
@@ -175,7 +207,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
             let start_ms = seg.start_ms;
             let selected = s.selected_index == Some(idx);
             let dur_c = (seg.end_ms - seg.start_ms) as f64 / 1000.0;
-            let cps = if dur_c > 0.05 { seg.text.chars().count() as f64 / dur_c } else { 0.0 };
+            let cps = if dur_c > 0.05 {
+                seg.text.chars().count() as f64 / dur_c
+            } else {
+                0.0
+            };
             let crosses_cut = s
                 .shot_changes_ms
                 .iter()
@@ -190,7 +226,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                         .gap(10.0)
                         .center_y()
                         .cursor(Cursor::Pointer)
-                        .fill(if selected { p.selected } else { Color::TRANSPARENT })
+                        .fill(if selected {
+                            p.selected
+                        } else {
+                            Color::TRANSPARENT
+                        })
                         .hover_fill(if selected { p.selected } else { p.hover })
                         .on_press(move |s: &mut State| s.select_cue_no_seek(idx))
                         .child(
@@ -272,7 +312,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                 .py(9.0)
                 .gap(8.0)
                 .center_y()
-                .child(text("Timecode & Reading Speed Table").font(p.font_h2()).color(p.fg))
+                .child(
+                    text("Timecode & Reading Speed Table")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
                 .child(
                     text("Click cue to select (keeps video position) · Click Seek to jump video")
                         .font(p.font_micro())
@@ -281,7 +325,11 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                 .child(spacer())
                 .child(ui::badge(
                     p,
-                    format!("{} cues · {} cuts", s.segments.len(), s.shot_changes_ms.len()),
+                    format!(
+                        "{} cues · {} cuts",
+                        s.segments.len(),
+                        s.shot_changes_ms.len()
+                    ),
                     BadgeVariant::Info,
                 )),
         )
@@ -296,9 +344,16 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                 .fill(p.muted)
                 .child(el().w(p.sz(34.0)).child(ui::section_label(p, "#")))
                 .child(el().w(p.sz(142.0)).child(ui::section_label(p, "TIMECODE")))
-                .child(el().w(p.sz(126.0)).child(ui::section_label(p, "DUR / SPEED")))
+                .child(
+                    el().w(p.sz(126.0))
+                        .child(ui::section_label(p, "DUR / SPEED")),
+                )
                 .child(el().grow(1.0).child(ui::section_label(p, "SUBTITLE TEXT")))
-                .child(el().w(p.sz(44.0)).center().child(ui::section_label(p, "VID"))),
+                .child(
+                    el().w(p.sz(44.0))
+                        .center()
+                        .child(ui::section_label(p, "VID")),
+                ),
         )
         .child(ui::separator(p))
         .child(cue_list);
@@ -316,7 +371,9 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
         .key("sync-tools-scroll")
         .w(p.sz(416.0))
         .h_full()
-        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
         .child(page_sync_cards(s, p));
 
     row()
@@ -329,4 +386,3 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
         .child(left_col)
         .child(right_col)
 }
-

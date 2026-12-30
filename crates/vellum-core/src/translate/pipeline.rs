@@ -1,8 +1,8 @@
 use super::cache::{
     ContextCue, TranslationMemory, build_lookahead_context, flatten_cue_line,
-    format_compact_payload, format_cue_tag, is_trivial_non_speech, sanitize_pipe_field, normalize_urdu_subtitle,
-    parse_pipe_or_json_combined, parse_pipe_or_json_pairs, split_into_scene_batches,
-    strip_code_fences,
+    format_compact_payload, format_cue_tag, is_trivial_non_speech, normalize_urdu_subtitle,
+    parse_pipe_or_json_combined, parse_pipe_or_json_pairs, sanitize_pipe_field,
+    split_into_scene_batches, strip_code_fences,
 };
 use super::config::{ProofreadScope, TargetLanguage, TranslateConfig};
 use super::transport::{call_llm_batch, prepare_provider};
@@ -325,7 +325,11 @@ where
         let mut batch_pairs = Vec::with_capacity(chunk.len());
         for seg in chunk {
             let tr_now = if let Some(p) = llm_polished.get(&seg.index) {
-                let key = cfg.cache_key(ProofreadScope::Translation, seg.is_music, &pre_clean_source(cfg, &seg.text));
+                let key = cfg.cache_key(
+                    ProofreadScope::Translation,
+                    seg.is_music,
+                    &pre_clean_source(cfg, &seg.text),
+                );
                 tm.put(key, seg.text.clone(), p.clone());
                 batch_pairs.push((seg.index, p.clone()));
                 Some(p.clone())
@@ -368,7 +372,12 @@ pub fn clean_single_cue_ai_output(raw: &str, is_music: bool, target: TargetLangu
     clean_cue_ai_output(raw, is_music, target, 2)
 }
 
-pub(super) fn clean_cue_ai_output(raw: &str, is_music: bool, target: TargetLanguage, max_lines: usize) -> String {
+pub(super) fn clean_cue_ai_output(
+    raw: &str,
+    is_music: bool,
+    target: TargetLanguage,
+    max_lines: usize,
+) -> String {
     let stripped = strip_code_fences(raw).trim();
     // Join substantive response lines without introducing subtitle line breaks.
     let mut cleaned_lines: Vec<String> = Vec::new();
@@ -441,7 +450,11 @@ where
     S: FnMut(&str),
 {
     let Some(target) = segments.get(target_idx) else {
-        bail!("Invalid cue index {} (total cues: {}).", target_idx + 1, segments.len());
+        bail!(
+            "Invalid cue index {} (total cues: {}).",
+            target_idx + 1,
+            segments.len()
+        );
     };
     let mut provider = prepare_provider(cfg)?;
 
@@ -470,7 +483,8 @@ where
 
     let mut payload = String::new();
     if window.len() > 1 {
-        payload.push_str("SURROUNDING SCENE CONTEXT (for continuity only — do NOT output these):\n");
+        payload
+            .push_str("SURROUNDING SCENE CONTEXT (for continuity only — do NOT output these):\n");
         for (i, seg) in segments.iter().enumerate().take(win_end).skip(win_start) {
             if i == target_idx {
                 payload.push_str(&format!(">>> [TARGET CUE #{:02}] <<<\n", i + 1));
@@ -554,12 +568,20 @@ where
         Some(&mut on_status),
     )?;
     let fixed = if cfg.single_line_chars.is_some() {
-        flatten_cue_line(&clean_cue_ai_output(&raw, target.is_music, cfg.target, usize::MAX))
+        flatten_cue_line(&clean_cue_ai_output(
+            &raw,
+            target.is_music,
+            cfg.target,
+            usize::MAX,
+        ))
     } else {
         clean_single_cue_ai_output(&raw, target.is_music, cfg.target)
     };
     if fixed.is_empty() || fixed == "=" {
-        bail!("AI returned an empty subtitle for Cue #{:02}.", target_idx + 1);
+        bail!(
+            "AI returned an empty subtitle for Cue #{:02}.",
+            target_idx + 1
+        );
     }
     Ok((
         fixed,
@@ -1013,17 +1035,26 @@ where
 
         let mut batch_triples = Vec::with_capacity(chunk.len());
         for seg in chunk {
-            let (orig_now, tr_now) = resolved
-                .get(&seg.index)
-                .cloned()
-                .unwrap_or_else(|| (pre_orig.get(&seg.index).cloned().unwrap_or_else(|| seg.text.clone()), String::new()));
+            let (orig_now, tr_now) = resolved.get(&seg.index).cloned().unwrap_or_else(|| {
+                (
+                    pre_orig
+                        .get(&seg.index)
+                        .cloned()
+                        .unwrap_or_else(|| seg.text.clone()),
+                    String::new(),
+                )
+            });
             batch_triples.push((seg.index, orig_now.clone(), tr_now.clone()));
             recent_ctx.push(ContextCue {
                 index: seg.index,
                 music: seg.is_music,
                 speaker: seg.actor.clone(),
                 text: orig_now,
-                translation: if tr_now.is_empty() { None } else { Some(tr_now) },
+                translation: if tr_now.is_empty() {
+                    None
+                } else {
+                    Some(tr_now)
+                },
             });
         }
         if recent_ctx.len() > 4 {
@@ -1047,4 +1078,3 @@ where
     ));
     Ok(all_pairs)
 }
-

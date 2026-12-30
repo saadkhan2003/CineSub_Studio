@@ -5,25 +5,49 @@ pub use modal::shortcuts_modal_overlay;
 
 use crate::settings::StudioLayout;
 use crate::state::{NavPage, SegmentFilter, State};
-use vellum_core::translate::ProofreadScope;
 use rune::{Key, KeyEvent, Tx};
+use vellum_core::translate::ProofreadScope;
 
 /// Actions that users can interactively rebind in Settings → Paths & Shortcuts.
 pub const REBINDABLE_ACTIONS: &[(&str, &str, &str)] = &[
     ("save", "Save Active Subtitles / Settings", "Ctrl+S"),
     ("transcribe", "Start Transcription", "F5"),
-    ("full_auto", "1-Click Full Auto Episode (5 Stages)", "Ctrl+Shift+A"),
-    ("ai_fix_translate", "AI Fix + Translate All Cues", "Ctrl+Shift+X"),
-    ("scout_entities", "AI Scout New Names & Places", "Ctrl+Shift+E"),
+    (
+        "full_auto",
+        "1-Click Full Auto Episode (5 Stages)",
+        "Ctrl+Shift+A",
+    ),
+    (
+        "ai_fix_translate",
+        "AI Fix + Translate All Cues",
+        "Ctrl+Shift+X",
+    ),
+    (
+        "scout_entities",
+        "AI Scout New Names & Places",
+        "Ctrl+Shift+E",
+    ),
     ("single_cue_ai", "AI Fix Single Cue", "Ctrl+Shift+F"),
     ("inline_replace", "Toggle Inline Find & Replace", "Ctrl+H"),
-    ("auto_sync", "Auto-Sync Subtitles to Video Audio", "Ctrl+Alt+S"),
-    ("rescue_gaps", "Rescue All Missing Speech Gaps", "Ctrl+Alt+G"),
+    (
+        "auto_sync",
+        "Auto-Sync Subtitles to Video Audio",
+        "Ctrl+Alt+S",
+    ),
+    (
+        "rescue_gaps",
+        "Rescue All Missing Speech Gaps",
+        "Ctrl+Alt+G",
+    ),
     ("layout_picker", "Open 3×3 Layout Picker", "Ctrl+L"),
     ("quick_split", "Split Cue at Playhead", "S"),
     ("quick_merge", "Merge Cue with Next", "G"),
     ("toggle_theme", "Toggle Dark / Light Theme", "Ctrl+T"),
-    ("test_10s_clip", "Render 10s Test Clip Preview", "Ctrl+Shift+T"),
+    (
+        "test_10s_clip",
+        "Render 10s Test Clip Preview",
+        "Ctrl+Shift+T",
+    ),
     ("burn_mp4", "Render Burn-In MP4", "Ctrl+Shift+B"),
 ];
 
@@ -31,9 +55,17 @@ pub const REBINDABLE_ACTIONS: &[(&str, &str, &str)] = &[
 pub(super) const WAVEFORM_ACTIONS: &[(&str, &str, &str)] = &[
     ("st-undo", "Undo edit", "Ctrl+Z"),
     ("st-redo", "Redo edit", "Ctrl+Y"),
-    ("tl-play-sel", "Play waveform selection or selected cue", "P"),
+    (
+        "tl-play-sel",
+        "Play waveform selection or selected cue",
+        "P",
+    ),
     ("tl-add-cue", "Add cue from selection or playhead", "N"),
-    ("tl-rescue-sel", "Transcribe selection (missing speech rescue)", "Shift+T"),
+    (
+        "tl-rescue-sel",
+        "Transcribe selection (missing speech rescue)",
+        "Shift+T",
+    ),
     ("tr-set-in", "Set cue start to playhead", "I"),
     ("tr-set-out", "Set cue end to playhead", "O"),
     ("tr-loop", "Loop selected cue", "R"),
@@ -48,10 +80,16 @@ pub(super) const WAVEFORM_ACTIONS: &[(&str, &str, &str)] = &[
     ("wf-follow-btn", "Toggle follow playhead", "F"),
     ("wf-snap-btn", "Toggle snap to shot cuts", "X"),
     ("wf-clr-sel", "Clear waveform selection", "Esc"),
-    ("st-toggle-player", "Show or hide the video monitor", "Ctrl+Shift+M"),
+    (
+        "st-toggle-player",
+        "Show or hide the video monitor",
+        "Ctrl+Shift+M",
+    ),
 ];
 
-pub(crate) fn studio_button_shortcut(id: &str) -> Option<(&'static str, &'static str, &'static str)> {
+pub(crate) fn studio_button_shortcut(
+    id: &str,
+) -> Option<(&'static str, &'static str, &'static str)> {
     if let Some(&(_, title, shortcut)) = WAVEFORM_ACTIONS.iter().find(|action| action.0 == id) {
         return Some((title, shortcut, ""));
     }
@@ -77,9 +115,15 @@ pub(crate) fn studio_button_shortcut(id: &str) -> Option<(&'static str, &'static
         "flt-dlg" => ("Show voice cues", "F3", ""),
         "flt-mus" => ("Show music cues", "F4", ""),
         "flt-qc" => ("Show cues with QC issues", "F6", ""),
-        "cue-track-switch" | "mon-track-pills" => ("Cycle original, translated and bilingual tracks", "B", ""),
+        "cue-track-switch" | "mon-track-pills" => {
+            ("Cycle original, translated and bilingual tracks", "B", "")
+        }
         "studio-search" => ("Focus cue search", "Ctrl+F", ""),
-        "studio-find-toggle" => ("Toggle inline Find & Replace bar", "Ctrl+H", "inline_replace"),
+        "studio-find-toggle" => (
+            "Toggle inline Find & Replace bar",
+            "Ctrl+H",
+            "inline_replace",
+        ),
         "st-inline-prev" => ("Previous Find match", "Q", ""),
         "st-inline-next" => ("Next Find match", "W", ""),
         "blk-ai-fix" => ("AI Fix selected cues", "Ctrl+Shift+F", ""),
@@ -99,14 +143,22 @@ pub(crate) fn studio_button_shortcut(id: &str) -> Option<(&'static str, &'static
         "nudge-en-p1" => ("Move cue end forward 100 ms", "Alt+Shift+→", ""),
         "es-fmt-i" | "insp-tag-i" => ("Toggle inline italic", "Ctrl+I", ""),
         "insp-tag-u" => ("Toggle inline underline", "Ctrl+U", ""),
-        "es-ai-fix-cue" | "insp-ai-fix-cue" => ("Open AI Fix for selected cue", "Ctrl+Shift+F", "single_cue_ai"),
+        "es-ai-fix-cue" | "insp-ai-fix-cue" => (
+            "Open AI Fix for selected cue",
+            "Ctrl+Shift+F",
+            "single_cue_ai",
+        ),
         "es-ai-quick" | "insp-ai-quick" => ("Quick Fix selected cue", "Ctrl+Alt+F", ""),
         "es-go-tr" | "insp-go-tr" => ("Open AI Fix and Translate", "Alt+T", ""),
         "st-zm-out" => ("Reduce Studio UI zoom", "Ctrl+−", ""),
         "st-zm-in" => ("Increase Studio UI zoom", "Ctrl++", ""),
         "st-zm-rst" => ("Reset Studio UI zoom", "Ctrl+0", ""),
         "st-theme" => ("Toggle light or dark appearance", "Ctrl+T", "toggle_theme"),
-        "st-shortcuts" => ("Open Keyboard Shortcuts · hold Ctrl anywhere to reveal hints", "F1", ""),
+        "st-shortcuts" => (
+            "Open Keyboard Shortcuts · hold Ctrl anywhere to reveal hints",
+            "F1",
+            "",
+        ),
         _ => return None,
     })
 }
@@ -438,12 +490,10 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     NavPage::Studio
                     | NavPage::SyncTiming
                     | NavPage::EditQc
-                    | NavPage::CompareMerge => {
-                        if !s.segments.is_empty() {
-                            s.export_current(s.settings.output_format);
-                        } else {
-                            s.save_all_changes(s.page.title());
-                        }
+                    | NavPage::CompareMerge
+                        if !s.segments.is_empty() =>
+                    {
+                        s.export_current(s.settings.output_format);
                     }
                     _ => {
                         s.save_all_changes(s.page.title());
@@ -762,4 +812,3 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         NavPage::Settings => page_keys::handle_settings_single_keys(s, ev),
     }
 }
-

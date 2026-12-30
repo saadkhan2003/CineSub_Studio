@@ -1,8 +1,8 @@
 use super::controls::stepper;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
-use vellum_core::edit::CasingMode;
 use rune::{Cursor, El, col, el, row, text, text_input};
+use vellum_core::edit::CasingMode;
 
 pub(crate) struct EditCardSet {
     pub find_replace: El,
@@ -36,8 +36,15 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
                 .child(if find_has_q {
                     ui::badge(
                         p,
-                        format!("{find_matches_n} match{}", if find_matches_n == 1 { "" } else { "es" }),
-                        if find_matches_n > 0 { BadgeVariant::Accent } else { BadgeVariant::Warning },
+                        format!(
+                            "{find_matches_n} match{}",
+                            if find_matches_n == 1 { "" } else { "es" }
+                        ),
+                        if find_matches_n > 0 {
+                            BadgeVariant::Accent
+                        } else {
+                            BadgeVariant::Warning
+                        },
                     )
                 } else {
                     el()
@@ -51,7 +58,10 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
                     text_input(&s.find_input, p.font_small())
                         .key("tl-find-in")
                         .label("Find pattern")
-                        .placeholder(if s.find_regex { "Regex..." } else { "Find..." }, p.fg_muted)
+                        .placeholder(
+                            if s.find_regex { "Regex..." } else { "Find..." },
+                            p.fg_muted,
+                        )
                         .color(p.fg)
                         .grow(1.0)
                         .h(p.sz(29.0))
@@ -89,7 +99,11 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
                         p,
                         "tl-find-re",
                         ".*",
-                        if s.find_regex { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                        if s.find_regex {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Outline
+                        },
                     )
                     .on_press(|s: &mut State| s.find_regex = !s.find_regex),
                 )
@@ -98,7 +112,11 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
                         p,
                         "tl-find-case",
                         "Aa",
-                        if s.find_case_sensitive { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                        if s.find_case_sensitive {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Outline
+                        },
                     )
                     .on_press(|s: &mut State| s.find_case_sensitive = !s.find_case_sensitive),
                 )
@@ -107,16 +125,26 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
                         p,
                         "tl-find-tr",
                         "+Trans",
-                        if s.replace_in_translations { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                        if s.replace_in_translations {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Outline
+                        },
                     )
-                    .on_press(|s: &mut State| s.replace_in_translations = !s.replace_in_translations),
+                    .on_press(|s: &mut State| {
+                        s.replace_in_translations = !s.replace_in_translations
+                    }),
                 )
                 .child(
                     ui::button_sm(
                         p,
                         "tl-replace-all",
                         "Replace All",
-                        if has_cues { BtnVariant::Primary } else { BtnVariant::Disabled },
+                        if has_cues {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .grow(1.0)
                     .on_press(|s: &mut State| s.apply_find_replace()),
@@ -144,7 +172,11 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
                             p,
                             "tl-run-multi",
                             "Run Batch",
-                            if has_cues { BtnVariant::AccentSoft } else { BtnVariant::Disabled },
+                            if has_cues {
+                                BtnVariant::AccentSoft
+                            } else {
+                                BtnVariant::Disabled
+                            },
                         )
                         .on_press(|s: &mut State| s.apply_multiple_replace()),
                     ),
@@ -378,7 +410,11 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
                 .w_full()
                 .center_y()
                 .justify_between()
-                .child(text("File Join / Split & Undo History").font(p.font_h2()).color(p.fg))
+                .child(
+                    text("File Join / Split & Undo History")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
                 .child(ui::badge(
                     p,
                     format!("{} steps", s.undo_stack.len()),
@@ -390,9 +426,14 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
                 .w_full()
                 .gap(6.0)
                 .child(
-                    ui::button_sm(p, "tl-append", "+ Append Subtitle File", BtnVariant::Outline)
-                        .grow(1.0)
-                        .on_press(|s: &mut State| s.start_append_subtitle_picker()),
+                    ui::button_sm(
+                        p,
+                        "tl-append",
+                        "+ Append Subtitle File",
+                        BtnVariant::Outline,
+                    )
+                    .grow(1.0)
+                    .on_press(|s: &mut State| s.start_append_subtitle_picker()),
                 )
                 .child(
                     ui::button_sm(p, "tl-split-file", "Split File @ Cue", v_act)
@@ -409,4 +450,3 @@ pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
         files_history: files_hist_card,
     }
 }
-

@@ -173,7 +173,12 @@ impl LogoOverlayConfig {
 
     /// Single source of truth for exact `(x, y, w, h)` on a `(video_w, video_h)` frame.
     /// Used identically by the live Rune 16:9 Monitor preview AND FFmpeg burn-in!
-    pub fn resolve_rect(&self, video_w: u32, video_h: u32, logo_aspect: f32) -> (i32, i32, u32, u32) {
+    pub fn resolve_rect(
+        &self,
+        video_w: u32,
+        video_h: u32,
+        logo_aspect: f32,
+    ) -> (i32, i32, u32, u32) {
         let vw = video_w.max(160);
         let vh = video_h.max(90);
         let aspect = if logo_aspect.is_finite() && logo_aspect > 0.05 {
@@ -209,22 +214,24 @@ impl LogoOverlayConfig {
         let (x, y) = match self.placement_mode {
             LogoPlacementMode::Anchor => {
                 let bx = match self.position {
-                    LogoPosition::TopLeft | LogoPosition::MiddleLeft | LogoPosition::BottomLeft => m,
+                    LogoPosition::TopLeft | LogoPosition::MiddleLeft | LogoPosition::BottomLeft => {
+                        m
+                    }
                     LogoPosition::TopCenter | LogoPosition::Center | LogoPosition::BottomCenter => {
                         (vw_i - w_i) / 2
                     }
-                    LogoPosition::TopRight | LogoPosition::MiddleRight | LogoPosition::BottomRight => {
-                        vw_i - w_i - m
-                    }
+                    LogoPosition::TopRight
+                    | LogoPosition::MiddleRight
+                    | LogoPosition::BottomRight => vw_i - w_i - m,
                 };
                 let by = match self.position {
                     LogoPosition::TopLeft | LogoPosition::TopCenter | LogoPosition::TopRight => m,
                     LogoPosition::MiddleLeft | LogoPosition::Center | LogoPosition::MiddleRight => {
                         (vh_i - h_i) / 2
                     }
-                    LogoPosition::BottomLeft | LogoPosition::BottomCenter | LogoPosition::BottomRight => {
-                        vh_i - h_i - m
-                    }
+                    LogoPosition::BottomLeft
+                    | LogoPosition::BottomCenter
+                    | LogoPosition::BottomRight => vh_i - h_i - m,
                 };
                 (bx + self.offset_x_px, by + self.offset_y_px)
             }
@@ -577,7 +584,11 @@ impl VideoBlurMask {
             .keyframes
             .iter()
             .filter(|kf| kf.time_s <= t_s + 0.001)
-            .max_by(|a, b| a.time_s.partial_cmp(&b.time_s).unwrap_or(std::cmp::Ordering::Equal))
+            .max_by(|a, b| {
+                a.time_s
+                    .partial_cmp(&b.time_s)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .map(|kf| (kf.x_px, kf.y_px))
             .unwrap_or((self.x_px, self.y_px));
         ((rx.clamp(0, max_x)) & !1, (ry.clamp(0, max_y)) & !1, w, h)
@@ -655,7 +666,7 @@ pub fn build_blur_masks_filtergraph(
         let sigma = mask.blur_strength.clamp(2, 60);
         let max_r = (w.min(h) / 2).saturating_sub(1);
         let radius = mask.corner_radius.min(max_r);
-        let feather = mask.feather_px.min(48).min((w.min(h) / 3).max(0));
+        let feather = mask.feather_px.min(48).min(w.min(h) / 3);
         let mask_op = (mask.mask_opacity_pct.clamp(10, 100) as f32) / 100.0;
 
         let enable_expr = match (mask.start_sec, mask.end_sec) {
@@ -697,13 +708,12 @@ pub fn build_blur_masks_filtergraph(
                     "area"
                 };
                 // Premiere Pro "Sharp Colors": ON = hard neighbor pixels, OFF (or SoftBlend) = smooth bilinear
-                let up_flags = if !mask.sharp_colors
-                    || mask.mosaic_quality == MosaicQuality::SoftBlend
-                {
-                    "bilinear"
-                } else {
-                    "neighbor"
-                };
+                let up_flags =
+                    if !mask.sharp_colors || mask.mosaic_quality == MosaicQuality::SoftBlend {
+                        "bilinear"
+                    } else {
+                        "neighbor"
+                    };
 
                 if mask.mosaic_quality == MosaicQuality::Diamond {
                     // 45° diagonal diamond crystal mosaic: scale down -> rotate 45° -> scale back -> counter-rotate
@@ -787,13 +797,17 @@ pub fn build_blur_masks_filtergraph(
         if mask.fade_in_ms > 0 {
             let st = mask.start_sec.unwrap_or(0.0).max(0.0);
             let d = (mask.fade_in_ms as f64) / 1000.0;
-            fx.push_str(&format!(",format=rgba,fade=t=in:st={st:.3}:d={d:.3}:alpha=1"));
+            fx.push_str(&format!(
+                ",format=rgba,fade=t=in:st={st:.3}:d={d:.3}:alpha=1"
+            ));
         }
         if mask.fade_out_ms > 0 {
             if let Some(en) = mask.end_sec.filter(|&e| e > 0.0) {
                 let d = (mask.fade_out_ms as f64) / 1000.0;
                 let fo_st = (en - d).max(0.0);
-                fx.push_str(&format!(",format=rgba,fade=t=out:st={fo_st:.3}:d={d:.3}:alpha=1"));
+                fx.push_str(&format!(
+                    ",format=rgba,fade=t=out:st={fo_st:.3}:d={d:.3}:alpha=1"
+                ));
             }
         }
 
@@ -802,7 +816,11 @@ pub fn build_blur_masks_filtergraph(
             (x.to_string(), y.to_string())
         } else {
             let mut kfs = mask.keyframes.clone();
-            kfs.sort_by(|a, b| a.time_s.partial_cmp(&b.time_s).unwrap_or(std::cmp::Ordering::Equal));
+            kfs.sort_by(|a, b| {
+                a.time_s
+                    .partial_cmp(&b.time_s)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
             let vw_e = (vw.max(64)) & !1;
             let vh_e = (vh.max(64)) & !1;
             let max_x = (vw_e - w) as i32;
@@ -818,8 +836,7 @@ pub fn build_blur_masks_filtergraph(
             (format!("'{ex}'"), format!("'{ey}'"))
         };
 
-        let needs_alpha_mask =
-            mask.mask_shape == MaskShape::Ellipse || radius >= 2 || feather >= 2;
+        let needs_alpha_mask = mask.mask_shape == MaskShape::Ellipse || radius >= 2 || feather >= 2;
         if needs_alpha_mask {
             // Compute anti-aliased Ellipse / Rounded-Rect / Feathered alpha mask ONCE and loop it
             // (`loop=-1:size=1:start=0`) so 2.5-hour renders stay full-speed with zero per-frame geq overhead!
@@ -834,9 +851,7 @@ pub fn build_blur_masks_filtergraph(
                     let rx = ((w / 2).saturating_sub(inset)).max(4);
                     let ry = ((h / 2).saturating_sub(inset)).max(4);
                     let r_scale = rx.min(ry).max(2);
-                    format!(
-                        "clip((1-hypot((X-W/2)/{rx},(Y-H/2)/{ry}))*{r_scale}*255,0,255)"
-                    )
+                    format!("clip((1-hypot((X-W/2)/{rx},(Y-H/2)/{ry}))*{r_scale}*255,0,255)")
                 }
                 MaskShape::Rectangle => {
                     let iw = w.saturating_sub(inset * 2).max(4);
@@ -1012,8 +1027,11 @@ pub fn decode_image_rgba(path: &Path, max_dim: u32) -> Result<(u32, u32, Vec<u8>
 
     let expected = (w as usize) * (h as usize) * 4;
     if !out.status.success() || out.stdout.len() != expected {
-        bail!("Image decode size mismatch ({} vs {})", out.stdout.len(), expected);
+        bail!(
+            "Image decode size mismatch ({} vs {})",
+            out.stdout.len(),
+            expected
+        );
     }
     Ok((w, h, out.stdout))
 }
-

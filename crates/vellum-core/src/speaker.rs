@@ -147,10 +147,7 @@ pub fn estimate_frame_pitch_hz(frame: &[f32], sample_rate: f32) -> Option<f32> {
 
 /// Classifies a single subtitle cue's audio slice (`16 kHz` mono PCM `f32`) into Male/Female
 /// using the median pitch across up to 14 evenly spaced voiced frames.
-pub fn classify_cue_pcm_gender(
-    pcm: &[f32],
-    sample_rate: f32,
-) -> Option<(DetectedGender, f32)> {
+pub fn classify_cue_pcm_gender(pcm: &[f32], sample_rate: f32) -> Option<(DetectedGender, f32)> {
     const FRAME_LEN: usize = 512; // 32ms @ 16kHz
     if pcm.len() < FRAME_LEN {
         return None;
@@ -212,23 +209,9 @@ pub fn detect_voice_genders_for_segments(
 
     // Decode mono 16 kHz 16-bit PCM via FFmpeg in one fast streaming pass
     let out = Command::new(crate::downloads::resolve_ffmpeg_bin())
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-i",
-        ])
+        .args(["-hide_banner", "-loglevel", "error", "-i"])
         .arg(audio_src)
-        .args([
-            "-vn",
-            "-ac",
-            "1",
-            "-ar",
-            "16000",
-            "-f",
-            "s16le",
-            "pipe:1",
-        ])
+        .args(["-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
@@ -236,12 +219,17 @@ pub fn detect_voice_genders_for_segments(
 
     if !out.status.success() || out.stdout.len() < 1024 {
         let err = String::from_utf8_lossy(&out.stderr);
-        bail!("Could not decode audio for voice gender detection: {}", err.trim());
+        bail!(
+            "Could not decode audio for voice gender detection: {}",
+            err.trim()
+        );
     }
 
     let pcm: Vec<f32> = out
         .stdout
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
         .collect();
 
@@ -577,7 +565,13 @@ pub fn cluster_voice_embeddings(
             for (s, v) in self.sum_vec.iter_mut().zip(emb.vec.iter()) {
                 *s += *v;
             }
-            let norm = self.sum_vec.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+            let norm = self
+                .sum_vec
+                .iter()
+                .map(|v| v * v)
+                .sum::<f32>()
+                .sqrt()
+                .max(1e-6);
             for (c, s) in self.centroid.iter_mut().zip(self.sum_vec.iter()) {
                 *c = *s / norm;
             }
@@ -665,14 +659,16 @@ pub fn cluster_voice_embeddings(
     }
 
     // Sort clusters by cue count descending so Speaker 1 is the lead character!
-    clusters.sort_by(|a, b| b.members.len().cmp(&a.members.len()));
+    clusters.sort_by_key(|c| std::cmp::Reverse(c.members.len()));
 
     clusters
         .into_iter()
         .enumerate()
         .map(|(i, cl)| {
             let gender = cl.gender();
-            let suffix = gender.map(|g| format!(" {}", g.tag_suffix())).unwrap_or_default();
+            let suffix = gender
+                .map(|g| format!(" {}", g.tag_suffix()))
+                .unwrap_or_default();
             let label = format!("Speaker {}{suffix}", i + 1);
             let cue_indices = cl.members.iter().map(|&mi| items[mi].0).collect();
             let avg_hz = if cl.hz_cnt > 0 {
@@ -726,12 +722,17 @@ pub fn diarize_speakers_for_segments(
 
     if !out.status.success() || out.stdout.len() < 1024 {
         let err = String::from_utf8_lossy(&out.stderr);
-        bail!("Could not decode audio for speaker diarization: {}", err.trim());
+        bail!(
+            "Could not decode audio for speaker diarization: {}",
+            err.trim()
+        );
     }
 
     let pcm: Vec<f32> = out
         .stdout
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
         .collect();
 
@@ -812,7 +813,12 @@ pub fn rename_speaker_in_segments(
 pub fn summarize_speakers(segments: &[TranscriptSegment]) -> Vec<SpeakerCluster> {
     let mut map: HashMap<String, Vec<usize>> = HashMap::new();
     for seg in segments {
-        if let Some(actor) = seg.actor.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        if let Some(actor) = seg
+            .actor
+            .as_deref()
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+        {
             map.entry(actor.to_string()).or_default().push(seg.index);
         }
     }
@@ -891,15 +897,22 @@ mod tests {
     #[test]
     fn test_speaker_diarization_clustering_rename_and_color_tags() {
         // Two distinct speakers: Deep Male (105 Hz, dark formant 650 Hz) vs Female (235 Hz, bright formant 2400 Hz)
-        let v1_a = extract_voice_embedding(&synth_formant_voice(105.0, 650.0, 16000.0, 0.8), 16000.0)
-            .expect("v1_a");
-        let v1_b = extract_voice_embedding(&synth_formant_voice(108.0, 680.0, 16000.0, 0.8), 16000.0)
-            .expect("v1_b");
-        let v2_a = extract_voice_embedding(&synth_formant_voice(235.0, 2400.0, 16000.0, 0.8), 16000.0)
-            .expect("v2_a");
+        let v1_a =
+            extract_voice_embedding(&synth_formant_voice(105.0, 650.0, 16000.0, 0.8), 16000.0)
+                .expect("v1_a");
+        let v1_b =
+            extract_voice_embedding(&synth_formant_voice(108.0, 680.0, 16000.0, 0.8), 16000.0)
+                .expect("v1_b");
+        let v2_a =
+            extract_voice_embedding(&synth_formant_voice(235.0, 2400.0, 16000.0, 0.8), 16000.0)
+                .expect("v2_a");
 
         let clusters = cluster_voice_embeddings(&[(1, v1_a), (2, v2_a), (3, v1_b)], 8, 0.82);
-        assert_eq!(clusters.len(), 2, "expected 2 distinct speaker clusters, got {clusters:?}");
+        assert_eq!(
+            clusters.len(),
+            2,
+            "expected 2 distinct speaker clusters, got {clusters:?}"
+        );
         assert_eq!(clusters[0].cue_indices, vec![1, 3]);
         assert_eq!(clusters[0].gender, Some(DetectedGender::Male));
         assert_eq!(clusters[1].cue_indices, vec![2]);

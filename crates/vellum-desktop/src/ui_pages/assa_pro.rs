@@ -41,7 +41,10 @@ pub(super) fn custom_preview_sample_bar(s: &State, p: &Palette) -> El {
             text_input(&s.ass_sample_text_input, p.font_small())
                 .key("as-sample-txt")
                 .label("Preview Text")
-                .placeholder("Type custom test text (Urdu, RTL, 2-line, long sentence)...", p.fg_muted)
+                .placeholder(
+                    "Type custom test text (Urdu, RTL, 2-line, long sentence)...",
+                    p.fg_muted,
+                )
                 .color(p.fg)
                 .grow(1.0)
                 .h(p.sz(28.0))
@@ -108,14 +111,21 @@ pub(super) fn ass_code_inspector_card(s: &State, p: &Palette, style: &AssStyleCo
                 .w_full()
                 .center_y()
                 .gap(6.0)
-                .child(text("Generated [V4+ Styles] Definition").font(p.font_h2()).color(p.fg))
+                .child(
+                    text("Generated [V4+ Styles] Definition")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
                 .child(spacer())
                 .child(
-                    ui::button_sm(p, "as-copy-code", "Copy .ASS", BtnVariant::Outline)
-                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    ui::button_sm(p, "as-copy-code", "Copy .ASS", BtnVariant::Outline).on_press(
+                        move |s: &mut State, tx: &mut rune::Tx| {
                             tx.copy(code_copy.clone());
-                            s.toast = Some("Copied generated [V4+ Styles] line to clipboard.".to_string());
-                        }),
+                            s.toast = Some(
+                                "Copied generated [V4+ Styles] line to clipboard.".to_string(),
+                            );
+                        },
+                    ),
                 ),
         )
         .child(
@@ -151,7 +161,11 @@ pub(super) fn card_3d_transform_and_case(s: &State, p: &Palette, style: &AssStyl
                 p,
                 format!("as-case-{}", tf.label()),
                 tf.label(),
-                if active { BtnVariant::Primary } else { BtnVariant::Outline },
+                if active {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .grow(1.0)
             .help("Non-destructive visual case transform applied at render/export time")
@@ -171,13 +185,21 @@ pub(super) fn card_3d_transform_and_case(s: &State, p: &Palette, style: &AssStyl
                 .w_full()
                 .center_y()
                 .justify_between()
-                .child(text("3D Perspective, Slant & Case Transform").font(p.font_h2()).color(p.fg))
+                .child(
+                    text("3D Perspective, Slant & Case Transform")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
                 .child(
                     ui::button_sm(
                         p,
                         "as-3d-reset",
                         "Reset 3D",
-                        if has_3d { BtnVariant::Outline } else { BtnVariant::Disabled },
+                        if has_3d {
+                            BtnVariant::Outline
+                        } else {
+                            BtnVariant::Disabled
+                        },
                     )
                     .px(8.0)
                     .on_press(|s: &mut State| {
@@ -192,7 +214,10 @@ pub(super) fn card_3d_transform_and_case(s: &State, p: &Palette, style: &AssStyl
                     }),
                 ),
         )
-        .child(ui::section_label(p, "TEXT CASE TRANSFORM (NON-DESTRUCTIVE)"))
+        .child(ui::section_label(
+            p,
+            "TEXT CASE TRANSFORM (NON-DESTRUCTIVE)",
+        ))
         .child(case_row)
         .child(ui::inspector_row(
             p,
@@ -201,8 +226,28 @@ pub(super) fn card_3d_transform_and_case(s: &State, p: &Palette, style: &AssStyl
             "Perspective pitch & yaw (\\frx & \\fry)",
             row()
                 .gap(6.0)
-                .child(pro_control!(s, p, style, "as-frx-st", "3D Tilt X", "X°", tilt_x, TILT, 1.0))
-                .child(pro_control!(s, p, style, "as-fry-st", "3D Tilt Y", "Y°", tilt_y, TILT, 1.0)),
+                .child(pro_control!(
+                    s,
+                    p,
+                    style,
+                    "as-frx-st",
+                    "3D Tilt X",
+                    "X°",
+                    tilt_x,
+                    TILT,
+                    1.0
+                ))
+                .child(pro_control!(
+                    s,
+                    p,
+                    style,
+                    "as-fry-st",
+                    "3D Tilt Y",
+                    "Y°",
+                    tilt_y,
+                    TILT,
+                    1.0
+                )),
         ))
         .child(ui::inspector_row(
             p,
@@ -211,8 +256,28 @@ pub(super) fn card_3d_transform_and_case(s: &State, p: &Palette, style: &AssStyl
             "Faux-italic slant even on Nastaleeq / Regular fonts (\\fax & \\fay)",
             row()
                 .gap(6.0)
-                .child(pro_control!(s, p, style, "as-fax-st", "Horizontal Slant", "X", shear_x, SHEAR, 0.02))
-                .child(pro_control!(s, p, style, "as-fay-st", "Vertical Shear", "Y", shear_y, SHEAR, 0.02)),
+                .child(pro_control!(
+                    s,
+                    p,
+                    style,
+                    "as-fax-st",
+                    "Horizontal Slant",
+                    "X",
+                    shear_x,
+                    SHEAR,
+                    0.02
+                ))
+                .child(pro_control!(
+                    s,
+                    p,
+                    style,
+                    "as-fay-st",
+                    "Vertical Shear",
+                    "Y",
+                    shear_y,
+                    SHEAR,
+                    0.02
+                )),
         ))
 }
 
@@ -340,7 +405,11 @@ pub(super) fn card_motion_and_karaoke(
                     p,
                     format!("as-fx-{}", fx.label()),
                     fx.label(),
-                    if active { BtnVariant::Primary } else { BtnVariant::Outline },
+                    if active {
+                        BtnVariant::Primary
+                    } else {
+                        BtnVariant::Outline
+                    },
                 )
                 .grow(1.0)
                 .on_press(move |s: &mut State| {
@@ -361,7 +430,11 @@ pub(super) fn card_motion_and_karaoke(
                 .w_full()
                 .center_y()
                 .justify_between()
-                .child(text("Motion Effects, Timing & Karaoke").font(p.font_h2()).color(p.fg))
+                .child(
+                    text("Motion Effects, Timing & Karaoke")
+                        .font(p.font_h2())
+                        .color(p.fg),
+                )
                 .child(ui::badge(p, style.effect.label(), BadgeVariant::Accent)),
         )
         .child(fx_grid)
@@ -372,15 +445,45 @@ pub(super) fn card_motion_and_karaoke(
             "Transition timing in milliseconds (\\fad)",
             row()
                 .gap(6.0)
-                .child(pro_control!(s, p, style, "as-fin-st", "Fade In", "ms", fade_in_ms, FADE_MS, 20.0))
-                .child(pro_control!(s, p, style, "as-fout-st", "Fade Out", "ms", fade_out_ms, FADE_MS, 20.0)),
+                .child(pro_control!(
+                    s,
+                    p,
+                    style,
+                    "as-fin-st",
+                    "Fade In",
+                    "ms",
+                    fade_in_ms,
+                    FADE_MS,
+                    20.0
+                ))
+                .child(pro_control!(
+                    s,
+                    p,
+                    style,
+                    "as-fout-st",
+                    "Fade Out",
+                    "ms",
+                    fade_out_ms,
+                    FADE_MS,
+                    20.0
+                )),
         ))
         .child(ui::inspector_row(
             p,
             "as-edge-be",
             "Edge Anti-Alias Softness",
             "ASS \\be border softening passes (great for clean Anime/Broadcast edges)",
-            pro_control!(s, p, style, "as-be-st", "Edge Blur", "be", edge_blur, EDGE_BLUR, 1.0),
+            pro_control!(
+                s,
+                p,
+                style,
+                "as-be-st",
+                "Edge Blur",
+                "be",
+                edge_blur,
+                EDGE_BLUR,
+                1.0
+            ),
         ));
 
     if style.effect == AssEffect::Karaoke {
@@ -405,28 +508,40 @@ pub(super) fn card_motion_and_karaoke(
                                             p,
                                             "as-kar-kf",
                                             "Smooth Sweep (\\kf)",
-                                            if style.karaoke_smooth { BtnVariant::Primary } else { BtnVariant::Outline },
+                                            if style.karaoke_smooth {
+                                                BtnVariant::Primary
+                                            } else {
+                                                BtnVariant::Outline
+                                            },
                                         )
                                         .grow(1.0)
-                                        .on_press(|s: &mut State| {
-                                            s.settings.ass_style.karaoke_smooth = true;
-                                            s.settings_dirty = true;
-                                            s.mark_project_unsaved();
-                                        }),
+                                        .on_press(
+                                            |s: &mut State| {
+                                                s.settings.ass_style.karaoke_smooth = true;
+                                                s.settings_dirty = true;
+                                                s.mark_project_unsaved();
+                                            },
+                                        ),
                                     )
                                     .child(
                                         ui::button_sm(
                                             p,
                                             "as-kar-k",
                                             "Word Jump (\\k)",
-                                            if !style.karaoke_smooth { BtnVariant::Primary } else { BtnVariant::Outline },
+                                            if !style.karaoke_smooth {
+                                                BtnVariant::Primary
+                                            } else {
+                                                BtnVariant::Outline
+                                            },
                                         )
                                         .grow(1.0)
-                                        .on_press(|s: &mut State| {
-                                            s.settings.ass_style.karaoke_smooth = false;
-                                            s.settings_dirty = true;
-                                            s.mark_project_unsaved();
-                                        }),
+                                        .on_press(
+                                            |s: &mut State| {
+                                                s.settings.ass_style.karaoke_smooth = false;
+                                                s.settings_dirty = true;
+                                                s.mark_project_unsaved();
+                                            },
+                                        ),
                                     ),
                             ),
                     )
@@ -444,7 +559,12 @@ pub(super) fn card_motion_and_karaoke(
                 s.ass_color_target
                     .filter(|t| *t == AssColorTarget::KaraokeSecondary)
                     .map_or_else(rune::el, |target| {
-                        color_picker(p, target, style.resolved_karaoke_secondary_rgb(), s.ass_color_hue)
+                        color_picker(
+                            p,
+                            target,
+                            style.resolved_karaoke_secondary_rgb(),
+                            s.ass_color_hue,
+                        )
                     }),
             );
     }

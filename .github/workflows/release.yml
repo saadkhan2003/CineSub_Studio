@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -43,6 +45,7 @@ jobs:
           curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /tmp/appimagetool
           sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+          sudo ln -sf /usr/bin/gpg /usr/local/bin/gpg2
       - name: Import optional GPG signing key
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -175,6 +178,10 @@ jobs:
           Copy-Item "$env:CARGO_TARGET_DIR\dist\vellum.exe" "$stage\"
           Copy-Item "$env:CARGO_TARGET_DIR\dist\vellum-cli.exe" "$stage\"
           Copy-Item -Recurse assets\* "$stage\assets\"
+          New-Item -ItemType Directory -Force "$stage\docs" | Out-Null
+          foreach ($doc in @("LICENSE", "EULA.md", "PRIVACY.md", "SECURITY.md", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_CRATES.md")) {
+            if (Test-Path $doc) { Copy-Item $doc "$stage\docs\" }
+          }
 
           # Optional commercial Authenticode code signing (activates automatically when secrets are set)
           $pfxPath = $null
@@ -244,6 +251,10 @@ jobs:
           cp target/dist/vellum-cli "$APP/Contents/MacOS/vellum-cli"
           chmod +x "$APP/Contents/MacOS/vellum" "$APP/Contents/MacOS/vellum-cli"
           cp -r assets/* "$APP/Contents/Resources/assets/"
+          mkdir -p "$APP/Contents/Resources/docs"
+          for doc in LICENSE EULA.md PRIVACY.md SECURITY.md THIRD_PARTY_NOTICES.md THIRD_PARTY_CRATES.md; do
+            [ -f "$doc" ] && cp "$doc" "$APP/Contents/Resources/docs/"
+          done
 
           # Build crisp Apple .icns bundle from 1024px master PNG
           ICONSET="$(mktemp -d)/AppIcon.iconset"
@@ -352,6 +363,24 @@ jobs:
           fi
           cat artifacts/SHA256SUMS
           cat artifacts/latest.json
+      - name: Sign release integrity metadata (Ed25519)
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::UPDATE_SIGNING_KEY secret is required to sign update manifests"
+            exit 1
+          fi
+          echo "$UPDATE_SIGNING_KEY" | base64 -d > /tmp/update-signing-key.pem
+          chmod 600 /tmp/update-signing-key.pem
+          for file in artifacts/SHA256SUMS artifacts/latest.json; do
+            openssl pkeyutl -sign -rawin -inkey /tmp/update-signing-key.pem -in "$file" -out "$file.raw.sig"
+            base64 -w0 "$file.raw.sig" > "$file.sig"
+            echo >> "$file.sig"
+            rm -f "$file.raw.sig"
+          done
+          rm -f /tmp/update-signing-key.pem
+          ls -l artifacts/SHA256SUMS.sig artifacts/latest.json.sig
       - name: Extract release notes from CHANGELOG.md
         run: |
           python3 - <<'PY'
@@ -369,8 +398,21 @@ jobs:
           body += "- **Windows x64:** Setup installer and portable ZIP.\n"
           body += "- **macOS Apple Silicon:** DMG.\n"
           body += f"\nSee the [installation and upgrade guide]({guide}) and verify your download with `SHA256SUMS`."
+          body += "\n\n### Verification\n"
+          body += "- `SHA256SUMS` and `latest.json` are signed with the Vellum Ed25519 release key (`SHA256SUMS.sig`, `latest.json.sig`); the app verifies these signatures before offering an update.\n"
+          body += "- The Debian package and `SHA256SUMS` are GPG-signed (`*.deb.asc`, `SHA256SUMS.asc`). See `docs/RELEASE_VERIFICATION.md`.\n"
           out.write_text(body + "\n", encoding="utf-8")
           PY
+      - name: Attest release artifacts (SLSA provenance)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            artifacts/*.deb
+            artifacts/*.AppImage
+            artifacts/*.tar.gz
+            artifacts/*.exe
+            artifacts/*.zip
+            artifacts/*.dmg
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -387,4 +429,6 @@ jobs:
             artifacts/*.dmg
             artifacts/SHA256SUMS
             artifacts/SHA256SUMS.asc
+            artifacts/SHA256SUMS.sig
             artifacts/latest.json
+            artifacts/latest.json.sig

@@ -58,7 +58,9 @@ impl ProviderPreset {
             Self::AntigravityAcp => "antigravity-acp",
             Self::CodexCli => "codex-app-server",
             Self::OllamaLocal => "http://localhost:11434/v1/chat/completions",
-            Self::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            Self::Gemini => {
+                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+            }
             Self::OpenAI => "https://api.openai.com/v1/chat/completions",
             Self::Groq => "https://api.groq.com/openai/v1/chat/completions",
             Self::OpenRouter => "https://openrouter.ai/api/v1/chat/completions",
@@ -99,7 +101,6 @@ impl ProviderPreset {
             _ => None,
         }
     }
-
 }
 
 /// Detects whether an endpoint targets an official local JSON-RPC agent protocol
@@ -108,11 +109,7 @@ pub fn detect_agent_protocol(endpoint: &str) -> Option<AgentProtocolKind> {
     let e = endpoint.trim().to_ascii_lowercase();
     if e == "opencode-acp" || e == "opencode" || e.ends_with("/opencode") {
         Some(AgentProtocolKind::OpenCodeAcp)
-    } else if e == "antigravity-acp"
-        || e == "agy-acp"
-        || e == "agy"
-        || e.ends_with("/agy")
-    {
+    } else if e == "antigravity-acp" || e == "agy-acp" || e == "agy" || e.ends_with("/agy") {
         Some(AgentProtocolKind::AntigravityAcp)
     } else if e == "codex-app-server"
         || e == "codex-acp"
@@ -263,12 +260,9 @@ pub fn discover_provider_models(
         req = req.header("Authorization", &format!("Bearer {key}"));
     }
 
-    let mut resp = req.call().map_err(|e| {
-        anyhow::anyhow!(
-            "Could not load models from {}: {e}",
-            models_url
-        )
-    })?;
+    let mut resp = req
+        .call()
+        .map_err(|e| anyhow::anyhow!("Could not load models from {}: {e}", models_url))?;
     let val: serde_json::Value = resp
         .body_mut()
         .read_json()
@@ -324,7 +318,7 @@ pub fn discover_provider_models(
     }
 
     let mut deduped = dedupe_models(out);
-    deduped.sort_by(|a, b| a.id.to_ascii_lowercase().cmp(&b.id.to_ascii_lowercase()));
+    deduped.sort_by_key(|a| a.id.to_ascii_lowercase());
     Ok(deduped)
 }
 
@@ -346,7 +340,6 @@ impl ProofreadScope {
             Self::OriginalAndTranslate => "AI Fix Original + Translate",
         }
     }
-
 }
 
 #[derive(Clone, Debug)]
@@ -395,7 +388,9 @@ impl TranslateConfig {
     pub(super) fn cache_key(&self, scope: ProofreadScope, is_music: bool, source: &str) -> String {
         let normal = TranslationMemory::make_key(self.series, self.target, is_music, source);
         match (scope, self.single_line_chars) {
-            (ProofreadScope::OriginalAndTranslate, Some(chars)) => format!("combined|one-line-{chars}|{normal}"),
+            (ProofreadScope::OriginalAndTranslate, Some(chars)) => {
+                format!("combined|one-line-{chars}|{normal}")
+            }
             (ProofreadScope::OriginalAndTranslate, None) => format!("combined|{normal}"),
             (_, Some(chars)) => format!("one-line-{chars}|{normal}"),
             (_, None) => normal,
@@ -427,11 +422,12 @@ impl TranslateConfig {
             text.trim().to_owned()
         };
         let raw = text.trim_matches(|c: char| c == '♪' || c == '♫' || c.is_whitespace());
-        let norm = if self.source_lang == SourceLanguage::Turkish || self.series.is_turkish_historical() {
-            normalize_turkish_text(raw)
-        } else {
-            raw.to_string()
-        };
+        let norm =
+            if self.source_lang == SourceLanguage::Turkish || self.series.is_turkish_historical() {
+                normalize_turkish_text(raw)
+            } else {
+                raw.to_string()
+            };
         crate::subtitle::clean_cue_punctuation(&norm)
     }
 
@@ -449,9 +445,8 @@ impl TranslateConfig {
             sections.push(learned);
         }
         if self.series.is_turkish_historical() || self.genre == GenreTone::FormalReligious {
-            sections.push(
-                crate::glossary::quran_and_hadith_protocol(self.target.code()).to_string(),
-            );
+            sections
+                .push(crate::glossary::quran_and_hadith_protocol(self.target.code()).to_string());
         }
         let ep = self.episode_title.trim();
         if !ep.is_empty() {
@@ -476,7 +471,10 @@ impl TranslateConfig {
         if sections.is_empty() {
             String::new()
         } else {
-            format!("\n--- SERIES & EPISODE CONTEXT ---\n{}\n--- END CONTEXT ---", sections.join("\n\n"))
+            format!(
+                "\n--- SERIES & EPISODE CONTEXT ---\n{}\n--- END CONTEXT ---",
+                sections.join("\n\n")
+            )
         }
     }
 
@@ -553,4 +551,3 @@ impl TranslateConfig {
         self.full_context_block()
     }
 }
-

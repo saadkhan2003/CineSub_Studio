@@ -23,18 +23,45 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
             ("Ctrl + ,", "Open Studio Settings"),
             ("Ctrl + O / ⇧O", "Open Video/Audio · Import Subtitles"),
             ("Ctrl + S / ⇧S", "Save Active · Save Translated .SRT"),
-            ("Ctrl + Z / Y (⇧Z)", "Smart Undo / Redo (Subtitles OR ASSA & Logo)"),
-            ("Ctrl + Shift + A", "1-Click Full Auto Episode (5-Stage Pipeline)"),
+            (
+                "Ctrl + Z / Y (⇧Z)",
+                "Smart Undo / Redo (Subtitles OR ASSA & Logo)",
+            ),
+            (
+                "Ctrl + Shift + A",
+                "1-Click Full Auto Episode (5-Stage Pipeline)",
+            ),
             ("Ctrl + Shift + X", "AI Fix + Translate All Cues"),
-            ("Ctrl + Shift + E", "AI Scout New Names & Places (Living Memory)"),
-            ("Ctrl + Shift + F", "AI Fix Single Translated Cue (with/without prompt)"),
-            ("Ctrl + Shift + T / B", "Render 10s Test Clip · Render Full MP4"),
-            ("Ctrl + Alt + S / G", "Auto-Sync to Audio · Rescue Missing Speech Gaps"),
+            (
+                "Ctrl + Shift + E",
+                "AI Scout New Names & Places (Living Memory)",
+            ),
+            (
+                "Ctrl + Shift + F",
+                "AI Fix Single Translated Cue (with/without prompt)",
+            ),
+            (
+                "Ctrl + Shift + T / B",
+                "Render 10s Test Clip · Render Full MP4",
+            ),
+            (
+                "Ctrl + Alt + S / G",
+                "Auto-Sync to Audio · Rescue Missing Speech Gaps",
+            ),
             ("Ctrl + L / ⇧L", "3×3 Layout Picker · Cycle Layout (L1–L9)"),
             ("Ctrl + Alt + 1..9", "Jump Directly to Studio Layout 1–9"),
-            ("Ctrl + B / ⇧I / ⇧M / ⇧W", "Toggle Sidebar · Inspector · Monitor · Wave"),
-            ("Ctrl + T  ·  Ctrl + +/−/0", "Toggle Dark/Light Theme · UI Zoom"),
-            ("F7 / F8 / F9 / F10", "Consistency Fix · Netflix QC · 1:1 Frame · Detect Shots"),
+            (
+                "Ctrl + B / ⇧I / ⇧M / ⇧W",
+                "Toggle Sidebar · Inspector · Monitor · Wave",
+            ),
+            (
+                "Ctrl + T  ·  Ctrl + +/−/0",
+                "Toggle Dark/Light Theme · UI Zoom",
+            ),
+            (
+                "F7 / F8 / F9 / F10",
+                "Consistency Fix · Netflix QC · 1:1 Frame · Detect Shots",
+            ),
             ("Esc", "Close Modal · Clear Selection · Unfocus Input"),
         ],
     },
@@ -56,19 +83,34 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
         items: &[
             ("↑  /  ↓   (or Alt+↑/↓)", "Select Previous / Next Cue"),
             ("Home  /  End", "Jump to First / Last Cue"),
-            ("A  /  Ctrl+A  /  ⇧A", "Toggle Bulk Check · Select All · Clear Selection"),
+            (
+                "A  /  Ctrl+A  /  ⇧A",
+                "Toggle Bulk Check · Select All · Clear Selection",
+            ),
             ("Ctrl + F  /  /", "Focus Cue Search Box"),
             ("Ctrl + H  /  E", "Toggle Inline Find & Replace Bar"),
             ("Q  /  W", "Previous / Next Find Match or QC Issue"),
-            ("I  /  O   (or F11/F12)", "Set Cue In / Out Timecode to Playhead"),
+            (
+                "I  /  O   (or F11/F12)",
+                "Set Cue In / Out Timecode to Playhead",
+            ),
             ("Alt+←/→  (⇧ = End)", "Nudge Cue Start / End by ±100ms"),
             ("N  /  Insert  /  ⇧N / Alt+N", "Insert Cue · Before · After"),
-            ("S  /  G  /  D  /  Del", "Split · Merge · Duplicate · Delete Cue"),
+            (
+                "S  /  G  /  D  /  Del",
+                "Split · Merge · Duplicate · Delete Cue",
+            ),
             ("T  /  V  /  B", "Toggle ♪ Music · List/Source · TR/UR/Both"),
             ("Ctrl+Alt+F", "Quick Fix Selected Cue"),
-            ("Ctrl + I  /  Ctrl + U", "Toggle Inline <i> Italic / <u> Underline"),
+            (
+                "Ctrl + I  /  Ctrl + U",
+                "Toggle Inline <i> Italic / <u> Underline",
+            ),
             ("Z", "Zoom & Center Waveform on Playhead (15s)"),
-            ("F2 / F3 / F4 / F6", "Filter: All · Voice · ♪ Music · QC Issues"),
+            (
+                "F2 / F3 / F4 / F6",
+                "Filter: All · Voice · ♪ Music · QC Issues",
+            ),
             ("F5", "Start Transcription (Vulkan Whisper)"),
         ],
     },
@@ -76,7 +118,10 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
         title: "Waveform & Precision Zoom",
         badge: "WAVEFORM",
         items: &[
-            ("Wheel / ⇧Wheel / Alt+Wheel", "Zoom · Pan Left/Right · Vertical Gain"),
+            (
+                "Wheel / ⇧Wheel / Alt+Wheel",
+                "Zoom · Pan Left/Right · Vertical Gain",
+            ),
             ("Drag / Double-Click", "Select Audio Range · Play / Pause"),
         ],
     },
@@ -85,14 +130,35 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
         badge: "DESIGN",
         items: &[
             ("Tab", "Switch ASSA Subtitles ↔ Logo Watermark"),
-            ("ASSA: A / X / S", "Canvas Tool: Arrange · Box Padding · Shadow"),
-            ("ASSA: 1 / 2 / 3", "Border: Outline · Opaque Box · Unified Box"),
-            ("ASSA: + / −  ·  R", "Font Size ±2px · Reset Position Offset"),
-            ("ASSA: D / M / B / ← →", "Cycle Night/Snow/Split · ♪ · Bilingual · Cue"),
+            (
+                "ASSA: A / X / S",
+                "Canvas Tool: Arrange · Box Padding · Shadow",
+            ),
+            (
+                "ASSA: 1 / 2 / 3",
+                "Border: Outline · Opaque Box · Unified Box",
+            ),
+            (
+                "ASSA: + / −  ·  R",
+                "Font Size ±2px · Reset Position Offset",
+            ),
+            (
+                "ASSA: D / M / B / ← →",
+                "Cycle Night/Snow/Split · ♪ · Bilingual · Cue",
+            ),
             ("Logo: ← ↑ ↓ → (⇧=2px)", "Nudge Logo Watermark (Undoable!)"),
-            ("Logo: 1 / 2 / 3 / 4", "Snap Logo Corner (TL / TR / BL / BR)"),
-            ("Logo: L  ·  R", "+ Extra Watermark Layer · Reset Logo Layout"),
-            ("Every Number Control: ↺", "Revert single figure one step back"),
+            (
+                "Logo: 1 / 2 / 3 / 4",
+                "Snap Logo Corner (TL / TR / BL / BR)",
+            ),
+            (
+                "Logo: L  ·  R",
+                "+ Extra Watermark Layer · Reset Logo Layout",
+            ),
+            (
+                "Every Number Control: ↺",
+                "Revert single figure one step back",
+            ),
         ],
     },
     ShortcutGroup {
@@ -100,17 +166,50 @@ const SHORTCUT_GROUPS: &[ShortcutGroup] = &[
         badge: "WORKFLOWS",
         items: &[
             ("Ctrl + Enter", "Execute Primary Action on Active Page"),
-            ("Dashboard: Enter / A / T / B", "Open Studio · Full Auto · Transcribe · Queue"),
-            ("Batch Queue: Space / A / C / S / R", "Start/Pause · +Episodes · +Current · Skip · Retry"),
-            ("Export: 1..4 / T / K / E / P", "Track · Test 10s · Soft MKV · Export All · Platform"),
-            ("Sync: S / [ / ] / D / N", "Auto-Sync Audio · Prev/Next Cut · Detect · Snap"),
-            ("Sync: I / O / A / 1 / 2", "In=Vid · Out=Vid · Align All · Pt1 / Pt2"),
-            ("Edit & QC: N / C / A / G / U", "Netflix QC · Common · Consistency · Gaps · Urdu"),
-            ("Compare: 1..3 / O / U / A", "Filter · Open File · vs Undo · Adopt All Diffs"),
-            ("AI Tab: F / O / M / P / S / V / T", "Fix+Tr · Orig · Missing · Polish · Scout · ♂/♀ · TM"),
-            ("Glossaries: S / A / F / N", "Scan Episode · AI Scout · Fix ASR · +New Bible"),
-            ("Downloads: R / D / I", "Verify All · Download Missing · Install Menu"),
-            ("Settings: 1..6 / E / I", "Switch Tabs · Export / Import .vellumprofile"),
+            (
+                "Dashboard: Enter / A / T / B",
+                "Open Studio · Full Auto · Transcribe · Queue",
+            ),
+            (
+                "Batch Queue: Space / A / C / S / R",
+                "Start/Pause · +Episodes · +Current · Skip · Retry",
+            ),
+            (
+                "Export: 1..4 / T / K / E / P",
+                "Track · Test 10s · Soft MKV · Export All · Platform",
+            ),
+            (
+                "Sync: S / [ / ] / D / N",
+                "Auto-Sync Audio · Prev/Next Cut · Detect · Snap",
+            ),
+            (
+                "Sync: I / O / A / 1 / 2",
+                "In=Vid · Out=Vid · Align All · Pt1 / Pt2",
+            ),
+            (
+                "Edit & QC: N / C / A / G / U",
+                "Netflix QC · Common · Consistency · Gaps · Urdu",
+            ),
+            (
+                "Compare: 1..3 / O / U / A",
+                "Filter · Open File · vs Undo · Adopt All Diffs",
+            ),
+            (
+                "AI Tab: F / O / M / P / S / V / T",
+                "Fix+Tr · Orig · Missing · Polish · Scout · ♂/♀ · TM",
+            ),
+            (
+                "Glossaries: S / A / F / N",
+                "Scan Episode · AI Scout · Fix ASR · +New Bible",
+            ),
+            (
+                "Downloads: R / D / I",
+                "Verify All · Download Missing · Install Menu",
+            ),
+            (
+                "Settings: 1..6 / E / I",
+                "Switch Tabs · Export / Import .vellumprofile",
+            ),
         ],
     },
 ];
@@ -127,8 +226,12 @@ pub fn shortcuts_modal_overlay(s: &State, p: &Palette) -> El {
             .items
             .iter()
             .copied()
-            .chain(WAVEFORM_ACTIONS.iter().filter(|_| grp.badge == "WAVEFORM")
-                .map(|&(_, title, keys)| (keys, title)))
+            .chain(
+                WAVEFORM_ACTIONS
+                    .iter()
+                    .filter(|_| grp.badge == "WAVEFORM")
+                    .map(|&(_, title, keys)| (keys, title)),
+            )
             .filter(|(k, d)| {
                 q.is_empty()
                     || k.to_ascii_lowercase().contains(&q)
@@ -170,11 +273,7 @@ pub fn shortcuts_modal_overlay(s: &State, p: &Palette) -> El {
                     .gap(8.0)
                     .center_y()
                     .justify_between()
-                    .child(
-                        text(*desc)
-                            .font(p.font_small())
-                            .color(p.fg_secondary),
-                    )
+                    .child(text(*desc).font(p.font_small()).color(p.fg_secondary))
                     .child(ui::kbd_sm(p, keys)),
             );
         }
@@ -187,20 +286,16 @@ pub fn shortcuts_modal_overlay(s: &State, p: &Palette) -> El {
     }
 
     let body = if shown_groups == 0 {
-        el().w_full()
-            .h(180.0)
-            .center()
-            .child(
-                text(format!("No shortcuts matching \"{}\"", s.shortcuts_filter.text))
-                    .font(p.font_body())
-                    .color(p.fg_muted),
-            )
+        el().w_full().h(180.0).center().child(
+            text(format!(
+                "No shortcuts matching \"{}\"",
+                s.shortcuts_filter.text
+            ))
+            .font(p.font_body())
+            .color(p.fg_muted),
+        )
     } else {
-        row()
-            .w_full()
-            .gap(12.0)
-            .child(left_col)
-            .child(right_col)
+        row().w_full().gap(12.0).child(left_col).child(right_col)
     };
 
     let dialog = col()
@@ -271,8 +366,5 @@ pub fn shortcuts_modal_overlay(s: &State, p: &Palette) -> El {
         .center()
         .cursor(Cursor::Default)
         .on_press(|s: &mut State| s.shortcuts_modal_open = false)
-        .child(
-            el().on_press(|_s: &mut State| {})
-                .child(dialog),
-        )
+        .child(el().on_press(|_s: &mut State| {}).child(dialog))
 }

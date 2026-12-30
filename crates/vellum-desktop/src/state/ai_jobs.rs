@@ -1,4 +1,7 @@
 use super::{BgMessage, JobStatus, State};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{
     OutputFormat, write_outputs_with_wrap, write_translated_srt_with_wrap,
@@ -8,9 +11,6 @@ use vellum_core::translate::{
     polish_translated_segments_with_status, proofread_and_translate_segments,
     proofread_original_segments_with_status, translate_segments_with_status,
 };
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
 
 impl State {
     pub(super) fn build_translate_config(&self, series: SeriesPreset) -> TranslateConfig {
@@ -50,13 +50,16 @@ impl State {
             genre: self.settings.genre_tone,
             series,
             batch_size: self.settings.translate_batch_size,
-            single_line_chars: self.settings.ass_style.single_line.then_some(self.settings.max_wrap_chars),
+            single_line_chars: self
+                .settings
+                .ass_style
+                .single_line
+                .then_some(self.settings.max_wrap_chars),
             custom_glossary: custom_gloss,
             episode_title: ep_title,
             episode_notes: ep_notes,
         }
     }
-
 
     pub fn cancel_ai_job(&mut self) {
         if let Some(ref flag) = self.ai_cancel {
@@ -78,7 +81,8 @@ impl State {
     /// Opens the Single-Cue AI Fix modal for the currently selected subtitle cue.
     pub fn open_single_cue_ai_modal(&mut self) {
         if self.segments.is_empty() {
-            self.toast = Some("Load or transcribe subtitles first to fix a cue with AI.".to_string());
+            self.toast =
+                Some("Load or transcribe subtitles first to fix a cue with AI.".to_string());
             return;
         }
         if self.selected_index.is_none() {
@@ -97,7 +101,9 @@ impl State {
     /// Returns the effective `(ProviderPreset, model_name, is_custom_override)` that will be used
     /// when running Single-Cue AI Fix (falls back automatically to your pre-default selected model!).
     pub fn effective_single_cue_ai_target(&self) -> (ProviderPreset, String, bool) {
-        let prov = self.cue_ai_provider_override.unwrap_or(self.settings.provider);
+        let prov = self
+            .cue_ai_provider_override
+            .unwrap_or(self.settings.provider);
         let custom_m = self.cue_ai_model_override.text.trim();
         let is_override = self.cue_ai_provider_override.is_some() || !custom_m.is_empty();
         let model = if !custom_m.is_empty() {
@@ -146,7 +152,8 @@ impl State {
     /// your pre-default selected LLM model or a per-cue model override.
     pub fn start_single_cue_ai_fix(&mut self, quick_instruction: Option<&str>) {
         if self.is_running() {
-            self.toast = Some("Wait for the current job to finish or click Stop first.".to_string());
+            self.toast =
+                Some("Wait for the current job to finish or click Stop first.".to_string());
             return;
         }
         if self.segments.is_empty() {
@@ -181,7 +188,10 @@ impl State {
 
         // Combine optional quick-action instruction + user's optional extra prompt box
         let user_prompt = self.cue_ai_prompt.text.trim();
-        let combined_prompt: Option<String> = match (quick_instruction.map(str::trim).filter(|s| !s.is_empty()), !user_prompt.is_empty()) {
+        let combined_prompt: Option<String> = match (
+            quick_instruction.map(str::trim).filter(|s| !s.is_empty()),
+            !user_prompt.is_empty(),
+        ) {
             (Some(q), true) => Some(format!("{q}. Also: {user_prompt}")),
             (Some(q), false) => Some(q.to_string()),
             (None, true) => Some(user_prompt.to_string()),
@@ -366,7 +376,8 @@ impl State {
         }
         if self.segments.is_empty() {
             self.status = JobStatus::Error(
-                "Transcribe an episode or open an .SRT file before running AI Proofread.".to_string(),
+                "Transcribe an episode or open an .SRT file before running AI Proofread."
+                    .to_string(),
             );
             return;
         }
@@ -583,5 +594,4 @@ impl State {
             notify();
         });
     }
-
 }

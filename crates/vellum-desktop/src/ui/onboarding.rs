@@ -1,9 +1,9 @@
 use super::dropdown::{DropdownKind, select_trigger};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
-use vellum_core::downloads::DownloadableId;
 use rune::tok::motion;
 use rune::{Cursor, El, SurfaceFit, col, el, row, spacer, text, text_input};
+use vellum_core::downloads::DownloadableId;
 
 /// Full 5-Step Commercial First-Run Setup Wizard modal.
 /// Automatically opens on fresh installations and can be reopened anytime from Settings or Status Bar.
@@ -212,12 +212,7 @@ fn step_one_welcome_profile(s: &State, p: &Palette) -> El {
                             .w_full()
                             .center_y()
                             .gap(6.0)
-                            .child(
-                                text(title)
-                                    .font(p.font_label())
-                                    .color(p.fg)
-                                    .grow(1.0),
-                            )
+                            .child(text(title).font(p.font_label()).color(p.fg).grow(1.0))
                             .child(ui::badge(
                                 p,
                                 tag,
@@ -250,7 +245,10 @@ fn step_one_welcome_profile(s: &State, p: &Palette) -> El {
             col()
                 .w_full()
                 .gap(5.0)
-                .child(ui::section_label(p, "WHAT ARE YOU SUBTITLING? (1-CLICK PRESET)"))
+                .child(ui::section_label(
+                    p,
+                    "WHAT ARE YOU SUBTITLING? (1-CLICK PRESET)",
+                ))
                 .child(grid),
         )
         .child(select_trigger(
@@ -498,9 +496,13 @@ fn step_four_ai_provider(s: &State, p: &Palette) -> El {
         detected.push("Ollama Local ✓");
     }
     let detected_str = if detected.is_empty() {
-        "No local CLI agents detected — select Gemini, OpenAI, Groq, OpenRouter, or install Ollama.".to_string()
+        "No local CLI agents detected — select Gemini, OpenAI, Groq, OpenRouter, or install Ollama."
+            .to_string()
     } else {
-        format!("Auto-detected zero-key agents on this PC: {}", detected.join(" · "))
+        format!(
+            "Auto-detected zero-key agents on this PC: {}",
+            detected.join(" · ")
+        )
     };
 
     let mut out = col()
@@ -512,7 +514,11 @@ fn step_four_ai_provider(s: &State, p: &Palette) -> El {
             Some("AI TRANSLATION & PROOFREADING PROVIDER"),
             prov.label(),
             Some((
-                if needs_key { "API Key" } else { "Free / No Key" },
+                if needs_key {
+                    "API Key"
+                } else {
+                    "Free / No Key"
+                },
                 if needs_key {
                     BadgeVariant::Secondary
                 } else {
@@ -542,7 +548,10 @@ fn step_four_ai_provider(s: &State, p: &Palette) -> El {
                     text_input(&s.api_model, p.font_mono_sm())
                         .key("onb-api-model")
                         .label("Active LLM model")
-                        .placeholder("Model ID (e.g. gemini-2.5-flash, gpt-4.1-mini, qwen2.5:7b)...", p.fg_muted)
+                        .placeholder(
+                            "Model ID (e.g. gemini-2.5-flash, gpt-4.1-mini, qwen2.5:7b)...",
+                            p.fg_muted,
+                        )
                         .color(p.fg)
                         .grow(1.0)
                         .h(p.sz(31.0))
@@ -580,7 +589,10 @@ fn step_four_ai_provider(s: &State, p: &Palette) -> El {
             text_input(&s.api_key, p.font_mono_sm())
                 .key("onb-api-key")
                 .label("Provider API key")
-                .placeholder("Paste API key (stored locally in ~/.config/vellum/settings.json)...", p.fg_muted)
+                .placeholder(
+                    "Paste API key (stored in your OS secret store, never in settings.json)...",
+                    p.fg_muted,
+                )
                 .color(p.fg)
                 .w_full()
                 .h(p.sz(31.0))

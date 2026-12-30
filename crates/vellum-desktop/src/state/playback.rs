@@ -1,9 +1,9 @@
 use super::{BgMessage, CueDragMode, State};
-use vellum_core::edit::{extract_waveform_peaks, is_audio_only_path, probe_video_dimensions};
-use vellum_core::subtitle::TranscriptSegment;
 use rune::Player;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
+use vellum_core::edit::{extract_waveform_peaks, is_audio_only_path, probe_video_dimensions};
+use vellum_core::subtitle::TranscriptSegment;
 
 impl State {
     // ─── Embedded Video & Audio Player Controls ────────────────────────────────
@@ -258,11 +258,12 @@ impl State {
         self.settings.right_panel_width = 348.0;
         self.settings.monitor_width = 420.0;
         self.settings.player_height = 230.0;
-        self.settings.timeline_height = if self.settings.studio_layout == crate::settings::StudioLayout::WaveformMaster {
-            210.0
-        } else {
-            118.0
-        };
+        self.settings.timeline_height =
+            if self.settings.studio_layout == crate::settings::StudioLayout::WaveformMaster {
+                210.0
+            } else {
+                118.0
+            };
         self.settings.editor_bar_height = 148.0;
         self.settings_dirty = true;
         self.toast = Some("Reset all Studio panel dividers to default sizes".to_string());
@@ -406,7 +407,12 @@ impl State {
 
     /// Searches `waveform_peaks` within `±450 ms` of `target_ms` (clamped to `min_ms..=max_ms`)
     /// for the quietest audio breath/silence valley so cue splits never chop mid-word.
-    pub fn snap_split_ms_to_silence(&self, target_ms: i64, min_ms: i64, max_ms: i64) -> (i64, bool) {
+    pub fn snap_split_ms_to_silence(
+        &self,
+        target_ms: i64,
+        min_ms: i64,
+        max_ms: i64,
+    ) -> (i64, bool) {
         let clamped = target_ms.clamp(min_ms, max_ms);
         let n = self.waveform_peaks.len();
         let dur_ms = (self.effective_duration_s() * 1000.0).round() as i64;
@@ -462,11 +468,8 @@ impl State {
             self.sync_selected_editor_to_cue();
             self.push_undo("Split Cue at Playhead");
             let updated = self.segments[pos].clone();
-            let (split_ms, snapped) = self.snap_split_ms_to_silence(
-                cur_ms,
-                updated.start_ms + 180,
-                updated.end_ms - 180,
-            );
+            let (split_ms, snapped) =
+                self.snap_split_ms_to_silence(cur_ms, updated.start_ms + 180, updated.end_ms - 180);
             let words: Vec<&str> = updated.text.split_whitespace().collect();
             let split_w = if words.len() >= 2 && updated.words.len() == words.len() {
                 let by_ts = updated
@@ -587,7 +590,9 @@ impl State {
             CueDragMode::Move => {
                 let dur = (orig_end - orig_start).max(MIN_DUR_MS);
                 let raw_s = (orig_start + delta_ms).clamp(0, (max_ms - dur).max(0));
-                let snapped_s = self.snap_ms_to_shot_cut(raw_s).clamp(0, (max_ms - dur).max(0));
+                let snapped_s = self
+                    .snap_ms_to_shot_cut(raw_s)
+                    .clamp(0, (max_ms - dur).max(0));
                 (snapped_s, snapped_s + dur)
             }
             CueDragMode::ResizeStart => {
@@ -598,7 +603,8 @@ impl State {
                 (snapped_s, orig_end)
             }
             CueDragMode::ResizeEnd => {
-                let raw_e = (orig_end + delta_ms).clamp(orig_start + MIN_DUR_MS, max_ms.max(orig_start + MIN_DUR_MS));
+                let raw_e = (orig_end + delta_ms)
+                    .clamp(orig_start + MIN_DUR_MS, max_ms.max(orig_start + MIN_DUR_MS));
                 let snapped_e = self
                     .snap_ms_to_shot_cut(raw_e)
                     .clamp(orig_start + MIN_DUR_MS, max_ms.max(orig_start + MIN_DUR_MS));
@@ -707,5 +713,4 @@ impl State {
             ));
         }
     }
-
 }

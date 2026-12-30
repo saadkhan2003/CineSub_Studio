@@ -16,3 +16,6 @@ rune-headless = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409
 serde.workspace = true
 serde_json.workspace = true
 tempfile = "3.27"
+
+[lints]
+workspace = true

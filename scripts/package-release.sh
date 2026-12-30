@@ -12,17 +12,20 @@ if [ "${SKIP_BUILD:-0}" != "1" ] && { [ ! -x "$ROOT_DIR/bin/vellum" ] || [ ! -x 
 fi
 
 rm -rf "$STAGE"
-mkdir -p "$STAGE/bin" "$STAGE/assets" "$STAGE/scripts" "$STAGE/models"
+mkdir -p "$STAGE/bin" "$STAGE/assets" "$STAGE/scripts" "$STAGE/models" "$STAGE/docs"
 
 cp "$ROOT_DIR/bin/vellum" "$STAGE/bin/"
 cp "$ROOT_DIR/bin/vellum-cli" "$STAGE/bin/"
 cp -r "$ROOT_DIR/assets/"* "$STAGE/assets/" 2>/dev/null || true
 cp "$ROOT_DIR/scripts/install-desktop.sh" "$STAGE/scripts/"
+for doc in LICENSE EULA.md PRIVACY.md SECURITY.md THIRD_PARTY_NOTICES.md THIRD_PARTY_CRATES.md; do
+  [ -f "$ROOT_DIR/$doc" ] && cp "$ROOT_DIR/$doc" "$STAGE/docs/"
+done
 chmod +x "$STAGE/scripts/install-desktop.sh"
 
 cat > "$STAGE/README.txt" <<EOF
-Vellum v${VERSION} — Enterprise Release Bundle
-==============================================
+Vellum v${VERSION} — Release Bundle
+==================================
 1. Run ./scripts/install-desktop.sh to install the desktop app launcher & icons.
 2. Or launch directly with ./bin/vellum
 3. On a new PC, open Downloads & Setup and click "Install Recommended Pack"

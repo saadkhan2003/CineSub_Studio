@@ -4,11 +4,9 @@ use super::waveform_render::{cached_minimap_pixels, cached_waveform_pixels, nice
 use crate::settings::StudioLayout;
 use crate::shadcn::{self as ui, BtnVariant, Palette};
 use crate::state::{CueDragMode, State};
+use rune::{Cursor, Drag, El, Phase, SurfaceFit, Tx, WheelEvent, col, el, row, spacer, text};
 use vellum_core::edit::QcReport;
 use vellum_core::subtitle::{BurnTrackMode, format_short_ts};
-use rune::{
-    Cursor, Drag, El, Phase, SurfaceFit, Tx, WheelEvent, col, el, row, spacer, text,
-};
 
 const TRACK_HEADER_W: f32 = 96.0;
 
@@ -29,15 +27,11 @@ fn slider_frac_to_span_s(frac: f64, dur_s: f64) -> f64 {
 }
 
 fn track_badge(code: &str, fill: rune::Color, fg: rune::Color) -> El {
-    el().px(5.0)
-        .py(1.5)
-        .radius(3.0)
-        .fill(fill)
-        .child(
-            text(code)
-                .font(rune::tok::TextStyle::new(9.5, 700.0).mono())
-                .color(fg),
-        )
+    el().px(5.0).py(1.5).radius(3.0).fill(fill).child(
+        text(code)
+            .font(rune::tok::TextStyle::new(9.5, 700.0).mono())
+            .color(fg),
+    )
 }
 
 /// Full-Width Commercial NLE Waveform & Subtitle Timeline Dock (DaVinci Fairlight / Premiere style):
@@ -97,7 +91,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 "st-undo",
                 Icon::Undo,
                 "",
-                if can_undo { BtnVariant::Ghost } else { BtnVariant::Disabled },
+                if can_undo {
+                    BtnVariant::Ghost
+                } else {
+                    BtnVariant::Disabled
+                },
             )
             .w(p.sz(26.0))
             .h(p.sz(22.0))
@@ -110,7 +108,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 "st-redo",
                 Icon::Redo,
                 "",
-                if can_redo { BtnVariant::Ghost } else { BtnVariant::Disabled },
+                if can_redo {
+                    BtnVariant::Ghost
+                } else {
+                    BtnVariant::Disabled
+                },
             )
             .w(p.sz(26.0))
             .h(p.sz(22.0))
@@ -298,11 +300,16 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         )
         // Thumb knob
         .child(
-            el().pin_frac(Some((z_frac * 0.88).clamp(0.0, 0.88)), Some(0.22), None, Some(0.22))
-                .w(10.0)
-                .radius(5.0)
-                .fill(p.fg)
-                .border(1.5, p.accent),
+            el().pin_frac(
+                Some((z_frac * 0.88).clamp(0.0, 0.88)),
+                Some(0.22),
+                None,
+                Some(0.22),
+            )
+            .w(10.0)
+            .radius(5.0)
+            .fill(p.fg)
+            .border(1.5, p.accent),
         );
 
     let zoom_cluster = row()
@@ -335,7 +342,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                         p,
                         "wf-sp-5",
                         "5s",
-                        if is_5s { BtnVariant::Primary } else { BtnVariant::Ghost },
+                        if is_5s {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Ghost
+                        },
                     )
                     .h(p.sz(20.0))
                     .px(5.0)
@@ -346,7 +357,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                         p,
                         "wf-sp-15",
                         "15s",
-                        if is_15s { BtnVariant::Primary } else { BtnVariant::Ghost },
+                        if is_15s {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Ghost
+                        },
                     )
                     .h(p.sz(20.0))
                     .px(5.0)
@@ -357,7 +372,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                         p,
                         "wf-sp-30",
                         "30s",
-                        if is_30s { BtnVariant::Primary } else { BtnVariant::Ghost },
+                        if is_30s {
+                            BtnVariant::Primary
+                        } else {
+                            BtnVariant::Ghost
+                        },
                     )
                     .h(p.sz(20.0))
                     .px(5.0)
@@ -368,7 +387,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                         p,
                         "wf-zm-fit",
                         "Fit",
-                        if !zoomed { BtnVariant::AccentSoft } else { BtnVariant::Ghost },
+                        if !zoomed {
+                            BtnVariant::AccentSoft
+                        } else {
+                            BtnVariant::Ghost
+                        },
                     )
                     .h(p.sz(20.0))
                     .px(5.5)
@@ -379,7 +402,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             ui::button_sm(
                 p,
                 "st-toggle-player",
-                if s.settings.show_player { "Monitor" } else { "+ Mon" },
+                if s.settings.show_player {
+                    "Monitor"
+                } else {
+                    "+ Mon"
+                },
                 if s.settings.show_player {
                     BtnVariant::AccentSoft
                 } else {
@@ -417,7 +444,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .fill(if p.is_light { ui::rgb(241, 245, 249) } else { ui::rgb(13, 16, 22) })
+        .fill(if p.is_light {
+            ui::rgb(241, 245, 249)
+        } else {
+            ui::rgb(13, 16, 22)
+        })
         .clip_rounded(0.0)
         .cursor(Cursor::Pointer)
         .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
@@ -573,10 +604,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         let vis_end_ms = seg.end_ms.min(view_end_ms).max(vis_start_ms + 80);
         let vis_dur_ms = (vis_end_ms - vis_start_ms).max(80) as f64;
         let full_dur_s = (seg.end_ms - seg.start_ms).max(0) as f64 / 1000.0;
-        let left_f = (((vis_start_ms - view_start_ms) as f64 / view_span_ms) as f32).clamp(0.0, 0.985);
+        let left_f =
+            (((vis_start_ms - view_start_ms) as f64 / view_span_ms) as f32).clamp(0.0, 0.985);
         let min_right = (left_f + 0.009).min(1.0);
-        let right_end = (((vis_end_ms - view_start_ms) as f64 / view_span_ms) as f32)
-            .clamp(min_right, 1.0);
+        let right_end =
+            (((vis_end_ms - view_start_ms) as f64 / view_span_ms) as f32).clamp(min_right, 1.0);
         let right_inset = (1.0 - right_end).clamp(0.0, 0.99);
         let selected = s.selected_index == Some(seg.index);
         let has_err = qc.has_issue(seg.index);
@@ -596,9 +628,12 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             || (seg_pos + 1 < s.segments.len() && seg.end_ms > s.segments[seg_pos + 1].start_ms);
         let cps = cue_display_raw.chars().count() as f64 / full_dur_s.max(0.1);
         let max_cps = if s.settings.burn_track_mode == BurnTrackMode::TranslatedOnly
-            && seg.translation.as_deref().is_some_and(|t| !t.trim().is_empty())
+            && seg
+                .translation
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
         {
-            s.settings.target_lang.netflix_max_cps() as f64
+            s.settings.target_lang.netflix_max_cps()
         } else {
             20.0
         };
@@ -612,42 +647,110 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
 
         let (clip_fill, clip_hover, top_bar_c, border_c, fg) = if selected {
             (
-                if p.is_light { ui::rgba(99, 102, 241, 0.16) } else { ui::rgba(79, 70, 229, 0.34) },
-                if p.is_light { ui::rgba(99, 102, 241, 0.22) } else { ui::rgba(99, 102, 241, 0.42) },
-                if is_overlap { p.destructive } else if is_fast_cps { p.warning } else { p.accent },
-                if is_overlap || has_err { p.destructive } else if is_fast_cps { p.warning } else { p.accent },
+                if p.is_light {
+                    ui::rgba(99, 102, 241, 0.16)
+                } else {
+                    ui::rgba(79, 70, 229, 0.34)
+                },
+                if p.is_light {
+                    ui::rgba(99, 102, 241, 0.22)
+                } else {
+                    ui::rgba(99, 102, 241, 0.42)
+                },
+                if is_overlap {
+                    p.destructive
+                } else if is_fast_cps {
+                    p.warning
+                } else {
+                    p.accent
+                },
+                if is_overlap || has_err {
+                    p.destructive
+                } else if is_fast_cps {
+                    p.warning
+                } else {
+                    p.accent
+                },
                 p.fg,
             )
         } else if seg.is_music {
             (
-                if p.is_light { ui::rgba(245, 158, 11, 0.14) } else { ui::rgba(161, 98, 7, 0.26) },
-                if p.is_light { ui::rgba(245, 158, 11, 0.22) } else { ui::rgba(180, 115, 18, 0.36) },
+                if p.is_light {
+                    ui::rgba(245, 158, 11, 0.14)
+                } else {
+                    ui::rgba(161, 98, 7, 0.26)
+                },
+                if p.is_light {
+                    ui::rgba(245, 158, 11, 0.22)
+                } else {
+                    ui::rgba(180, 115, 18, 0.36)
+                },
                 if is_overlap { p.destructive } else { p.warning },
-                if is_overlap || has_err { p.destructive } else { p.warning_border },
-                if p.is_light { ui::rgb(146, 64, 14) } else { ui::rgb(254, 240, 138) },
+                if is_overlap || has_err {
+                    p.destructive
+                } else {
+                    p.warning_border
+                },
+                if p.is_light {
+                    ui::rgb(146, 64, 14)
+                } else {
+                    ui::rgb(254, 240, 138)
+                },
             )
         } else if is_overlap {
             (
-                if p.is_light { ui::rgba(239, 68, 68, 0.13) } else { ui::rgba(153, 27, 27, 0.32) },
-                if p.is_light { ui::rgba(239, 68, 68, 0.20) } else { ui::rgba(185, 28, 28, 0.42) },
+                if p.is_light {
+                    ui::rgba(239, 68, 68, 0.13)
+                } else {
+                    ui::rgba(153, 27, 27, 0.32)
+                },
+                if p.is_light {
+                    ui::rgba(239, 68, 68, 0.20)
+                } else {
+                    ui::rgba(185, 28, 28, 0.42)
+                },
                 p.destructive,
                 p.destructive,
                 p.fg,
             )
         } else if is_fast_cps || is_dur_warn {
             (
-                if p.is_light { ui::rgba(245, 158, 11, 0.11) } else { ui::rgba(120, 53, 15, 0.28) },
-                if p.is_light { ui::rgba(245, 158, 11, 0.18) } else { ui::rgba(146, 64, 14, 0.38) },
+                if p.is_light {
+                    ui::rgba(245, 158, 11, 0.11)
+                } else {
+                    ui::rgba(120, 53, 15, 0.28)
+                },
+                if p.is_light {
+                    ui::rgba(245, 158, 11, 0.18)
+                } else {
+                    ui::rgba(146, 64, 14, 0.38)
+                },
                 p.warning,
                 p.warning_border,
                 p.fg,
             )
         } else {
             (
-                if p.is_light { ui::rgb(255, 255, 255) } else { ui::rgb(21, 28, 40) },
-                if p.is_light { ui::rgb(248, 250, 252) } else { ui::rgb(28, 38, 54) },
-                if has_err { p.destructive } else { ui::rgb(45, 212, 191) },
-                if has_err { p.destructive } else { p.border_strong },
+                if p.is_light {
+                    ui::rgb(255, 255, 255)
+                } else {
+                    ui::rgb(21, 28, 40)
+                },
+                if p.is_light {
+                    ui::rgb(248, 250, 252)
+                } else {
+                    ui::rgb(28, 38, 54)
+                },
+                if has_err {
+                    p.destructive
+                } else {
+                    ui::rgb(45, 212, 191)
+                },
+                if has_err {
+                    p.destructive
+                } else {
+                    p.border_strong
+                },
                 p.fg,
             )
         };
@@ -681,7 +784,15 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                                 format!("#{idx:02}")
                             })
                             .font(rune::tok::TextStyle::new(9.5, 700.0).mono())
-                            .color(if selected { p.accent } else if is_overlap { p.destructive } else if seg.is_music || is_fast_cps { p.warning } else { ui::rgb(45, 212, 191) }),
+                            .color(if selected {
+                                p.accent
+                            } else if is_overlap {
+                                p.destructive
+                            } else if seg.is_music || is_fast_cps {
+                                p.warning
+                            } else {
+                                ui::rgb(45, 212, 191)
+                            }),
                         )
                         .child(
                             text(format!("{full_dur_s:.1}s"))
@@ -690,7 +801,13 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                         )
                         .child(
                             text(format!("{:.0}c", cps))
-                                .font(rune::tok::TextStyle::new(8.5, if is_fast_cps { 700.0 } else { 500.0 }).mono())
+                                .font(
+                                    rune::tok::TextStyle::new(
+                                        8.5,
+                                        if is_fast_cps { 700.0 } else { 500.0 },
+                                    )
+                                    .mono(),
+                                )
                                 .color(if is_fast_cps { p.warning } else { p.fg_muted }),
                         )
                         .child(if is_overlap {
@@ -712,9 +829,13 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 )
         } else if block_w > 0.032 {
             el().w_full().h_full().center().child(
-                text(if seg.is_music { format!("♪{idx:02}") } else { format!("#{idx:02}") })
-                    .font(rune::tok::TextStyle::new(9.5, 700.0).mono())
-                    .color(fg),
+                text(if seg.is_music {
+                    format!("♪{idx:02}")
+                } else {
+                    format!("#{idx:02}")
+                })
+                .font(rune::tok::TextStyle::new(9.5, 700.0).mono())
+                .color(fg),
             )
         } else {
             el()
@@ -722,47 +843,54 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
 
         let mut blk = el()
             .key(format!("tl-blk-{idx}"))
-            .pin_frac(Some(pinned_left), Some(0.08), Some(pinned_right), Some(0.08))
+            .pin_frac(
+                Some(pinned_left),
+                Some(0.08),
+                Some(pinned_right),
+                Some(0.08),
+            )
             .radius(4.0)
             .fill(clip_fill)
             .hover_fill(clip_hover)
             .border(if selected { 1.5 } else { 1.0 }, border_c)
             .cursor(Cursor::Grab)
             .clip_rounded(4.0)
-            .on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
-                Phase::Down => {
-                    let edge_px = 10.0_f32.min(d.w * 0.28);
-                    let mode_code = if d.x <= edge_px {
-                        1.0
-                    } else if d.x >= d.w - edge_px {
-                        2.0
-                    } else {
-                        0.0
-                    };
-                    let ms_per_px = (vis_dur_ms / (d.w.max(8.0) as f64)) as f32;
-                    d.data_xy = [ms_per_px, mode_code];
-                    let mode = match mode_code as u8 {
-                        1 => CueDragMode::ResizeStart,
-                        2 => CueDragMode::ResizeEnd,
-                        _ => CueDragMode::Move,
-                    };
-                    s.begin_cue_drag(idx, mode);
-                }
-                Phase::Move => {
-                    if !d.cancelled && d.dx.abs() > 1.5 {
-                        let mode = match d.data_xy[1] as u8 {
+            .on_drag(
+                move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                    Phase::Down => {
+                        let edge_px = 10.0_f32.min(d.w * 0.28);
+                        let mode_code = if d.x <= edge_px {
+                            1.0
+                        } else if d.x >= d.w - edge_px {
+                            2.0
+                        } else {
+                            0.0
+                        };
+                        let ms_per_px = (vis_dur_ms / (d.w.max(8.0) as f64)) as f32;
+                        d.data_xy = [ms_per_px, mode_code];
+                        let mode = match mode_code as u8 {
                             1 => CueDragMode::ResizeStart,
                             2 => CueDragMode::ResizeEnd,
                             _ => CueDragMode::Move,
                         };
-                        let delta_ms = (d.dx * d.data_xy[0]).round() as i64;
-                        s.update_cue_drag(idx, mode, delta_ms);
+                        s.begin_cue_drag(idx, mode);
                     }
-                }
-                Phase::Up => {
-                    s.end_cue_drag();
-                }
-            })
+                    Phase::Move => {
+                        if !d.cancelled && d.dx.abs() > 1.5 {
+                            let mode = match d.data_xy[1] as u8 {
+                                1 => CueDragMode::ResizeStart,
+                                2 => CueDragMode::ResizeEnd,
+                                _ => CueDragMode::Move,
+                            };
+                            let delta_ms = (d.dx * d.data_xy[0]).round() as i64;
+                            s.update_cue_drag(idx, mode, delta_ms);
+                        }
+                    }
+                    Phase::Up => {
+                        s.end_cue_drag();
+                    }
+                },
+            )
             // Top 2.5px NLE Clip Header Accent Bar
             .child(
                 el().pin_frac(Some(0.0), Some(0.0), Some(0.0), None)
@@ -823,7 +951,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             ui::button_sm(
                 p,
                 "wf-snap-btn",
-                if s.waveform_snap_shots { "🧲 Snap ON" } else { "Snap OFF" },
+                if s.waveform_snap_shots {
+                    "🧲 Snap ON"
+                } else {
+                    "Snap OFF"
+                },
                 if s.waveform_snap_shots {
                     BtnVariant::AccentSoft
                 } else {
@@ -853,8 +985,7 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         .child(sub_track);
 
     // ─── Lane 3: A1 HiDPI Audio Waveform Track ───────────────────────────────
-    let wf_pixels =
-        cached_waveform_pixels(s, p.is_light, view_start_s, view_end_s, dur_s, step_s);
+    let wf_pixels = cached_waveform_pixels(s, p.is_light, view_start_s, view_end_s, dur_s, step_s);
 
     let mut stage = el()
         .key("timeline-waveform-stage")
@@ -1090,8 +1221,7 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         .child(stage);
 
     // ─── Lane 4: Interactive 26px Full-Episode Overview Navigator ────────────
-    let minimap_px =
-        cached_minimap_pixels(s, p.is_light, dur_s, view_start_s, view_end_s, zoomed);
+    let minimap_px = cached_minimap_pixels(s, p.is_light, dur_s, view_start_s, view_end_s, zoomed);
     let thumb_left = (view_start_s / dur_s.max(0.1)).clamp(0.0, 0.95) as f32;
     let min_thumb_right = (thumb_left as f64 + 0.03).min(1.0);
     let thumb_right = (view_end_s / dur_s.max(0.1)).clamp(min_thumb_right, 1.0) as f32;
@@ -1113,7 +1243,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             }
         })
         .on_wheel(|s: &mut State, ev: WheelEvent, _tx: &mut Tx| {
-            let delta = if ev.dx.abs() > ev.dy.abs() { ev.dx } else { ev.dy };
+            let delta = if ev.dx.abs() > ev.dy.abs() {
+                ev.dx
+            } else {
+                ev.dy
+            };
             if delta.abs() > 0.1 {
                 s.pan_waveform((delta as f64 / 320.0).clamp(-0.35, 0.35));
             }
@@ -1126,7 +1260,12 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         )
         .child(
             el().key("timeline-h-thumb")
-                .pin_frac(Some(thumb_left), Some(0.06), Some(thumb_right_inset), Some(0.06))
+                .pin_frac(
+                    Some(thumb_left),
+                    Some(0.06),
+                    Some(thumb_right_inset),
+                    Some(0.06),
+                )
                 .radius(3.0)
                 .fill(if zoomed {
                     ui::rgba(99, 102, 241, 0.22)
@@ -1159,7 +1298,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             ui::button_sm(
                 p,
                 "wf-follow-btn",
-                if s.waveform_follow_playhead { "Follow" } else { "Free" },
+                if s.waveform_follow_playhead {
+                    "Follow"
+                } else {
+                    "Free"
+                },
                 if s.waveform_follow_playhead {
                     BtnVariant::AccentSoft
                 } else {

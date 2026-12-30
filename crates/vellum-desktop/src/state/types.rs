@@ -1,3 +1,8 @@
+use rune::Pixels;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::mpsc::{self, Receiver};
+use vellum_core::ProgressEvent;
 use vellum_core::downloads::{DownloadProgress, DownloadableId};
 use vellum_core::edit::{BurnProgress, LogoOverlayConfig, VideoBlurMask, decode_image_rgba};
 use vellum_core::glossary::SeriesPreset;
@@ -6,11 +11,6 @@ use vellum_core::subtitle::{AssStyleConfig, BurnTrackMode, TranscriptSegment};
 use vellum_core::translate::{ProofreadScope, TargetLanguage};
 use vellum_core::updater::UpdateCheckResult;
 use vellum_core::ytdl::UrlDownloadProgress;
-use vellum_core::ProgressEvent;
-use rune::Pixels;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::mpsc::{self, Receiver};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum NavPage {
@@ -133,7 +133,12 @@ pub enum AssaBgMode {
 }
 
 impl AssaBgMode {
-    pub const ALL: &'static [Self] = &[Self::Video, Self::DarkNight, Self::BrightSnow, Self::SplitDay];
+    pub const ALL: &'static [Self] = &[
+        Self::Video,
+        Self::DarkNight,
+        Self::BrightSnow,
+        Self::SplitDay,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -226,7 +231,10 @@ pub enum JobStatus {
     },
     Error(String),
     SetupRequired(SetupIssue),
-    DownloadError { id: DownloadableId, detail: String },
+    DownloadError {
+        id: DownloadableId,
+        detail: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -362,7 +370,10 @@ pub enum BgMessage {
     DownloadDone {
         label: String,
     },
-    DownloadFailed { id: DownloadableId, detail: String },
+    DownloadFailed {
+        id: DownloadableId,
+        detail: String,
+    },
     DownloadCancelled,
     UrlDownloadProgress(UrlDownloadProgress),
     UrlDownloadDone(PathBuf),
@@ -598,7 +609,11 @@ fn collect_projects_from_dir(
         let translated = proj
             .segments
             .iter()
-            .filter(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
+            .filter(|s| {
+                s.translation
+                    .as_deref()
+                    .is_some_and(|t| !t.trim().is_empty())
+            })
             .count();
         let exists_on_disk = mp.exists();
         let file_size_mb = std::fs::metadata(&mp)
@@ -652,7 +667,7 @@ pub(super) fn scan_recent_projects() -> Vec<RecentProjectSummary> {
         &mut seen,
         &mut items,
     );
-    items.sort_by(|a, b| b.0.cmp(&a.0));
+    items.sort_by_key(|a| std::cmp::Reverse(a.0));
     items.into_iter().take(12).map(|(_, s)| s).collect()
 }
 
@@ -678,7 +693,11 @@ pub(super) fn detect_project_root() -> PathBuf {
         return cwd;
     }
     if let Ok(exe) = std::env::current_exe()
-        && let Some(root) = exe.ancestors().skip(1).take(2).find(|dir| is_workspace(dir))
+        && let Some(root) = exe
+            .ancestors()
+            .skip(1)
+            .take(2)
+            .find(|dir| is_workspace(dir))
     {
         return root.to_path_buf();
     }
@@ -862,9 +881,16 @@ pub(super) fn spawn_user_urdu_font_loader() -> Receiver<Vec<Vec<u8>>> {
         let mut found_families = Vec::new();
 
         // 1. Fontconfig lookup (Linux / systems with fc-match)
-        for family in [vellum_core::subtitle::JAMEEL_NOORI_NASTALEEQ, "Noto Nastaliq Urdu"] {
+        for family in [
+            vellum_core::subtitle::JAMEEL_NOORI_NASTALEEQ,
+            "Noto Nastaliq Urdu",
+        ] {
             if let Ok(output) = Command::new("fc-match")
-                .args(["-f", "%{family}\n%{file}", &format!("{family}:style=Regular")])
+                .args([
+                    "-f",
+                    "%{family}\n%{file}",
+                    &format!("{family}:style=Regular"),
+                ])
                 .output()
             {
                 if output.status.success() {
@@ -898,7 +924,10 @@ pub(super) fn spawn_user_urdu_font_loader() -> Receiver<Vec<Vec<u8>>> {
             search_dirs.push(PathBuf::from("/Library/Fonts"));
             search_dirs.push(PathBuf::from("/System/Library/Fonts"));
         }
-        for family in [vellum_core::subtitle::JAMEEL_NOORI_NASTALEEQ, "Noto Nastaliq Urdu"] {
+        for family in [
+            vellum_core::subtitle::JAMEEL_NOORI_NASTALEEQ,
+            "Noto Nastaliq Urdu",
+        ] {
             if found_families.contains(&family) {
                 continue;
             }
@@ -919,8 +948,10 @@ pub(super) fn spawn_user_urdu_font_loader() -> Receiver<Vec<Vec<u8>>> {
                             .and_then(|n| n.to_str())
                             .unwrap_or("")
                             .to_lowercase();
-                        let compact: String =
-                            fname.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+                        let compact: String = fname
+                            .chars()
+                            .filter(|c| c.is_ascii_alphanumeric())
+                            .collect();
                         if compact.contains(&needle)
                             && !compact.contains("kasheeda")
                             && p.metadata().is_ok_and(|m| m.len() <= 32 * 1024 * 1024)

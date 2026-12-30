@@ -197,7 +197,11 @@ fn number_control_with_draft(
         .scrub(true)
         .label(label)
         .description(&hint)
-        .on_edit(move |s: &mut State| s.ass_number_drafts.entry(key).or_insert_with(NumberFieldState::empty))
+        .on_edit(move |s: &mut State| {
+            s.ass_number_drafts
+                .entry(key)
+                .or_insert_with(NumberFieldState::empty)
+        })
         .on_change(move |s: &mut State, new_val| {
             if opt_differs(current_before, new_val) {
                 s.push_design_undo(&label_owned);
@@ -221,9 +225,17 @@ fn number_control_with_draft(
         .placeholder(if allow_empty { "Off" } else { "" }, p.fg_muted)
         .fill(p.input_bg)
         .radius(p.r_sm)
-        .border(1.0, if wire.is_invalid() { p.destructive } else { p.border })
+        .border(
+            1.0,
+            if wire.is_invalid() {
+                p.destructive
+            } else {
+                p.border
+            },
+        )
         .focus_border(p.ring);
-    let scrub = el().key("drag-value")
+    let scrub = el()
+        .key("drag-value")
         .h(height)
         .px(2.0)
         .center()
@@ -232,13 +244,36 @@ fn number_control_with_draft(
         .help(&hint)
         .child(text(unit).font(p.font_micro()).color(p.fg_muted));
 
-    let dec = if wire.decrement_disabled() { BtnVariant::Disabled } else { BtnVariant::Outline };
-    let inc = if wire.increment_disabled() { BtnVariant::Disabled } else { BtnVariant::Outline };
-    let mut val_row = row().key("value").gap(2.0).center_y()
-        .child(wire.bind_decrement(ui::button_sm(p, "minus", "−", dec).size(p.sz(17.0), height).px(0.0)))
+    let dec = if wire.decrement_disabled() {
+        BtnVariant::Disabled
+    } else {
+        BtnVariant::Outline
+    };
+    let inc = if wire.increment_disabled() {
+        BtnVariant::Disabled
+    } else {
+        BtnVariant::Outline
+    };
+    let mut val_row = row()
+        .key("value")
+        .gap(2.0)
+        .center_y()
+        .child(
+            wire.bind_decrement(
+                ui::button_sm(p, "minus", "−", dec)
+                    .size(p.sz(17.0), height)
+                    .px(0.0),
+            ),
+        )
         .child(wire.bind_input(input))
         .child(wire.bind_scrub(scrub))
-        .child(wire.bind_increment(ui::button_sm(p, "plus", "+", inc).size(p.sz(17.0), height).px(0.0)));
+        .child(
+            wire.bind_increment(
+                ui::button_sm(p, "plus", "+", inc)
+                    .size(p.sz(17.0), height)
+                    .px(0.0),
+            ),
+        );
 
     if can_revert {
         let prev_val = prev_opt.unwrap();
@@ -288,20 +323,33 @@ fn number_control_with_draft(
     let current = value.unwrap_or(slider_min);
     let width = p.sz(84.0);
     let knob = p.sz(7.0);
-    let frac = ((current - slider_min) / (max - slider_min).max(f64::EPSILON))
-        .clamp(0.0, 1.0) as f32;
+    let frac =
+        ((current - slider_min) / (max - slider_min).max(f64::EPSILON)).clamp(0.0, 1.0) as f32;
     let offset = frac * (width - knob);
     let track = el()
         .w(width)
         .h(p.sz(12.0))
         .cursor(Cursor::Pointer)
         .help(hint)
-        .child(el().pin(Some(knob * 0.5), Some(p.sz(4.5)), Some(knob * 0.5), None)
-            .h(p.sz(3.0)).radius(p.sz(2.0)).fill(p.muted))
-        .child(el().pin(Some(knob * 0.5), Some(p.sz(4.5)), None, None)
-            .w(offset).h(p.sz(3.0)).radius(p.sz(2.0)).fill(p.accent))
-        .child(el().pin(Some(offset), Some(p.sz(2.5)), None, None)
-            .size(knob, knob).radius(knob * 0.5).fill(p.accent));
+        .child(
+            el().pin(Some(knob * 0.5), Some(p.sz(4.5)), Some(knob * 0.5), None)
+                .h(p.sz(3.0))
+                .radius(p.sz(2.0))
+                .fill(p.muted),
+        )
+        .child(
+            el().pin(Some(knob * 0.5), Some(p.sz(4.5)), None, None)
+                .w(offset)
+                .h(p.sz(3.0))
+                .radius(p.sz(2.0))
+                .fill(p.accent),
+        )
+        .child(
+            el().pin(Some(offset), Some(p.sz(2.5)), None, None)
+                .size(knob, knob)
+                .radius(knob * 0.5)
+                .fill(p.accent),
+        );
     let slider = Slider::new_f64("slider", current)
         .range_f64(slider_min..=max)
         .step_f64(step)

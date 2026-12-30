@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
-#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
 
 mod i18n;
 mod settings;
@@ -11,6 +14,14 @@ mod ui_pages;
 mod ui_settings;
 mod ui_tools;
 
+use rune::AppSpec;
+use settings::{AccentColor, AppSettings, StudioLayout, ThemeMode};
+use state::{
+    JobStatus, NavPage, QueueItem, QueueItemStatus, SettingsTab, State, StudioDockTab, StyleSubTab,
+    ToolsSubTab, load_pixels_from_path, poll,
+};
+use std::path::PathBuf;
+use ui::view;
 use vellum_core::edit::{LogoPlacementMode, LogoSizeMode};
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{
@@ -18,14 +29,6 @@ use vellum_core::subtitle::{
     TranscriptSegment,
 };
 use vellum_core::translate::TargetLanguage;
-use rune::AppSpec;
-use settings::{AccentColor, AppSettings, StudioLayout, ThemeMode};
-use state::{
-    JobStatus, NavPage, QueueItem, QueueItemStatus, SettingsTab, State, StudioDockTab,
-    StyleSubTab, ToolsSubTab, load_pixels_from_path, poll,
-};
-use std::path::PathBuf;
-use ui::view;
 
 fn seed_bilingual_segments() -> Vec<TranscriptSegment> {
     vec![
@@ -439,7 +442,9 @@ fn scene_page_export_burn(s: &mut State) {
         speed: "2.41x".to_string(),
         eta_s: 11.4,
         size_kb: 14_540,
-        output_path: PathBuf::from("/home/saad/Downloads/Mehmed-Fetihler-Sultani-96_translated.mp4"),
+        output_path: PathBuf::from(
+            "/home/saad/Downloads/Mehmed-Fetihler-Sultani-96_translated.mp4",
+        ),
     });
     s.status = JobStatus::Running {
         stage: "Rendering MP4 · 64%".to_string(),
@@ -461,7 +466,8 @@ fn scene_page_edit_qc(s: &mut State) {
     scene_studio_qc(s);
     s.page = NavPage::EditQc;
     s.settings.target_lang = vellum_core::translate::TargetLanguage::Urdu;
-    s.custom_glossary.replace_text("Bali Bey => بالی بے\nHünkarım => حضور");
+    s.custom_glossary
+        .replace_text("Bali Bey => بالی بے\nHünkarım => حضور");
     if let Some(c0) = s.segments.get_mut(0) {
         c0.actor = Some("Sultan (M)".to_string());
         c0.translation = Some("ہنکارم، سلطان محمد فاتح پیش کرتا ہے.".to_string());
@@ -559,8 +565,12 @@ fn scene_layout_classic(s: &mut State) {
     s.settings.ass_style = AssStylePreset::UrduNastaleeq.to_config();
     s.sync_ass_inputs_from_settings();
     if let Some(c) = s.segments.get_mut(5) {
-        c.text = "Ben töre bilirim; senin padişahının dindaşına ettiğini ben kâfire dahi etmem.".to_string();
-        c.translation = Some("میں رسم و رواج کا پابند ہوں؛ تمہارے سلطان نے اپنے ہم مذہب کے ساتھ جو سلوک کیا...".to_string());
+        c.text = "Ben töre bilirim; senin padişahının dindaşına ettiğini ben kâfire dahi etmem."
+            .to_string();
+        c.translation = Some(
+            "میں رسم و رواج کا پابند ہوں؛ تمہارے سلطان نے اپنے ہم مذہب کے ساتھ جو سلوک کیا..."
+                .to_string(),
+        );
     }
     s.select_cue(6);
 }
@@ -687,6 +697,8 @@ fn scene_sidebar_notifs(s: &mut State) {
         asset_url: String::new(),
         asset_size: 0,
         expected_sha256: None,
+        sha256sums_url: String::new(),
+        sha256sums_sig_url: String::new(),
     });
 }
 
@@ -701,6 +713,8 @@ fn update_downloading_release() -> vellum_core::updater::ReleaseInfo {
         asset_url: String::new(),
         asset_size: 0,
         expected_sha256: None,
+        sha256sums_url: String::new(),
+        sha256sums_sig_url: String::new(),
     }
 }
 

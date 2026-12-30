@@ -59,10 +59,7 @@ impl CompareReport {
 /// Subtitle Edit's side-by-side Subtitle Compare engine:
 /// Aligns `left` and `right` cue tracks by index (or best timecode match when lengths diverge),
 /// flagging text differences, timing shifts (>40 ms), and added/removed cues.
-pub fn compare_subtitles(
-    left: &[TranscriptSegment],
-    right: &[TranscriptSegment],
-) -> CompareReport {
+pub fn compare_subtitles(left: &[TranscriptSegment], right: &[TranscriptSegment]) -> CompareReport {
     let mut report = CompareReport::default();
     let max_len = left.len().max(right.len());
 
@@ -356,26 +353,43 @@ pub fn word_diff(left: &str, right: &str) -> (Vec<DiffToken>, Vec<DiffToken>) {
     let (mut i, mut j) = (0usize, 0usize);
     while i < n && j < m {
         if lw[i] == rw[j] {
-            left_tokens.push(DiffToken { text: lw[i].to_string(), kind: DiffTokenKind::Equal });
-            right_tokens.push(DiffToken { text: rw[j].to_string(), kind: DiffTokenKind::Equal });
+            left_tokens.push(DiffToken {
+                text: lw[i].to_string(),
+                kind: DiffTokenKind::Equal,
+            });
+            right_tokens.push(DiffToken {
+                text: rw[j].to_string(),
+                kind: DiffTokenKind::Equal,
+            });
             i += 1;
             j += 1;
         } else if dp[i + 1][j] >= dp[i][j + 1] {
-            left_tokens.push(DiffToken { text: lw[i].to_string(), kind: DiffTokenKind::Removed });
+            left_tokens.push(DiffToken {
+                text: lw[i].to_string(),
+                kind: DiffTokenKind::Removed,
+            });
             i += 1;
         } else {
-            right_tokens.push(DiffToken { text: rw[j].to_string(), kind: DiffTokenKind::Added });
+            right_tokens.push(DiffToken {
+                text: rw[j].to_string(),
+                kind: DiffTokenKind::Added,
+            });
             j += 1;
         }
     }
     while i < n {
-        left_tokens.push(DiffToken { text: lw[i].to_string(), kind: DiffTokenKind::Removed });
+        left_tokens.push(DiffToken {
+            text: lw[i].to_string(),
+            kind: DiffTokenKind::Removed,
+        });
         i += 1;
     }
     while j < m {
-        right_tokens.push(DiffToken { text: rw[j].to_string(), kind: DiffTokenKind::Added });
+        right_tokens.push(DiffToken {
+            text: rw[j].to_string(),
+            kind: DiffTokenKind::Added,
+        });
         j += 1;
     }
     (left_tokens, right_tokens)
 }
-

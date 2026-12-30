@@ -36,10 +36,7 @@ pub fn clean_cue_punctuation(input: &str) -> String {
     let has_lead_music = trimmed.starts_with('♪');
     let has_trail_music = trimmed.ends_with('♪') && trimmed.chars().count() > 1;
     let core = if has_lead_music || has_trail_music {
-        trimmed
-            .trim_start_matches('♪')
-            .trim_end_matches('♪')
-            .trim()
+        trimmed.trim_start_matches('♪').trim_end_matches('♪').trim()
     } else {
         trimmed
     };
@@ -229,7 +226,7 @@ fn strip_dangling_trailing_punct(s: &str) -> String {
 fn ends_with_sentence_terminator(s: &str) -> bool {
     let trimmed = s
         .trim_end()
-        .trim_end_matches(|c| matches!(c, '♪' | '"' | '\'' | '”' | '’' | ')' | ']'))
+        .trim_end_matches(['♪', '"', '\'', '”', '’', ')', ']'])
         .trim_end();
     if trimmed.ends_with("...") || trimmed.ends_with('…') {
         return false;
@@ -245,10 +242,10 @@ fn capitalize_first_letter(s: &str) -> String {
         return String::new();
     }
     // Skip leading tags (`<i>`, `{\an8}`), music marker `♪`, quotes, or dialogue dash `- `
-    let mut chars = s.char_indices().peekable();
+    let chars = s.char_indices().peekable();
     let mut in_brace = false;
     let mut in_angle = false;
-    while let Some((byte_idx, ch)) = chars.next() {
+    for (byte_idx, ch) in chars {
         if ch == '{' {
             in_brace = true;
             continue;
@@ -269,7 +266,8 @@ fn capitalize_first_letter(s: &str) -> String {
             }
             continue;
         }
-        if ch.is_whitespace() || matches!(ch, '♪' | '-' | '–' | '—' | '"' | '\'' | '“' | '‘' | '(') {
+        if ch.is_whitespace() || matches!(ch, '♪' | '-' | '–' | '—' | '"' | '\'' | '“' | '‘' | '(')
+        {
             continue;
         }
         if ch.is_lowercase() {
@@ -295,14 +293,8 @@ mod tests {
             clean_cue_punctuation("Ben töre bilirim,"),
             "Ben töre bilirim"
         );
-        assert_eq!(
-            clean_cue_punctuation("♪ ey canım, ♪"),
-            "♪ ey canım ♪"
-        );
-        assert_eq!(
-            clean_cue_punctuation("یہ دیکھو،"),
-            "یہ دیکھو"
-        );
+        assert_eq!(clean_cue_punctuation("♪ ey canım, ♪"), "♪ ey canım ♪");
+        assert_eq!(clean_cue_punctuation("یہ دیکھو،"), "یہ دیکھو");
         assert_eq!(
             clean_cue_punctuation("Mehmed, Fetihler Sultanı;"),
             "Mehmed, Fetihler Sultanı"

@@ -123,7 +123,10 @@ fn read_until_id(reader: &mut BufReader<ChildStdout>, expected_id: u64) -> Resul
 }
 
 /// Queries the official ACP or Codex App-Server for the live list of models available on this machine.
-pub fn discover_models(kind: AgentProtocolKind, endpoint_hint: &str) -> Result<Vec<DiscoveredModel>> {
+pub fn discover_models(
+    kind: AgentProtocolKind,
+    endpoint_hint: &str,
+) -> Result<Vec<DiscoveredModel>> {
     match kind {
         AgentProtocolKind::OpenCodeAcp => {
             let bin = resolve_binary(endpoint_hint, "opencode")
@@ -198,8 +201,7 @@ pub fn discover_models(kind: AgentProtocolKind, endpoint_hint: &str) -> Result<V
         AgentProtocolKind::CodexAppServer => {
             let bin = resolve_binary(endpoint_hint, "codex")
                 .context("Codex CLI not found (`~/.local/bin/codex`)")?;
-            let (mut child, mut stdin, mut reader) =
-                spawn_rpc(&bin, &["app-server", "--stdio"])?;
+            let (mut child, mut stdin, mut reader) = spawn_rpc(&bin, &["app-server", "--stdio"])?;
             let res = (|| -> Result<Vec<DiscoveredModel>> {
                 send_json(
                     &mut stdin,
@@ -313,11 +315,7 @@ fn extract_acp_models(resp: &Value) -> Vec<DiscoveredModel> {
     out
 }
 
-fn run_with_cancel_killer<F, T>(
-    child: Child,
-    cancel: Option<&AtomicBool>,
-    work: F,
-) -> Result<T>
+fn run_with_cancel_killer<F, T>(child: Child, cancel: Option<&AtomicBool>, work: F) -> Result<T>
 where
     F: FnOnce() -> Result<T>,
 {
@@ -537,9 +535,8 @@ pub fn run_codex_app_server_prompt(
         )?;
 
         let m = model.trim();
-        let explicit_model = !m.is_empty()
-            && !m.eq_ignore_ascii_case("default")
-            && !m.eq_ignore_ascii_case("auto");
+        let explicit_model =
+            !m.is_empty() && !m.eq_ignore_ascii_case("default") && !m.eq_ignore_ascii_case("auto");
 
         let mut thread_params = json!({
             "cwd": "/tmp",
@@ -640,8 +637,7 @@ pub fn run_codex_app_server_prompt(
                     }
                 }
                 Some("turn/completed") => {
-                    if v.pointer("/params/turn/status").and_then(|s| s.as_str()) == Some("failed")
-                    {
+                    if v.pointer("/params/turn/status").and_then(|s| s.as_str()) == Some("failed") {
                         let msg = v
                             .pointer("/params/turn/error/message")
                             .and_then(|s| s.as_str())
@@ -982,8 +978,9 @@ impl PersistentAgentSession {
                                             ));
                                         }
                                         Some("agent_message_chunk") => {
-                                            if let Some(t) =
-                                                upd.pointer("/content/text").and_then(|s| s.as_str())
+                                            if let Some(t) = upd
+                                                .pointer("/content/text")
+                                                .and_then(|s| s.as_str())
                                             {
                                                 collected.push_str(t);
                                                 emit(format!(

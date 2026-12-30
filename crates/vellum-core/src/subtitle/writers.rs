@@ -1,7 +1,7 @@
 use super::{
-    AssStyleConfig, BurnTrackMode, OutputFormat, TranscriptSegment, format_sbv_ts, format_segment_text,
-    format_ts, parse_ass, parse_srt, segments_for_track, wrap_subtitle, write_ass,
-    write_ass_for_track,
+    AssStyleConfig, BurnTrackMode, OutputFormat, TranscriptSegment, format_sbv_ts,
+    format_segment_text, format_ts, parse_ass, parse_srt, segments_for_track, wrap_subtitle,
+    write_ass, write_ass_for_track,
 };
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -67,7 +67,6 @@ pub fn write_translated_srt_with_wrap(
     w.flush()?;
     Ok(out_path)
 }
-
 
 pub fn write_outputs(
     segments: &[TranscriptSegment],
@@ -181,7 +180,12 @@ fn write_sbv(segments: &[TranscriptSegment], path: &Path, max_chars: usize) -> R
     let file = File::create(path).with_context(|| format!("Cannot create {}", path.display()))?;
     let mut w = BufWriter::new(file);
     for seg in segments {
-        writeln!(w, "{},{}", format_sbv_ts(seg.start_ms), format_sbv_ts(seg.end_ms))?;
+        writeln!(
+            w,
+            "{},{}",
+            format_sbv_ts(seg.start_ms),
+            format_sbv_ts(seg.end_ms)
+        )?;
         writeln!(w, "{}", format_segment_text(seg, max_chars))?;
         writeln!(w)?;
     }
@@ -273,7 +277,13 @@ fn write_txt(segments: &[TranscriptSegment], path: &Path) -> Result<()> {
         };
         if let Some(ref actor) = seg.actor {
             if !actor.trim().is_empty() {
-                writeln!(w, "[{}] {}: {}", format_ts(seg.start_ms, '.'), actor.trim(), line)?;
+                writeln!(
+                    w,
+                    "[{}] {}: {}",
+                    format_ts(seg.start_ms, '.'),
+                    actor.trim(),
+                    line
+                )?;
                 continue;
             }
         }
@@ -373,4 +383,3 @@ pub fn parse_source_text(raw: &str, fmt: SourceViewFormat) -> Result<Vec<Transcr
     }
     Ok(segs)
 }
-

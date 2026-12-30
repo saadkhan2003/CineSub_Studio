@@ -247,7 +247,11 @@ pub fn install_crash_log_hook(app_version: &'static str) {
 }
 
 /// Builds a concise, privacy-safe diagnostics report (OS, version, storage tiers, recent crash tail).
-pub fn build_diagnostics_summary(app_version: &str, gpu_name: &str, workspace_models: Option<&Path>) -> String {
+pub fn build_diagnostics_summary(
+    app_version: &str,
+    gpu_name: &str,
+    workspace_models: Option<&Path>,
+) -> String {
     let usage = inspect_storage_usage(workspace_models);
     let mut out = format!(
         "Vellum Diagnostics\n\
@@ -398,7 +402,10 @@ pub fn migrate_legacy_config_storage() {
         migrate_dir_contents(&old_cfg.join("thumbs"), &thumbs_dir());
         migrate_dir_contents(&old_cfg.join("backups"), &backups_dir());
         migrate_single_file(&old_cfg.join("tm_cache.json"), &tm_cache_path());
-        migrate_single_file(&old_cfg.join("active_session.json"), &recovery_session_path());
+        migrate_single_file(
+            &old_cfg.join("active_session.json"),
+            &recovery_session_path(),
+        );
     }
     let old_data = legacy_cinesub_data_dir();
     if old_data.is_dir() && old_data != data {

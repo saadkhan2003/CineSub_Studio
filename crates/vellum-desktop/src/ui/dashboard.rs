@@ -2,8 +2,8 @@ use super::dropdown::{DropdownKind, select_trigger};
 use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{JobStatus, NavPage, QueueItemStatus, State, shorten_gpu};
-use vellum_core::ytdl::{UrlQuality, detect_js_runtime, resolve_ytdlp_bin};
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use vellum_core::ytdl::{UrlQuality, detect_js_runtime, resolve_ytdlp_bin};
 
 // ─── Page 1: Dashboard ────────────────────────────────────────────────────────
 
@@ -25,7 +25,11 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
     let tr_cues = s
         .segments
         .iter()
-        .filter(|x| x.translation.as_deref().is_some_and(|t| !t.trim().is_empty()))
+        .filter(|x| {
+            x.translation
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+        })
         .count();
     let pending_q = s
         .queue
@@ -230,9 +234,14 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                 .w_full()
                 .gap(8.0)
                 .child(
-                    ui::button_sm(p, "dash-edit-settings", "Engine Settings", BtnVariant::Outline)
-                        .grow(1.0)
-                        .on_press(|s: &mut State| s.page = NavPage::Settings),
+                    ui::button_sm(
+                        p,
+                        "dash-edit-settings",
+                        "Engine Settings",
+                        BtnVariant::Outline,
+                    )
+                    .grow(1.0)
+                    .on_press(|s: &mut State| s.page = NavPage::Settings),
                 )
                 .child(
                     ui::button_sm(p, "dash-open-tr", "AI Translator", BtnVariant::Outline)
@@ -245,7 +254,11 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
     let filtered_recent: Vec<_> = s
         .recent_projects
         .iter()
-        .filter(|pr| rq.is_empty() || pr.filename.to_lowercase().contains(&rq) || short_preset_name(pr.series).to_lowercase().contains(&rq))
+        .filter(|pr| {
+            rq.is_empty()
+                || pr.filename.to_lowercase().contains(&rq)
+                || short_preset_name(pr.series).to_lowercase().contains(&rq)
+        })
         .take(8)
         .collect();
     let mut recent_list = col().w_full();
@@ -427,9 +440,14 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                             }),
                         )
                         .child(
-                            ui::button_sm(p, format!("dash-proj-del-{idx}"), "×", BtnVariant::Ghost)
-                                .help("Remove from Recent Projects (keeps original video file)")
-                                .on_press(move |s: &mut State| s.delete_recent_project(&p_del)),
+                            ui::button_sm(
+                                p,
+                                format!("dash-proj-del-{idx}"),
+                                "×",
+                                BtnVariant::Ghost,
+                            )
+                            .help("Remove from Recent Projects (keeps original video file)")
+                            .on_press(move |s: &mut State| s.delete_recent_project(&p_del)),
                         ),
                 )
                 .child(ui::separator(p));
@@ -670,11 +688,12 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
         );
     }
 
-    let transcription_issue = if s.is_running() || matches!(s.status, JobStatus::DownloadError { .. }) {
-        None
-    } else {
-        s.transcription_setup_issue()
-    };
+    let transcription_issue =
+        if s.is_running() || matches!(s.status, JobStatus::DownloadError { .. }) {
+            None
+        } else {
+            s.transcription_setup_issue()
+        };
     if let Some(issue) = transcription_issue {
         content = content.child(super::setup_issue_banner(s, p, issue));
     } else if let Some(setup_b) = setup_missing_banner(s, p) {
@@ -690,13 +709,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
     }
 
     content
-        .child(
-            row()
-                .w_full()
-                .gap(16.0)
-                .child(left_card)
-                .child(right_card),
-        )
+        .child(row().w_full().gap(16.0).child(left_card).child(right_card))
         .child(recent_card)
 }
 
@@ -740,11 +753,16 @@ pub(super) fn setup_missing_banner(s: &State, p: &Palette) -> Option<El> {
                     ),
             )
             .child(
-                ui::button_sm(p, "setup-banner-dl", "Download All Missing", BtnVariant::Primary)
-                    .on_press(|s: &mut State| {
-                        s.page = NavPage::Downloads;
-                        s.start_download_all_missing();
-                    }),
+                ui::button_sm(
+                    p,
+                    "setup-banner-dl",
+                    "Download All Missing",
+                    BtnVariant::Primary,
+                )
+                .on_press(|s: &mut State| {
+                    s.page = NavPage::Downloads;
+                    s.start_download_all_missing();
+                }),
             )
             .child(
                 ui::button_sm(p, "setup-banner-open", "Setup →", BtnVariant::Outline)
@@ -769,4 +787,3 @@ fn profile_kv(p: &Palette, k: &str, v: &str) -> El {
         )
         .child(ui::separator(p))
 }
-

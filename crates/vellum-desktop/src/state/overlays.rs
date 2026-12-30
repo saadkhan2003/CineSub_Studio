@@ -3,28 +3,31 @@ use super::{
     BgMessage, CompareFilter, ExportPreviewMode, State, StudioViewMode, load_pixels_from_path,
 };
 use crate::settings::NamedAssPreset;
+use rune::Player;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, mpsc};
 use vellum_core::edit::{
-    CompareReport, LogoPlacementMode, MergeSubMode,
-    compare_subtitles, merge_subtitles_by_timecode, preview_video_at_cue,
-    render_exact_burn_preview_frame,
+    CompareReport, LogoPlacementMode, MergeSubMode, compare_subtitles, merge_subtitles_by_timecode,
+    preview_video_at_cue, render_exact_burn_preview_frame,
 };
 use vellum_core::subtitle::{
     AssStyleConfig, BurnTrackMode, OutputFormat, TranscriptSegment, parse_source_text,
     render_source_text, segments_for_track, write_ass_for_track, write_outputs_with_wrap,
 };
-use rune::Player;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, mpsc};
 
 impl State {
     // ─── Flexible Pixel / Percent / Free-Drag Logo Watermark Helpers ───────────
 
     pub fn sync_logo_inputs_from_settings(&mut self) {
-        self.logo_x_input.replace_text(self.settings.logo.x_px.to_string());
-        self.logo_y_input.replace_text(self.settings.logo.y_px.to_string());
-        self.logo_w_input.replace_text(self.settings.logo.width_px.to_string());
-        self.logo_h_input.replace_text(self.settings.logo.height_px.to_string());
+        self.logo_x_input
+            .replace_text(self.settings.logo.x_px.to_string());
+        self.logo_y_input
+            .replace_text(self.settings.logo.y_px.to_string());
+        self.logo_w_input
+            .replace_text(self.settings.logo.width_px.to_string());
+        self.logo_h_input
+            .replace_text(self.settings.logo.height_px.to_string());
         self.logo_start_input.replace_text(
             self.settings
                 .logo
@@ -45,8 +48,10 @@ impl State {
         let (vw, vh) = self.video_size;
         match self.settings.logo.placement_mode {
             LogoPlacementMode::Anchor => {
-                self.settings.logo.offset_x_px = (self.settings.logo.offset_x_px + dx).clamp(-1920, 1920);
-                self.settings.logo.offset_y_px = (self.settings.logo.offset_y_px + dy).clamp(-1080, 1080);
+                self.settings.logo.offset_x_px =
+                    (self.settings.logo.offset_x_px + dx).clamp(-1920, 1920);
+                self.settings.logo.offset_y_px =
+                    (self.settings.logo.offset_y_px + dy).clamp(-1080, 1080);
             }
             LogoPlacementMode::Pixels => {
                 self.settings.logo.x_px = (self.settings.logo.x_px + dx).clamp(-500, vw as i32);
@@ -71,8 +76,10 @@ impl State {
         self.settings.logo.placement_mode = LogoPlacementMode::Pixels;
         self.settings.logo.x_px = x_px.clamp(0, max_x);
         self.settings.logo.y_px = y_px.clamp(0, max_y);
-        self.settings.logo.x_pct = (self.settings.logo.x_px as f32 / max_x as f32 * 100.0).clamp(0.0, 100.0);
-        self.settings.logo.y_pct = (self.settings.logo.y_px as f32 / max_y as f32 * 100.0).clamp(0.0, 100.0);
+        self.settings.logo.x_pct =
+            (self.settings.logo.x_px as f32 / max_x as f32 * 100.0).clamp(0.0, 100.0);
+        self.settings.logo.y_pct =
+            (self.settings.logo.y_px as f32 / max_y as f32 * 100.0).clamp(0.0, 100.0);
         self.sync_logo_inputs_from_settings();
         self.settings_dirty = true;
     }
@@ -81,7 +88,9 @@ impl State {
         self.sync_text_settings();
         let time = (self.player_time_s.max(0.0) * 1000.0).round() / 1000.0;
         let (start, finish) = (self.settings.logo.start_sec, self.settings.logo.end_sec);
-        if (end && time <= start.unwrap_or(0.0)) || (!end && finish.is_some_and(|finish| time >= finish)) {
+        if (end && time <= start.unwrap_or(0.0))
+            || (!end && finish.is_some_and(|finish| time >= finish))
+        {
             self.toast = Some("Choose a start before the end of the logo overlay.".to_string());
             return;
         }
@@ -93,7 +102,10 @@ impl State {
         }
         self.sync_text_settings();
         self.mark_project_unsaved();
-        self.toast = Some(format!("Logo {} set to {time:.3} s.", if end { "end" } else { "start" }));
+        self.toast = Some(format!(
+            "Logo {} set to {time:.3} s.",
+            if end { "end" } else { "start" }
+        ));
     }
 
     pub fn open_external_mpv(&mut self) {
@@ -163,7 +175,9 @@ impl State {
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
         self.mark_project_unsaved();
-        self.toast = Some("Reset logo position, size, opacity & timing to defaults (Ctrl+Z to undo).".to_string());
+        self.toast = Some(
+            "Reset logo position, size, opacity & timing to defaults (Ctrl+Z to undo).".to_string(),
+        );
     }
 
     pub fn start_logo_picker(&mut self) {
@@ -422,7 +436,10 @@ impl State {
 
     pub fn load_compare_from_undo(&mut self) {
         let Some(last) = self.undo_stack.last().cloned() else {
-            self.toast = Some("No Undo snapshot yet — run an edit or AI Fix first, or open a file to compare.".to_string());
+            self.toast = Some(
+                "No Undo snapshot yet — run an edit or AI Fix first, or open a file to compare."
+                    .to_string(),
+            );
             return;
         };
         self.compare_label = format!("Snapshot before \"{}\"", last.label);
@@ -482,7 +499,8 @@ impl State {
 
     pub fn export_for_track(&mut self, fmt: OutputFormat, track: BurnTrackMode) {
         if self.segments.is_empty() {
-            self.toast = Some("Nothing to export yet — transcribe or open subtitles first.".to_string());
+            self.toast =
+                Some("Nothing to export yet — transcribe or open subtitles first.".to_string());
             return;
         }
         self.sync_selected_editor_to_cue();
@@ -718,5 +736,4 @@ impl State {
             self.render_exact_preview_now();
         }
     }
-
 }

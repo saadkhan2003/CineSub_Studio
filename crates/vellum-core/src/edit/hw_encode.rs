@@ -96,18 +96,12 @@ pub fn build_video_encoder_args(
     let qp = quality.vaapi_qp();
 
     match effective {
-        VideoEncoderMode::GpuVaapiH264 => vec![
-            "-c:v".into(),
-            "h264_vaapi".into(),
-            "-qp".into(),
-            qp.into(),
-        ],
-        VideoEncoderMode::GpuVaapiHevc => vec![
-            "-c:v".into(),
-            "hevc_vaapi".into(),
-            "-qp".into(),
-            qp.into(),
-        ],
+        VideoEncoderMode::GpuVaapiH264 => {
+            vec!["-c:v".into(), "h264_vaapi".into(), "-qp".into(), qp.into()]
+        }
+        VideoEncoderMode::GpuVaapiHevc => {
+            vec!["-c:v".into(), "hevc_vaapi".into(), "-qp".into(), qp.into()]
+        }
         VideoEncoderMode::GpuNvencH264 => vec![
             "-c:v".into(),
             "h264_nvenc".into(),

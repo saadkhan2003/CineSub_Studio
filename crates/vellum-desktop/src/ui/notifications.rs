@@ -139,7 +139,10 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
 
     let ready = s.deps.core_models_ready();
     let setup_issue = s.transcription_setup_issue();
-    if (ready < 3 || setup_issue.is_some()) && !s.download_running && !s.dismissed_live_alerts.contains("models") {
+    if (ready < 3 || setup_issue.is_some())
+        && !s.download_running
+        && !s.dismissed_live_alerts.contains("models")
+    {
         alerts.push(LiveAlert {
             dismiss_key: "models",
             icon: Icon::Downloads,
@@ -213,7 +216,11 @@ pub(super) fn notifications_bell_button(s: &State, p: &Palette) -> El {
         .radius(17.0)
         .center()
         .cursor(Cursor::Pointer)
-        .fill(if open { p.accent_soft } else { Color::TRANSPARENT })
+        .fill(if open {
+            p.accent_soft
+        } else {
+            Color::TRANSPARENT
+        })
         .hover_fill(if open { p.accent_soft } else { p.hover })
         .motion(motion::SNAPPY)
         .help(if count > 0 {
@@ -355,7 +362,9 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
         .px(8.0)
         .py(8.0)
         .gap(4.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        });
 
     if alerts.is_empty() && s.notifications.is_empty() {
         list = list.child(
@@ -454,41 +463,36 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
 
                 if let Some(act_lbl) = a.action_label {
                     r = r.child(
-                        ui::button_sm(
-                            p,
-                            format!("notif-act-{dkey}"),
-                            act_lbl,
-                            action_variant,
-                        )
-                        .h(p.sz(24.0))
-                        .px(8.0)
-                        .on_press(move |s: &mut State| {
-                            if dkey == "update" {
-                                if s.update_downloading {
-                                    s.cancel_update_download();
-                                } else if let Some(path) = s.update_downloaded_path.clone() {
-                                    s.open_path_in_file_manager(&path);
-                                } else {
-                                    s.start_download_update();
+                        ui::button_sm(p, format!("notif-act-{dkey}"), act_lbl, action_variant)
+                            .h(p.sz(24.0))
+                            .px(8.0)
+                            .on_press(move |s: &mut State| {
+                                if dkey == "update" {
+                                    if s.update_downloading {
+                                        s.cancel_update_download();
+                                    } else if let Some(path) = s.update_downloaded_path.clone() {
+                                        s.open_path_in_file_manager(&path);
+                                    } else {
+                                        s.start_download_update();
+                                    }
+                                    return;
                                 }
-                                return;
-                            }
-                            s.sidebar_notifs_open = false;
-                            match dkey {
-                                "qc" => {
-                                    s.apply_fix_netflix_errors();
+                                s.sidebar_notifs_open = false;
+                                match dkey {
+                                    "qc" => {
+                                        s.apply_fix_netflix_errors();
+                                    }
+                                    "unsaved" => {
+                                        s.save_all_changes("workspace");
+                                    }
+                                    "models" => {
+                                        s.open_page(NavPage::Downloads);
+                                    }
+                                    _ => {
+                                        s.open_page(target);
+                                    }
                                 }
-                                "unsaved" => {
-                                    s.save_all_changes("workspace");
-                                }
-                                "models" => {
-                                    s.open_page(NavPage::Downloads);
-                                }
-                                _ => {
-                                    s.open_page(target);
-                                }
-                            }
-                        }),
+                            }),
                     );
                 }
 
@@ -579,7 +583,10 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                                         )
                                         .child(
                                             text(item.time_label.clone())
-                                                .font(rune::tok::TextStyle::new(p.fs(9.4), 500.0).mono())
+                                                .font(
+                                                    rune::tok::TextStyle::new(p.fs(9.4), 500.0)
+                                                        .mono(),
+                                                )
                                                 .color(p.fg_muted),
                                         ),
                                 )
@@ -621,10 +628,15 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
         )
         .child(spacer())
         .child(if !s.dismissed_live_alerts.is_empty() {
-            ui::button_sm(p, "notifs-restore-alerts", "Show dismissed", BtnVariant::Ghost)
-                .h(p.sz(24.0))
-                .px(7.0)
-                .on_press(|s: &mut State| s.dismissed_live_alerts.clear())
+            ui::button_sm(
+                p,
+                "notifs-restore-alerts",
+                "Show dismissed",
+                BtnVariant::Ghost,
+            )
+            .h(p.sz(24.0))
+            .px(7.0)
+            .on_press(|s: &mut State| s.dismissed_live_alerts.clear())
         } else {
             el().w(1.0)
         })
@@ -632,7 +644,11 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
             ui::button_sm(
                 p,
                 "notifs-check-upd",
-                if s.update_checking { "Checking..." } else { "Check Updates" },
+                if s.update_checking {
+                    "Checking..."
+                } else {
+                    "Check Updates"
+                },
                 BtnVariant::Outline,
             )
             .h(p.sz(24.0))

@@ -106,7 +106,10 @@ pub fn extract_stereo_44k(
         .context("Failed to execute `ffmpeg` for 44.1 kHz stereo extraction.")?;
 
     if !status.success() {
-        bail!("FFmpeg failed to extract 44.1 kHz stereo from {}", input.display());
+        bail!(
+            "FFmpeg failed to extract 44.1 kHz stereo from {}",
+            input.display()
+        );
     }
 
     let (left, right) = read_stereo_wav_as_f32(tmp_wav, 44_100)?;
@@ -178,8 +181,8 @@ pub fn write_mono_wav(path: &Path, samples: &[f32], sample_rate: u32) -> Result<
 }
 
 fn read_mono_wav_as_f32(path: &Path, expected_sr: u32) -> Result<Vec<f32>> {
-    let mut reader =
-        hound::WavReader::open(path).with_context(|| format!("Failed to open {}", path.display()))?;
+    let mut reader = hound::WavReader::open(path)
+        .with_context(|| format!("Failed to open {}", path.display()))?;
     let spec = reader.spec();
 
     if spec.sample_rate != expected_sr || spec.channels != 1 {
@@ -200,8 +203,8 @@ fn read_mono_wav_as_f32(path: &Path, expected_sr: u32) -> Result<Vec<f32>> {
 }
 
 fn read_stereo_wav_as_f32(path: &Path, expected_sr: u32) -> Result<(Vec<f32>, Vec<f32>)> {
-    let mut reader =
-        hound::WavReader::open(path).with_context(|| format!("Failed to open {}", path.display()))?;
+    let mut reader = hound::WavReader::open(path)
+        .with_context(|| format!("Failed to open {}", path.display()))?;
     let spec = reader.spec();
 
     if spec.sample_rate != expected_sr || spec.channels != 2 {

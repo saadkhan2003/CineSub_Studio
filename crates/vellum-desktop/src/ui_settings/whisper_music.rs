@@ -27,7 +27,11 @@ pub(super) fn tab_whisper_music(s: &State, p: &Palette, compact: bool) -> El {
     let series_ui = if compact {
         col().w_full().gap(8.0).child(series_dd).child(src_dd)
     } else {
-        row().w_full().gap(8.0).child(series_dd.grow(1.0)).child(src_dd.grow(1.0))
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(series_dd.grow(1.0))
+            .child(src_dd.grow(1.0))
     };
 
     let active_wh_id =
@@ -48,8 +52,16 @@ pub(super) fn tab_whisper_music(s: &State, p: &Palette, compact: bool) -> El {
         Some("ACTIVE WHISPER MODEL (SPEED VS ACCURACY)"),
         &active_wh_label,
         Some((
-            if active_wh_ready { "Ready ✓" } else { "Download" },
-            if active_wh_ready { BadgeVariant::Success } else { BadgeVariant::Warning },
+            if active_wh_ready {
+                "Ready ✓"
+            } else {
+                "Download"
+            },
+            if active_wh_ready {
+                BadgeVariant::Success
+            } else {
+                BadgeVariant::Warning
+            },
         )),
         DropdownKind::WhisperModel,
         s.open_dropdown == Some(DropdownKind::WhisperModel),
@@ -341,7 +353,6 @@ pub(super) fn tab_whisper_music(s: &State, p: &Palette, compact: bool) -> El {
         )
 }
 
-
 fn beam_chip(p: &Palette, label: &str, size: i32, current: i32) -> El {
     let active = current == size;
     ui::button_sm(
@@ -359,4 +370,3 @@ fn beam_chip(p: &Palette, label: &str, size: i32, current: i32) -> El {
         s.settings_dirty = true;
     })
 }
-

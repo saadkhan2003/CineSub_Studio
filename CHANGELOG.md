@@ -7,6 +7,18 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-31
+
+### Added
+
+- Added a Cancel button for update downloads in both Settings and the Notifications Center, with partial files cleaned up and a clear cancelled status.
+- Update download progress now appears live in the Notifications Center with a progress bar and inline Cancel action.
+- Vellum checks GitHub Releases automatically shortly after launch so update alerts appear in the Notifications Center without a manual check.
+
+### Fixed
+
+- Checking for updates no longer marks settings as unsaved when the CDN manifest URL is unchanged.
+
 ## [2.0.2] - 2026-12-30
 
 ### Fixed

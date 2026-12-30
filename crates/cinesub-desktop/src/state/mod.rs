@@ -360,7 +360,7 @@ pub struct State {
     pub walkthrough_step: usize,
     pub open_dropdown: Option<crate::ui::dropdown::DropdownKind>,
     pub open_dropdown_anchor: Option<String>,
-    pub open_dropdown_width: Option<f32>,
+    pub open_dropdown_rect: Option<[f32; 4]>,
     pub dropdown_search: TextEdit,
     pub dropdown_hover_idx: usize,
     pub multilang_targets: Vec<cinesub_core::languages::TargetLanguage>,
@@ -754,7 +754,7 @@ impl State {
             walkthrough_step: 0,
             open_dropdown: None,
             open_dropdown_anchor: None,
-            open_dropdown_width: None,
+            open_dropdown_rect: None,
             dropdown_search: TextEdit::default(),
             dropdown_hover_idx: 0,
             multilang_targets: vec![

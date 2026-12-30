@@ -282,10 +282,10 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
 
-    // While a searchable dropdown is open, route keyboard navigation (↑/↓/Enter/Esc)
+    // While a searchable dropdown is open, route keyboard navigation (↑/↓/PgUp/PgDn/Tab/Enter/Esc)
     // and any unmodified typing directly into its search box, blocking single-key shortcuts.
     if s.open_dropdown.is_some() && !ctrl_or_cmd && !alt {
-        if crate::ui::dropdown::dropdown_handle_nav_key(s, &ev.key) {
+        if crate::ui::dropdown::dropdown_handle_nav_key(s, ev, tx) {
             return true;
         }
         match &ev.key {
@@ -407,7 +407,14 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 
     // ── 1. Global Ctrl / Cmd Chords (Work on EVERY page!) ────────────────────
-    if let Key::Command(c) = ev.key {
+    let cmd_char: Option<char> = match &ev.key {
+        Key::Command(c) => Some(c.to_ascii_lowercase()),
+        Key::Text(t) if ctrl_or_cmd && t.chars().count() == 1 => {
+            t.chars().next().map(|c| c.to_ascii_lowercase())
+        }
+        _ => None,
+    };
+    if let Some(c) = cmd_char {
         match (c, shift, alt) {
             // File & Project
             ('o', false, false) => {

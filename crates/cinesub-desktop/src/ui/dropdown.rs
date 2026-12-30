@@ -44,21 +44,24 @@ pub fn initial_dropdown_focus_idx(s: &State, kind: DropdownKind) -> usize {
     items.iter().position(|it| it.active).unwrap_or(0)
 }
 
-/// Handles Up / Down / Enter / Escape keyboard navigation inside an open searchable dropdown.
-pub fn dropdown_handle_nav_key(s: &mut State, key: &Key) -> bool {
+/// Handles Up / Down / PageUp / PageDown / Tab / Enter / Escape keyboard navigation
+/// inside an open searchable dropdown, automatically scrolling the highlighted row into view.
+pub fn dropdown_handle_nav_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
     let Some(kind) = s.open_dropdown else {
         return false;
     };
     let query = s.dropdown_search.text.trim().to_lowercase();
     let items = build_dropdown_items(s, kind, &query);
-    match key {
+    match &ev.key {
         Key::Escape => {
             s.close_dropdown();
+            tx.blur();
             true
         }
         Key::Down => {
             if !items.is_empty() {
                 s.dropdown_hover_idx = (s.dropdown_hover_idx + 1) % items.len();
+                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
             }
             true
         }
@@ -69,6 +72,36 @@ pub fn dropdown_handle_nav_key(s: &mut State, key: &Key) -> bool {
                 } else {
                     (s.dropdown_hover_idx - 1).min(items.len() - 1)
                 };
+                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
+            }
+            true
+        }
+        Key::Tab => {
+            if !items.is_empty() {
+                s.dropdown_hover_idx = if ev.mods.shift {
+                    if s.dropdown_hover_idx == 0 {
+                        items.len() - 1
+                    } else {
+                        (s.dropdown_hover_idx - 1).min(items.len() - 1)
+                    }
+                } else {
+                    (s.dropdown_hover_idx + 1) % items.len()
+                };
+                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
+            }
+            true
+        }
+        Key::PageDown => {
+            if !items.is_empty() {
+                s.dropdown_hover_idx = (s.dropdown_hover_idx + 5).min(items.len() - 1);
+                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
+            }
+            true
+        }
+        Key::PageUp => {
+            if !items.is_empty() {
+                s.dropdown_hover_idx = s.dropdown_hover_idx.saturating_sub(5);
+                tx.scroll_into_view(&items[s.dropdown_hover_idx].key);
             }
             true
         }
@@ -76,6 +109,9 @@ pub fn dropdown_handle_nav_key(s: &mut State, key: &Key) -> bool {
             if !items.is_empty() {
                 let idx = s.dropdown_hover_idx.min(items.len() - 1);
                 (items[idx].action)(s);
+                if s.open_dropdown.is_none() {
+                    tx.blur();
+                }
             }
             true
         }
@@ -117,14 +153,20 @@ pub fn select_trigger(
             s.toggle_dropdown(kind, anchor_key.clone());
             if s.open_dropdown.is_some() {
                 let k = anchor_key.clone();
+                let active_key = build_dropdown_items(s, kind, "")
+                    .get(s.dropdown_hover_idx)
+                    .map(|it| it.key.clone());
                 tx.read_layout(k, |s: &mut State, rect, _tx| {
-                    if let Some([_x, _y, w, _h]) = rect {
-                        if w > 40.0 {
-                            s.open_dropdown_width = Some(w);
+                    if let Some(r) = rect {
+                        if r[2] > 40.0 {
+                            s.open_dropdown_rect = Some(r);
                         }
                     }
                 });
                 tx.focus_when_shown("dd-search-input", false);
+                if let Some(ak) = active_key {
+                    tx.scroll_into_view(ak);
+                }
             }
         })
         .child(
@@ -162,9 +204,10 @@ pub fn select_trigger(
 }
 
 /// Anchored Google Material Design 3 floating searchable dropdown menu:
-/// returns `(transparent_outside_scrim, anchored_floating_menu)` so the page stays
-/// crisp and undimmed while the menu drops cleanly directly underneath its trigger.
-pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
+/// returns `(transparent_outside_scrim, anchored_floating_menu)` sized to the exact
+/// width of the clicked trigger and using the recommended M3 menu height (up to 288px,
+/// shrinking cleanly into available downward space and flipping up only near the bottom edge).
+pub(super) fn dropdown_overlay(s: &State, p: &Palette, win_size: (f32, f32)) -> Option<(El, El)> {
     let kind = s.open_dropdown?;
     let anchor_key = s.open_dropdown_anchor.clone()?;
     let query = s.dropdown_search.text.trim().to_lowercase();
@@ -175,10 +218,10 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
         s.dropdown_hover_idx.min(items.len() - 1)
     };
 
-    // Match the exact laid-out width of the clicked trigger button (just like native Google / HTML selects)
+    // Match the exact laid-out width of the clicked trigger button (native Google / HTML select)
     let menu_width = s
-        .open_dropdown_width
-        .map(|w| w.clamp(200.0, 760.0))
+        .open_dropdown_rect
+        .map(|r| r[2].clamp(220.0, 760.0))
         .unwrap_or_else(|| match kind {
             DropdownKind::TargetLanguage
             | DropdownKind::MultiLangTargets
@@ -188,10 +231,30 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
             _ => p.sz(296.0),
         });
 
+    // Recommended Material Design 3 menu list height (~288px = 6–8 comfortable rows):
+    // Prefer opening downward whenever >= 200px exists below the trigger, shrinking smoothly
+    // to fit if space is 200..330px; flip upward only when the trigger sits near the bottom edge.
+    let chrome_h = p.sz(38.0) + if kind == DropdownKind::MultiLangTargets { p.sz(44.0) } else { 0.0 };
+    let ideal_list_h = p.sz(288.0);
+    let (open_side, list_max_h) = if let Some([_x, y, _w, h]) = s.open_dropdown_rect {
+        let win_h = win_size.1.max(480.0);
+        let space_below = (win_h - (y + h) - 12.0).max(0.0);
+        let space_above = (y - 12.0).max(0.0);
+        if space_below >= 200.0 || space_below >= space_above {
+            let max_l = (space_below - chrome_h).clamp(150.0, ideal_list_h);
+            (rune::Side::Bottom, max_l)
+        } else {
+            let max_l = (space_above - chrome_h).clamp(150.0, ideal_list_h);
+            (rune::Side::Top, max_l)
+        }
+    } else {
+        (rune::Side::Bottom, ideal_list_h)
+    };
+
     let mut list = col()
         .key("dd-scroll-list")
         .w_full()
-        .max_h(160.0)
+        .max_h(list_max_h)
         .min_h(0.0)
         .shrink()
         .px(6.0)
@@ -250,8 +313,12 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
                 .grow(1.0)
                 .min_w(0.0)
                 .py(4.0)
-                .on_key_preview(|s: &mut State, ev: &rune::KeyEvent, _tx: &mut Tx| {
-                    dropdown_handle_nav_key(s, &ev.key)
+                .on_key_preview(|s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
+                    dropdown_handle_nav_key(s, ev, tx)
+                })
+                .on_submit(|s: &mut State, tx: &mut Tx| {
+                    let ev = rune::KeyEvent::from(Key::Enter);
+                    dropdown_handle_nav_key(s, &ev, tx);
                 })
                 .on_edit(|s: &mut State| {
                     s.dropdown_hover_idx = 0;
@@ -284,7 +351,8 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
 
     let mut menu = col()
         .key("dropdown-popover-card")
-        .anchored_fit(&anchor_key, rune::Side::Bottom, rune::Align::Start, 4.0)
+        .anchored_fit(&anchor_key, open_side, rune::Align::Start, 4.0)
+        .anchored_flip(s.open_dropdown_rect.is_none())
         .anchored_round()
         .w(menu_width)
         .min_h(0.0)
@@ -296,6 +364,9 @@ pub(super) fn dropdown_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
             24.0,
             ui::rgba(0, 0, 0, if p.is_light { 0.18 } else { 0.52 }),
         )
+        .on_key_preview(|s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
+            dropdown_handle_nav_key(s, ev, tx)
+        })
         .on_press(|_s: &mut State| {})
         .child(search_bar)
         .child(ui::separator(p))

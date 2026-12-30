@@ -692,12 +692,12 @@ fn scene_sidebar_notifs(s: &mut State) {
 
 fn update_downloading_release() -> vellum_core::updater::ReleaseInfo {
     vellum_core::updater::ReleaseInfo {
-        version: "2.0.2".to_string(),
-        tag_name: "v2.0.2".to_string(),
+        version: "2.1.0".to_string(),
+        tag_name: "v2.1.0".to_string(),
         notes: "Fixed HTTPS update checks and downloads".to_string(),
         published_at: "2026-12-30".to_string(),
-        html_url: "https://github.com/saadkhan2003/Vellum/releases/tag/v2.0.2".to_string(),
-        asset_name: "Vellum-2.0.2-x86_64.AppImage".to_string(),
+        html_url: "https://github.com/saadkhan2003/Vellum/releases/tag/v2.1.0".to_string(),
+        asset_name: "Vellum-2.1.0-x86_64.AppImage".to_string(),
         asset_url: String::new(),
         asset_size: 0,
         expected_sha256: None,
@@ -726,10 +726,10 @@ fn scene_update_ready_notifs(s: &mut State) {
     scene_sidebar_notifs(s);
     s.update_available = Some(update_downloading_release());
     s.update_downloaded_path = Some(std::path::PathBuf::from(
-        "/home/saad/Downloads/Vellum-2.0.2-x86_64.AppImage",
+        "/home/saad/Downloads/Vellum-2.1.0-x86_64.AppImage",
     ));
     s.update_status = Some(
-        "Downloaded update installer to /home/saad/Downloads/Vellum-2.0.2-x86_64.AppImage"
+        "Downloaded update installer to /home/saad/Downloads/Vellum-2.1.0-x86_64.AppImage"
             .to_string(),
     );
     s.sidebar_notifs_open = true;

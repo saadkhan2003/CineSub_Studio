@@ -4,9 +4,17 @@ use crate::state::{NavPage, State};
 use cinesub_core::edit::SortCriteria;
 use cinesub_core::subtitle::format_short_ts;
 use cinesub_core::translate::ProofreadScope;
-use rune::{Cursor, El, col, el, row, text};
+use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 
-pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
+pub(crate) struct QcCardSet {
+    pub missing_speech: El,
+    pub broadcast_qc: El,
+    pub audit_voices: El,
+    pub ai_proofreader: El,
+    pub sort_backup: El,
+}
+
+pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
     let qc = s.qc_report();
     let st = s.stats();
     let has_cues = !s.segments.is_empty();
@@ -21,7 +29,12 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
     let gaps = s.missing_speech_gaps();
     let has_media = !s.input_path.text.trim().is_empty() && !s.waveform_peaks.is_empty();
     let idle = !s.is_running();
-    let mut gaps_col = col().w_full().gap(4.0);
+    let mut gaps_col = col()
+        .key("eqc-gaps-scroll")
+        .w_full()
+        .max_h(p.sz(168.0))
+        .gap(4.0)
+        .scroll(ScrollSpec { stick_bottom: false });
     if !has_media {
         gaps_col = gaps_col.child(
             text("Load a video or audio file (with decoded waveform peaks) to scan for missing speech.")
@@ -143,7 +156,7 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
     }
 
     let missing_speech_card = ui::card_padded(p, "eqc-card-missing-speech", 15.0)
-        .w_full()
+        .min_w(0.0)
         .gap(8.0)
         .child(
             row()
@@ -250,7 +263,7 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
         .child(gaps_col);
 
     let qc_card = ui::card_padded(p, "eqc-card-qc", 15.0)
-        .w_full()
+        .min_w(0.0)
         .gap(8.0)
         .child(
             row()
@@ -344,7 +357,7 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
         );
 
     let ai_card = ui::card_padded(p, "eqc-card-ai", 15.0)
-        .w_full()
+        .min_w(0.0)
         .gap(9.0)
         .child(
             row()
@@ -431,7 +444,7 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
         );
 
     let sort_backup_card = ui::card_padded(p, "eqc-card-sort", 15.0)
-        .w_full()
+        .min_w(0.0)
         .gap(9.0)
         .child(ui::card_header(
             p,
@@ -561,7 +574,7 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
     }
 
     let audit_voice_card = ui::card_padded(p, "eqc-card-audit", 15.0)
-        .w_full()
+        .min_w(0.0)
         .gap(9.0)
         .child(
             row()
@@ -678,14 +691,12 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
                 ),
         );
 
-    col()
-        .w_full()
-        .gap(12.0)
-        .child(missing_speech_card)
-        .child(qc_card)
-        .child(audit_voice_card)
-        .child(ai_card)
-        .child(sort_backup_card)
-        .child(el().h(8.0))
+    QcCardSet {
+        missing_speech: missing_speech_card,
+        broadcast_qc: qc_card,
+        audit_voices: audit_voice_card,
+        ai_proofreader: ai_card,
+        sort_backup: sort_backup_card,
+    }
 }
 

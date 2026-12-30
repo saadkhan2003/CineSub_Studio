@@ -4,7 +4,13 @@ use crate::state::State;
 use cinesub_core::edit::CasingMode;
 use rune::{Cursor, El, col, el, row, text, text_input};
 
-pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
+pub(crate) struct EditCardSet {
+    pub find_replace: El,
+    pub cleanup: El,
+    pub files_history: El,
+}
+
+pub(crate) fn build_edit_card_set(s: &State, p: &Palette) -> EditCardSet {
     let has_cues = !s.segments.is_empty();
     let v_act = if has_cues {
         BtnVariant::Outline
@@ -15,7 +21,7 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
     let find_matches_n = s.find_match_indices().len();
     let find_has_q = !s.find_input.text.trim().is_empty();
     let find_card = ui::card_padded(p, "eqc-card-find", 15.0)
-        .w_full()
+        .min_w(0.0)
         .gap(9.0)
         .child(
             row()
@@ -161,7 +167,7 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
         );
 
     let cleanup_card = ui::card_padded(p, "eqc-card-clean", 15.0)
-        .w_full()
+        .min_w(0.0)
         .gap(9.0)
         .child(ui::card_header(
             p,
@@ -365,7 +371,7 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
     }
 
     let files_hist_card = ui::card_padded(p, "eqc-card-hist", 15.0)
-        .w_full()
+        .min_w(0.0)
         .gap(9.0)
         .child(
             row()
@@ -397,12 +403,10 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
         .child(ui::separator(p))
         .child(hist_col);
 
-    col()
-        .w_full()
-        .gap(12.0)
-        .child(find_card)
-        .child(cleanup_card)
-        .child(files_hist_card)
-        .child(el().h(8.0))
+    EditCardSet {
+        find_replace: find_card,
+        cleanup: cleanup_card,
+        files_history: files_hist_card,
+    }
 }
 

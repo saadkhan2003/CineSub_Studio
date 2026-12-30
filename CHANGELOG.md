@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.6] - 2026-12-31
+
+### Fixed
+
+- Live alert subtitles now wrap instead of clipping, so long paths such as a downloaded update installer stay readable next to the action button.
+
 ## [2.0.5] - 2026-12-31
 
 ### Fixed

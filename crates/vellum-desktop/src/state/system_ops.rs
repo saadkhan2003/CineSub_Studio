@@ -65,16 +65,34 @@ impl State {
                 PathBuf::from(home).join(".local/share")
             });
         let app_dir = xdg_data.join("applications");
-        let icon_dir = xdg_data.join("icons/hicolor/256x256/apps");
-        if let Err(e) = std::fs::create_dir_all(&app_dir)
-            .and_then(|_| std::fs::create_dir_all(&icon_dir))
-        {
+        let icons_root = xdg_data.join("icons/hicolor");
+        if let Err(e) = std::fs::create_dir_all(&app_dir) {
             self.toast = Some(format!("Launcher install failed: {e}"));
             return;
         }
-        let icon_src = self.project_root.join("assets/vellum-256.png");
-        if icon_src.is_file() {
-            let _ = std::fs::copy(&icon_src, icon_dir.join("vellum.png"));
+        for (size_dir, asset) in [
+            ("16x16", "vellum-16.png"),
+            ("32x32", "vellum-32.png"),
+            ("48x48", "vellum-48.png"),
+            ("64x64", "vellum-64.png"),
+            ("128x128", "vellum-128.png"),
+            ("256x256", "vellum-256.png"),
+            ("512x512", "vellum-512.png"),
+        ] {
+            let dir = icons_root.join(size_dir).join("apps");
+            if std::fs::create_dir_all(&dir).is_ok() {
+                let src = self.project_root.join("assets").join(asset);
+                if src.is_file() {
+                    let _ = std::fs::copy(src, dir.join("vellum.png"));
+                }
+            }
+        }
+        let scalable_dir = icons_root.join("scalable/apps");
+        if std::fs::create_dir_all(&scalable_dir).is_ok() {
+            let svg = self.project_root.join("assets/vellum.svg");
+            if svg.is_file() {
+                let _ = std::fs::copy(svg, scalable_dir.join("vellum.svg"));
+            }
         }
         let desktop_file = app_dir.join("vellum.desktop");
         let body = format!(
@@ -94,6 +112,10 @@ impl State {
         match std::fs::write(&desktop_file, body) {
             Ok(()) => {
                 let _ = Command::new("update-desktop-database").arg(&app_dir).spawn();
+                let _ = Command::new("gtk-update-icon-cache")
+                    .args(["-f", "-t"])
+                    .arg(&icons_root)
+                    .spawn();
                 self.toast = Some(format!(
                     "Installed Vellum to App Menu ✓ ({})",
                     desktop_file.display()

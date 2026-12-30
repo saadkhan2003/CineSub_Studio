@@ -749,6 +749,7 @@ fn scene_sidebar_drawer(s: &mut State) {
 fn main() {
     vellum_core::storage::install_crash_log_hook(env!("CARGO_PKG_VERSION"));
     rune::set_app_id("vellum");
+    let _ = rune::set_app_icon(include_bytes!("../../../assets/vellum-256.png").to_vec());
     rune::App::new(AppSpec::<State> {
         scenes: &[
             ("default", |_| {}),

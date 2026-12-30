@@ -148,65 +148,97 @@ pub fn build_vertical_karaoke_ass(
         if clean.is_empty() {
             continue;
         }
-        let words: Vec<String> = clean
-            .split_whitespace()
-            .map(|w| if uppercase { w.to_uppercase() } else { w.to_string() })
-            .collect();
-        if words.is_empty() {
+        // Build timed word list: use frame-accurate Whisper forced alignment (`seg.words`) when available
+        // on the original track; otherwise distribute duration proportionally by character weight!
+        let timed_words: Vec<(String, i64, i64)> = if !use_translation && !seg.words.is_empty() {
+            seg.words
+                .iter()
+                .filter_map(|w| {
+                    let wt = escape_ass(w.text.trim());
+                    if wt.is_empty() {
+                        None
+                    } else {
+                        let label = if uppercase { wt.to_uppercase() } else { wt };
+                        let s = w.start_ms.clamp(seg.start_ms, seg.end_ms);
+                        let e = w.end_ms.max(s + 50).min(seg.end_ms.max(s + 50));
+                        Some((label, s, e))
+                    }
+                })
+                .collect()
+        } else {
+            let words: Vec<String> = clean
+                .split_whitespace()
+                .map(|w| if uppercase { w.to_uppercase() } else { w.to_string() })
+                .collect();
+            let total_ms = (seg.end_ms - seg.start_ms).max(300) as f64;
+            let weights: Vec<f64> = words
+                .iter()
+                .map(|w| (w.chars().count().max(2)) as f64)
+                .collect();
+            let total_w: f64 = weights.iter().sum::<f64>().max(1.0);
+            let mut acc = 0.0_f64;
+            let mut list = Vec::with_capacity(words.len());
+            for (w, wt) in words.into_iter().zip(weights) {
+                let s = seg.start_ms + (total_ms * (acc / total_w)).round() as i64;
+                acc += wt;
+                let e = (seg.start_ms + (total_ms * (acc / total_w)).round() as i64).max(s + 60);
+                list.push((w, s, e));
+            }
+            list
+        };
+        if timed_words.is_empty() {
             continue;
         }
 
-        let total_ms = (seg.end_ms - seg.start_ms).max(300);
-        let total_words = words.len();
-        let bursts: Vec<&[String]> = words.chunks(words_per_burst).collect();
-        let mut word_cursor = 0usize;
-
-        for burst in bursts {
-            let b_start = seg.start_ms
-                + ((total_ms as f64) * (word_cursor as f64 / total_words as f64)).round() as i64;
-            let b_end = seg.start_ms
-                + ((total_ms as f64)
-                    * ((word_cursor + burst.len()) as f64 / total_words as f64))
-                    .round() as i64;
-            let b_dur = (b_end - b_start).max(180);
+        for burst in timed_words.chunks(words_per_burst) {
+            let b_start = burst.first().map(|w| w.1).unwrap_or(seg.start_ms);
+            let b_end = burst
+                .last()
+                .map(|w| w.2)
+                .unwrap_or(seg.end_ms)
+                .max(b_start + 160);
 
             if is_rtl {
                 // For Nastaleeq/Arabic RTL shaping, keep the whole burst intact so ligatures never break!
-                let phrase = burst.join(" ");
+                let phrase = burst
+                    .iter()
+                    .map(|(w, _, _)| w.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
                 out.push_str(&format!(
-                    "Dialogue: 0,{},{},Social,,0,0,0,,{{\\fad(60,60)\\t(0,110,\\fscx106\\fscy106)\\t(110,220,\\fscx100\\fscy100)\\1c{active_pop}&}}{phrase}\n",
+                    "Dialogue: 0,{},{},Social,,0,0,0,,{{\\fad(50,50)\\t(0,100,\\fscx107\\fscy107)\\t(100,200,\\fscx100\\fscy100)\\1c{active_pop}&}}{phrase}\n",
                     fmt_ass_ts(b_start),
-                    fmt_ass_ts(b_start + b_dur),
+                    fmt_ass_ts(b_end),
                 ));
             } else {
-                // Emit active-word pop sub-events so each spoken word pops in accent color!
-                let per_w = (b_dur / (burst.len().max(1) as i64)).max(80);
-                for (wi, _) in burst.iter().enumerate() {
-                    let w_s = b_start + per_w * (wi as i64);
-                    let w_e = if wi + 1 == burst.len() {
-                        (b_start + b_dur).max(w_s + 60)
+                // Emit frame-accurate active-word kinetic pop events for every spoken word!
+                for (wi, (_, w_s, w_e)) in burst.iter().enumerate() {
+                    let ev_s = *w_s;
+                    let ev_e = if wi + 1 < burst.len() {
+                        burst[wi + 1].1.max(ev_s + 50)
                     } else {
-                        (w_s + per_w).min(b_start + b_dur)
+                        (*w_e).max(ev_s + 60).max(b_end)
                     };
                     let mut line = String::new();
-                    for (j, w) in burst.iter().enumerate() {
+                    for (j, (w, _, _)) in burst.iter().enumerate() {
                         if j > 0 {
                             line.push(' ');
                         }
                         if j == wi {
-                            line.push_str(&format!("{{\\1c{active_pop}&\\fscx108\\fscy108}}{w}{{\\r}}"));
+                            line.push_str(&format!(
+                                "{{\\1c{active_pop}&\\t(0,70,\\fscx110\\fscy110)\\t(70,150,\\fscx104\\fscy104)}}{w}{{\\r}}"
+                            ));
                         } else {
                             line.push_str(w);
                         }
                     }
                     out.push_str(&format!(
                         "Dialogue: 0,{},{},Social,,0,0,0,,{line}\n",
-                        fmt_ass_ts(w_s),
-                        fmt_ass_ts(w_e),
+                        fmt_ass_ts(ev_s),
+                        fmt_ass_ts(ev_e),
                     ));
                 }
             }
-            word_cursor += burst.len();
         }
     }
 
@@ -216,6 +248,7 @@ pub fn build_vertical_karaoke_ass(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::subtitle::WordTimestamp;
 
     #[test]
     fn test_vertical_karaoke_ass_hormozi_and_urdu_rtl() {
@@ -228,6 +261,13 @@ mod tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.01,
+            words: vec![
+                WordTimestamp { start_ms: 100, end_ms: 350, text: "This".into() },
+                WordTimestamp { start_ms: 360, end_ms: 820, text: "changes".into() },
+                WordTimestamp { start_ms: 850, end_ms: 1300, text: "cinema".into() },
+                WordTimestamp { start_ms: 1350, end_ms: 1900, text: "subtitles".into() },
+                WordTimestamp { start_ms: 1920, end_ms: 2380, text: "forever.".into() },
+            ],
         }];
 
         let en = build_vertical_karaoke_ass(
@@ -239,7 +279,9 @@ mod tests {
         assert!(en.contains("PlayResX: 1080"));
         assert!(en.contains("PlayResY: 1920"));
         assert!(en.contains("CINEMA"));
-        assert!(en.contains("\\fscx108\\fscy108"));
+        assert!(en.contains("\\fscx110\\fscy110"));
+        // Verify exact Whisper word timestamp for "changes" (0:00:00.36) is used!
+        assert!(en.contains("0:00:00.36"), "expected exact Whisper word timestamp in:\n{en}");
 
         let ur = build_vertical_karaoke_ass(
             &segs,

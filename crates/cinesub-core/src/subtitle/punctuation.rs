@@ -345,6 +345,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.0,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -355,6 +356,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.0,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 3,
@@ -365,6 +367,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.0,
+                words: Vec::new(),
             },
         ];
         let fixed = clean_segments_punctuation(&mut segs);

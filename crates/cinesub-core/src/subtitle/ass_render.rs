@@ -361,6 +361,7 @@ mod tests {
             is_music: false,
             no_speech_prob: 0.0,
             actor: None,
+            words: Vec::new(),
         };
         let Ok(Some((rgba, [_x, _y, w, h]))) =
             render_ass_overlay(&[seg], BurnTrackMode::OriginalOnly, 48, &style, (960, 540), 2500)

@@ -4,6 +4,7 @@ mod ffmpeg_burn;
 mod hw_encode;
 mod overlays;
 mod qc;
+mod review_export;
 mod tools;
 
 pub use audit::*;
@@ -12,6 +13,7 @@ pub use ffmpeg_burn::*;
 pub use hw_encode::*;
 pub use overlays::*;
 pub use qc::*;
+pub use review_export::*;
 pub use tools::*;
 
 #[cfg(test)]
@@ -34,6 +36,7 @@ mod tests {
                 actor: Some("Mehmed".to_string()),
                 is_music: false,
                 no_speech_prob: 0.02,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -44,6 +47,7 @@ mod tests {
                 actor: None,
                 is_music: true,
                 no_speech_prob: 0.03,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 3,
@@ -54,6 +58,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
         ]
     }
@@ -217,6 +222,7 @@ mod tests {
                 is_music: false,
                 no_speech_prob: 0.01,
                 actor: Some("Bali Bey".to_string()),
+                words: Vec::new(),
             },
         ];
         let mut style = AssStyleConfig::default();
@@ -273,6 +279,7 @@ mod tests {
             is_music: false,
             no_speech_prob: 0.01,
             actor: Some("Pope".to_string()),
+            words: Vec::new(),
         }];
 
         let style = crate::subtitle::AssStylePreset::UrduNastaleeq.to_config();
@@ -339,6 +346,7 @@ mod tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         }];
         let (merged, matched) = merge_subtitles_by_timecode(&cues, &urdu, MergeSubMode::AttachAsTranslation);
         assert_eq!(matched, 1);
@@ -436,8 +444,8 @@ mod tests {
         for p in &mut peaks[70..150] { *p = 0.85; }
         for p in &mut peaks[230..290] { *p = 0.90; }
         let mut segs = vec![
-            TranscriptSegment { index: 1, start_ms: 2000, end_ms: 6000, text: "A".into(), translation: None, actor: None, is_music: false, no_speech_prob: 0.0 },
-            TranscriptSegment { index: 2, start_ms: 10000, end_ms: 13000, text: "B".into(), translation: None, actor: None, is_music: false, no_speech_prob: 0.0 },
+            TranscriptSegment { index: 1, start_ms: 2000, end_ms: 6000, text: "A".into(), translation: None, actor: None, is_music: false, no_speech_prob: 0.0, words: Vec::new() },
+            TranscriptSegment { index: 2, start_ms: 10000, end_ms: 13000, text: "B".into(), translation: None, actor: None, is_music: false, no_speech_prob: 0.0, words: Vec::new() },
         ];
         let (offset_ms, conf) = auto_sync_subtitles_to_peaks(&mut segs, &peaks, 20.0, 4.0);
         assert!((offset_ms - 1500).abs() <= 150, "expected ~+1500ms, got {offset_ms}ms");

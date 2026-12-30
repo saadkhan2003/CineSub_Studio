@@ -119,6 +119,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -129,6 +130,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: true,
                 no_speech_prob: 0.02,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 3,
@@ -139,6 +141,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
         ];
         let cfg = TranslateConfig {
@@ -180,6 +183,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -190,6 +194,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: true,
                 no_speech_prob: 0.02,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 3,
@@ -200,6 +205,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 4,
@@ -210,6 +216,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: true,
                 no_speech_prob: 0.02,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 5,
@@ -220,6 +227,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
         ];
         let cfg = TranslateConfig {
@@ -281,6 +289,7 @@ use crate::subtitle::TranscriptSegment;
             actor: None,
             is_music: false,
             no_speech_prob: 0.01,
+            words: Vec::new(),
         }];
         let cfg = TranslateConfig {
             endpoint: "opencode-acp".to_string(),
@@ -315,6 +324,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -325,6 +335,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: Some("Bali Bey".to_string()),
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 3,
@@ -335,6 +346,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: Some("Bali Bey".to_string()),
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
         ];
         // Free deterministic ASR fixes (0 tokens!)
@@ -383,6 +395,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             });
             t += 2200;
         }
@@ -424,6 +437,7 @@ use crate::subtitle::TranscriptSegment;
             actor: a.map(str::to_string),
             is_music: m,
             no_speech_prob: 0.02,
+            words: Vec::new(),
         })
         .collect();
 
@@ -468,6 +482,7 @@ use crate::subtitle::TranscriptSegment;
                 actor: Some(sp.to_string()),
                 is_music: mus,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             });
             t += 3500;
         }
@@ -571,6 +586,7 @@ use crate::subtitle::TranscriptSegment;
                     actor: Some(sp.to_string()),
                     is_music: i % 25 == 0,
                     no_speech_prob: 0.01,
+                    words: Vec::new(),
                 });
                 ts += 4800;
             }

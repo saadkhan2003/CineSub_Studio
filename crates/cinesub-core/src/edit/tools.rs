@@ -548,6 +548,7 @@ pub fn split_long_cues(segments: &mut Vec<TranscriptSegment>, max_chars: usize) 
             actor: seg.actor.clone(),
             is_music: seg.is_music,
             no_speech_prob: seg.no_speech_prob,
+            words: Vec::new(),
         };
         let second = TranscriptSegment {
             index: 0,
@@ -558,6 +559,7 @@ pub fn split_long_cues(segments: &mut Vec<TranscriptSegment>, max_chars: usize) 
             actor: seg.actor.clone(),
             is_music: seg.is_music,
             no_speech_prob: seg.no_speech_prob,
+            words: Vec::new(),
         };
         out.push(first);
         out.push(second);
@@ -1080,6 +1082,7 @@ mod casing_tests {
             is_music: false,
             no_speech_prob: 0.0,
             actor: None,
+            words: Vec::new(),
         }];
         change_casing(&mut en, CasingMode::Upper);
         assert_eq!(en[0].text, "THIS IS INCREDIBLE");
@@ -1093,6 +1096,7 @@ mod casing_tests {
             is_music: false,
             no_speech_prob: 0.0,
             actor: None,
+            words: Vec::new(),
         }];
         change_casing(&mut tr, CasingMode::Upper);
         assert_eq!(tr[0].text, "İSTANBUL VE İZMİR ŞEHRİNDE");

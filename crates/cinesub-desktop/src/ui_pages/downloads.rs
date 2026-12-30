@@ -130,8 +130,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         }
     }
 
-    let active_w = s.settings.whisper_model_path.to_lowercase();
-    let using_ultra = active_w.contains("large-v3-q5_0") && !active_w.contains("turbo");
+    let active_wh_id = DownloadableId::active_whisper_id(&s.settings.whisper_model_path);
     let rec_missing = d.missing_recommended_pack_ids();
     if !rec_missing.is_empty() && !s.download_running {
         page = page.child(
@@ -220,7 +219,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperTurbo,
             &d.whisper_turbo,
-            !using_ultra && d.whisper_turbo.installed,
+            active_wh_id == Some(DownloadableId::WhisperTurbo) && d.whisper_turbo.installed,
             Some(("Use Turbo", "models/ggml-large-v3-turbo-q5_0.bin")),
             busy,
         ))
@@ -250,7 +249,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperLargeV3,
             &d.whisper_large_v3,
-            using_ultra && d.whisper_large_v3.installed,
+            active_wh_id == Some(DownloadableId::WhisperLargeV3) && d.whisper_large_v3.installed,
             Some(("Use Ultra", "models/ggml-large-v3-q5_0.bin")),
             busy,
         ))
@@ -260,9 +259,18 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperDistilEn,
             &d.whisper_distil_en,
-            s.settings.whisper_model_path.contains("distil-large-v3")
-                && d.whisper_distil_en.installed,
+            active_wh_id == Some(DownloadableId::WhisperDistilEn) && d.whisper_distil_en.installed,
             Some(("Use Distil EN", "models/ggml-distil-large-v3.bin")),
+            busy,
+        ))
+        .child(ui::separator(p))
+        .child(download_item_row(
+            s,
+            p,
+            DownloadableId::WhisperMedium,
+            &d.whisper_medium,
+            active_wh_id == Some(DownloadableId::WhisperMedium) && d.whisper_medium.installed,
+            Some(("Use Medium", "models/ggml-medium-q5_0.bin")),
             busy,
         ))
         .child(ui::separator(p))
@@ -271,8 +279,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             p,
             DownloadableId::WhisperSmall,
             &d.whisper_small,
-            s.settings.whisper_model_path.contains("ggml-small")
-                && d.whisper_small.installed,
+            active_wh_id == Some(DownloadableId::WhisperSmall) && d.whisper_small.installed,
             Some(("Use Small", "models/ggml-small-q5_1.bin")),
             busy,
         ));

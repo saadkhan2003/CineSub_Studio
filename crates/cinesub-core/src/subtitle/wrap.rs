@@ -86,8 +86,15 @@ pub fn split_segments_by_max_words(
         for (ri, &(a, b)) in ranges.iter().enumerate() {
             let piece_text = super::clean_cue_punctuation(&words[a..b].join(" "));
             let piece_chars: usize = words[a..b].iter().map(|w| w.chars().count() + 1).sum();
+            let aligned_words: Vec<super::WordTimestamp> = if seg.words.len() == words.len() {
+                seg.words[a..b].to_vec()
+            } else {
+                Vec::new()
+            };
             let piece_end = if ri + 1 == ranges.len() {
                 seg.end_ms
+            } else if let Some(last_w) = aligned_words.last() {
+                last_w.end_ms.clamp(t_cur + 250, seg.end_ms - 200)
             } else {
                 let share = ((total_dur as f64) * (piece_chars as f64 / total_chars as f64))
                     .round() as i64;
@@ -119,6 +126,7 @@ pub fn split_segments_by_max_words(
                 actor: seg.actor.clone(),
                 is_music: seg.is_music,
                 no_speech_prob: seg.no_speech_prob,
+                words: aligned_words,
             });
             t_cur = piece_end;
         }
@@ -315,6 +323,7 @@ mod wrap_tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         };
         let style = AssStyleConfig {
             single_line: true,
@@ -354,6 +363,7 @@ mod wrap_tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.01,
+            words: Vec::new(),
         }];
         let split = split_segments_by_max_words(segs, 10);
         assert_eq!(split.len(), 2);

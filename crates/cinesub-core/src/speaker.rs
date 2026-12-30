@@ -915,6 +915,7 @@ mod tests {
                 is_music: false,
                 no_speech_prob: 0.0,
                 actor: Some("Speaker 1 (M)".into()),
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -925,6 +926,7 @@ mod tests {
                 is_music: false,
                 no_speech_prob: 0.0,
                 actor: Some("Speaker 2 (F)".into()),
+                words: Vec::new(),
             },
         ];
         let renamed = rename_speaker_in_segments(&mut segs, "Speaker 1 (M)", "Sultan Mehmed");

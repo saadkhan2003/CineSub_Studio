@@ -1,6 +1,6 @@
 use crate::ProgressEvent;
 use crate::glossary::normalize_turkish_text;
-use crate::subtitle::{TranscriptSegment, clean_segments};
+use crate::subtitle::{TranscriptSegment, WordTimestamp, clean_segments};
 use anyhow::{Context, Result, bail};
 use std::path::Path;
 use std::time::Instant;
@@ -81,6 +81,10 @@ where
             .to_lowercase();
         let preset = if model_name.contains("turbo") {
             DtwModelPreset::LargeV3Turbo
+        } else if model_name.contains("medium") {
+            DtwModelPreset::Medium
+        } else if model_name.contains("small") {
+            DtwModelPreset::Small
         } else {
             DtwModelPreset::LargeV3
         };
@@ -276,6 +280,7 @@ fn extract_sentence_segments(
     let mut cur_bytes: Vec<u8> = Vec::new();
     let mut cur_start: Option<i64> = None;
     let mut cur_end: i64 = seg_start;
+    let mut cur_tok_start_idx: usize = 0;
     let mut emitted_any = false;
 
     for (idx, (bytes, t0, t1)) in tokens.iter().enumerate() {
@@ -283,6 +288,7 @@ fn extract_sentence_segments(
         let t1 = *t1;
         if cur_start.is_none() {
             cur_start = Some(t0);
+            cur_tok_start_idx = idx;
         }
         if t1 > cur_end {
             cur_end = t1;
@@ -335,6 +341,7 @@ fn extract_sentence_segments(
                 let normalized = normalize_turkish_text(cleaned_lead);
                 if !normalized.is_empty() {
                     let e_ms = cur_end.max(s_ms + 250).min(chunk_end_ms);
+                    let word_ts = collect_word_timestamps(&tokens[cur_tok_start_idx..=idx], s_ms, e_ms);
                     out.push(TranscriptSegment {
                         index: out.len() + 1,
                         start_ms: s_ms,
@@ -344,11 +351,13 @@ fn extract_sentence_segments(
                         actor: None,
                         is_music: false,
                         no_speech_prob,
+                        words: word_ts,
                     });
                     emitted_any = true;
                 }
                 cur_bytes.clear();
                 cur_start = None;
+                cur_tok_start_idx = idx + 1;
             }
         }
     }
@@ -359,6 +368,11 @@ fn extract_sentence_segments(
         if !normalized.is_empty() {
             let s_ms = cur_start.unwrap_or(seg_start);
             let e_ms = seg_end.max(cur_end).max(s_ms + 250).min(chunk_end_ms);
+            let word_ts = if cur_tok_start_idx < tokens.len() {
+                collect_word_timestamps(&tokens[cur_tok_start_idx..], s_ms, e_ms)
+            } else {
+                Vec::new()
+            };
             out.push(TranscriptSegment {
                 index: out.len() + 1,
                 start_ms: s_ms,
@@ -368,6 +382,7 @@ fn extract_sentence_segments(
                 actor: None,
                 is_music: false,
                 no_speech_prob,
+                words: word_ts,
             });
             emitted_any = true;
         }
@@ -388,11 +403,63 @@ fn extract_sentence_segments(
                 actor: None,
                 is_music: false,
                 no_speech_prob,
+                words: collect_word_timestamps(&tokens, seg_start, seg_end),
             });
         }
     }
 
     Ok(())
+}
+
+/// Groups sub-word BPE Whisper tokens into frame-accurate per-word timestamps clamped to `seg_start..=seg_end`.
+fn collect_word_timestamps(
+    tokens: &[(Vec<u8>, i64, i64)],
+    seg_start: i64,
+    seg_end: i64,
+) -> Vec<WordTimestamp> {
+    let mut words: Vec<WordTimestamp> = Vec::new();
+    let mut buf: Vec<u8> = Vec::new();
+    let mut w_start: Option<i64> = None;
+    let mut w_end: i64 = seg_start;
+
+    let flush = |buf: &mut Vec<u8>,
+                 w_start: &mut Option<i64>,
+                 w_end: i64,
+                 words: &mut Vec<WordTimestamp>| {
+        if buf.is_empty() {
+            *w_start = None;
+            return;
+        }
+        let raw = String::from_utf8_lossy(buf);
+        let cleaned = raw.trim();
+        if !cleaned.is_empty() {
+            let s = w_start.unwrap_or(seg_start).clamp(seg_start, seg_end);
+            let e = w_end.max(s + 40).min(seg_end.max(s + 40));
+            words.push(WordTimestamp {
+                start_ms: s,
+                end_ms: e,
+                text: cleaned.to_string(),
+            });
+        }
+        buf.clear();
+        *w_start = None;
+    };
+
+    for (bytes, t0, t1) in tokens {
+        let starts_ws = bytes.first().is_some_and(|b| b.is_ascii_whitespace());
+        if starts_ws && !buf.is_empty() {
+            flush(&mut buf, &mut w_start, w_end, &mut words);
+        }
+        if w_start.is_none() {
+            w_start = Some(*t0);
+        }
+        if *t1 > w_end {
+            w_end = *t1;
+        }
+        buf.extend_from_slice(bytes);
+    }
+    flush(&mut buf, &mut w_start, w_end, &mut words);
+    words
 }
 
 fn detect_vad_chunks(
@@ -977,6 +1044,7 @@ mod rescue_tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -987,6 +1055,7 @@ mod rescue_tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
         ];
 
@@ -1005,6 +1074,7 @@ mod rescue_tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.05,
+            words: Vec::new(),
         }];
         let added = merge_rescued_segments(&mut segs, rescued);
         assert_eq!(added, 1);
@@ -1040,6 +1110,7 @@ mod rescue_tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.05,
+            words: Vec::new(),
         }];
         let dup = vec![segs[0].clone()];
         assert_eq!(merge_rescued_segments(&mut segs, dup), 0);
@@ -1056,6 +1127,7 @@ mod rescue_tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.02,
+            words: Vec::new(),
         }];
 
         let rescued = vec![
@@ -1069,6 +1141,7 @@ mod rescue_tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.03,
+                words: Vec::new(),
             },
             // >= 60% overlap with slightly altered words -> skipped
             TranscriptSegment {
@@ -1080,6 +1153,7 @@ mod rescue_tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.03,
+                words: Vec::new(),
             },
             // Minor boundary overlap at tail -> trimmed cleanly to >= 4_010
             TranscriptSegment {
@@ -1091,6 +1165,7 @@ mod rescue_tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.03,
+                words: Vec::new(),
             },
         ];
 
@@ -1226,6 +1301,7 @@ mod rescue_tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.05,
+            words: Vec::new(),
         }];
         let gaps = detect_missing_speech_gaps(&peaks, 10.0, &existing, 1800);
         assert_eq!(gaps.len(), 1);

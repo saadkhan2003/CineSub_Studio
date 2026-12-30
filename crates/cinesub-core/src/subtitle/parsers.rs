@@ -65,6 +65,7 @@ pub fn parse_ass(path: &Path) -> Result<Vec<TranscriptSegment>> {
             actor,
             is_music,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         });
     }
     Ok(out)
@@ -103,6 +104,7 @@ pub fn parse_sbv(path: &Path) -> Result<Vec<TranscriptSegment>> {
             actor: None,
             is_music,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         });
     }
     Ok(out)
@@ -142,6 +144,7 @@ pub fn parse_microdvd(path: &Path, fps: f64) -> Result<Vec<TranscriptSegment>> {
             actor: None,
             is_music,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         });
     }
     Ok(out)
@@ -191,6 +194,7 @@ pub fn parse_ttml(path: &Path) -> Result<Vec<TranscriptSegment>> {
             actor: None,
             is_music,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         });
     }
     Ok(out)
@@ -254,6 +258,7 @@ pub fn parse_csv(path: &Path) -> Result<Vec<TranscriptSegment>> {
             actor,
             is_music,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         });
     }
     Ok(out)
@@ -321,6 +326,7 @@ pub fn parse_plain_text(path: &Path) -> Result<Vec<TranscriptSegment>> {
             actor: None,
             is_music,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         });
     }
     Ok(out)
@@ -393,6 +399,7 @@ pub fn parse_srt(path: &Path) -> Result<Vec<TranscriptSegment>> {
             actor: None,
             is_music,
             no_speech_prob: 0.0,
+            words: Vec::new(),
         });
     }
     Ok(out)

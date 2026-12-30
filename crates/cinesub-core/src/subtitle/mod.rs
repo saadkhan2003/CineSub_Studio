@@ -58,6 +58,15 @@ impl OutputFormat {
     }
 }
 
+/// Frame-accurate per-word timestamp extracted from Whisper token timestamps
+/// (used for kinetic 9:16 karaoke highlights and word-accurate cue splitting).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WordTimestamp {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub text: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TranscriptSegment {
     pub index: usize,
@@ -70,6 +79,8 @@ pub struct TranscriptSegment {
     pub actor: Option<String>,
     pub is_music: bool,
     pub no_speech_prob: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<WordTimestamp>,
 }
 
 pub fn clean_segments(raw: Vec<TranscriptSegment>) -> Vec<TranscriptSegment> {

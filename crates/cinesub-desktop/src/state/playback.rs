@@ -384,6 +384,7 @@ impl State {
                         actor: None,
                         is_music: false,
                         no_speech_prob: 0.0,
+                        words: Vec::new(),
                     },
                 );
                 for (i, seg) in self.segments.iter_mut().enumerate() {
@@ -403,7 +404,51 @@ impl State {
         self.insert_cue_at_playhead();
     }
 
-    /// Splits the selected cue at the exact video/waveform playhead if inside it; otherwise midpoint split.
+    /// Searches `waveform_peaks` within `±450 ms` of `target_ms` (clamped to `min_ms..=max_ms`)
+    /// for the quietest audio breath/silence valley so cue splits never chop mid-word.
+    pub fn snap_split_ms_to_silence(&self, target_ms: i64, min_ms: i64, max_ms: i64) -> (i64, bool) {
+        let clamped = target_ms.clamp(min_ms, max_ms);
+        let n = self.waveform_peaks.len();
+        let dur_ms = (self.effective_duration_s() * 1000.0).round() as i64;
+        if n < 32 || dur_ms < 500 || max_ms <= min_ms + 80 {
+            return (clamped, false);
+        }
+        let lo_ms = (clamped - 450).max(min_ms);
+        let hi_ms = (clamped + 450).min(max_ms);
+        let b_lo = (((lo_ms as f64 / dur_ms as f64) * n as f64).floor() as usize).min(n - 1);
+        let b_hi = (((hi_ms as f64 / dur_ms as f64) * n as f64).ceil() as usize).min(n - 1);
+        if b_hi <= b_lo + 2 {
+            return (clamped, false);
+        }
+        let mut sum_all = 0.0_f32;
+        for &v in &self.waveform_peaks[b_lo..=b_hi] {
+            sum_all += v;
+        }
+        let avg = sum_all / ((b_hi - b_lo + 1) as f32).max(1.0);
+        let mut best_bin = b_lo;
+        let mut best_energy = f32::MAX;
+        for i in b_lo..=b_hi {
+            let l = self.waveform_peaks[i.saturating_sub(1)];
+            let c = self.waveform_peaks[i];
+            let r = self.waveform_peaks[(i + 1).min(n - 1)];
+            let e = (l + c * 2.0 + r) * 0.25;
+            if e < best_energy {
+                best_energy = e;
+                best_bin = i;
+            }
+        }
+        if best_energy < (avg * 0.65).max(0.10) {
+            let snapped_ms = (((best_bin as f64 + 0.5) / n as f64) * dur_ms as f64).round() as i64;
+            let final_ms = snapped_ms.clamp(min_ms, max_ms);
+            let moved = (final_ms - clamped).abs() >= 25;
+            (final_ms, moved)
+        } else {
+            (clamped, false)
+        }
+    }
+
+    /// Splits the selected cue at the video/waveform playhead (snapping cleanly to nearby silence
+    /// & Whisper word boundaries when available); falls back to smart silence-midpoint split.
     pub fn split_selected_cue_at_playhead(&mut self) {
         let Some(sel_idx) = self.selected_index else {
             return;
@@ -417,12 +462,34 @@ impl State {
             self.sync_selected_editor_to_cue();
             self.push_undo("Split Cue at Playhead");
             let updated = self.segments[pos].clone();
+            let (split_ms, snapped) = self.snap_split_ms_to_silence(
+                cur_ms,
+                updated.start_ms + 180,
+                updated.end_ms - 180,
+            );
             let words: Vec<&str> = updated.text.split_whitespace().collect();
-            let frac = ((cur_ms - updated.start_ms) as f64
-                / (updated.end_ms - updated.start_ms).max(1) as f64)
-                .clamp(0.15, 0.85);
-            let split_w = ((words.len() as f64 * frac).round() as usize)
-                .clamp(1, words.len().saturating_sub(1).max(1));
+            let split_w = if words.len() >= 2 && updated.words.len() == words.len() {
+                let by_ts = updated
+                    .words
+                    .iter()
+                    .position(|w| (w.start_ms + w.end_ms) / 2 >= split_ms)
+                    .unwrap_or(words.len() / 2);
+                by_ts.clamp(1, words.len() - 1)
+            } else {
+                let frac = ((split_ms - updated.start_ms) as f64
+                    / (updated.end_ms - updated.start_ms).max(1) as f64)
+                    .clamp(0.15, 0.85);
+                ((words.len() as f64 * frac).round() as usize)
+                    .clamp(1, words.len().saturating_sub(1).max(1))
+            };
+            let (w1, w2) = if updated.words.len() == words.len() && words.len() >= 2 {
+                (
+                    updated.words[..split_w].to_vec(),
+                    updated.words[split_w..].to_vec(),
+                )
+            } else {
+                (Vec::new(), Vec::new())
+            };
             let (t1, t2) = if words.len() >= 2 {
                 cinesub_core::subtitle::clean_split_pair(
                     &words[..split_w].join(" "),
@@ -434,19 +501,21 @@ impl State {
                     String::new(),
                 )
             };
-            self.segments[pos].end_ms = (cur_ms - 40).max(updated.start_ms + 120);
+            self.segments[pos].end_ms = (split_ms - 30).max(updated.start_ms + 120);
             self.segments[pos].text = t1;
+            self.segments[pos].words = w1;
             self.segments.insert(
                 pos + 1,
                 TranscriptSegment {
                     index: pos + 2,
-                    start_ms: (cur_ms + 40).min(updated.end_ms - 120),
+                    start_ms: (split_ms + 30).min(updated.end_ms - 120),
                     end_ms: updated.end_ms,
                     text: t2,
                     translation: None,
                     actor: updated.actor.clone(),
                     is_music: updated.is_music,
                     no_speech_prob: updated.no_speech_prob,
+                    words: w2,
                 },
             );
             for (i, c) in self.segments.iter_mut().enumerate() {
@@ -455,9 +524,10 @@ impl State {
             self.dirty = true;
             self.select_cue_no_seek(pos + 2);
             self.toast = Some(format!(
-                "Split cue #{:02} at playhead {:.2}s.",
+                "Split cue #{:02} at {:.2}s{}.",
                 pos + 1,
-                cur_ms as f64 / 1000.0
+                split_ms as f64 / 1000.0,
+                if snapped { " (snapped to silence)" } else { "" }
             ));
         } else {
             self.split_selected_cue();
@@ -568,6 +638,7 @@ impl State {
             is_music: false,
             no_speech_prob: 0.0,
             actor: None,
+            words: Vec::new(),
         });
         self.segments.sort_by_key(|s| (s.start_ms, s.end_ms));
         cinesub_core::edit::reindex_segments(&mut self.segments);

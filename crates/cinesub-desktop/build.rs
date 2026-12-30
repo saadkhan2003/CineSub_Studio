@@ -43,7 +43,7 @@ fn main() {
         return;
     }
 
-    let ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.2.0".into());
+    let ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.3.0".into());
     let mut parts = ver.split('.').map(|p| p.parse::<u16>().unwrap_or(0));
     let major = parts.next().unwrap_or(1);
     let minor = parts.next().unwrap_or(0);

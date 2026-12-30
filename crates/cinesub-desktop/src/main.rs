@@ -38,6 +38,7 @@ fn seed_bilingual_segments() -> Vec<TranscriptSegment> {
             is_music: false,
             no_speech_prob: 0.02,
             actor: Some("Narrator".to_string()),
+            words: Vec::new(),
         },
         TranscriptSegment {
             index: 2,
@@ -48,6 +49,7 @@ fn seed_bilingual_segments() -> Vec<TranscriptSegment> {
             is_music: true,
             no_speech_prob: 0.04,
             actor: None,
+            words: Vec::new(),
         },
         TranscriptSegment {
             index: 3,
@@ -58,6 +60,7 @@ fn seed_bilingual_segments() -> Vec<TranscriptSegment> {
             is_music: false,
             no_speech_prob: 0.03,
             actor: Some("Bali Bey".to_string()),
+            words: Vec::new(),
         },
         TranscriptSegment {
             index: 4,
@@ -68,6 +71,7 @@ fn seed_bilingual_segments() -> Vec<TranscriptSegment> {
             is_music: false,
             no_speech_prob: 0.02,
             actor: Some("Sultan Mehmed".to_string()),
+            words: Vec::new(),
         },
         TranscriptSegment {
             index: 5,
@@ -78,6 +82,7 @@ fn seed_bilingual_segments() -> Vec<TranscriptSegment> {
             is_music: false,
             no_speech_prob: 0.02,
             actor: Some("Sultan Mehmed".to_string()),
+            words: Vec::new(),
         },
         TranscriptSegment {
             index: 6,
@@ -91,6 +96,7 @@ fn seed_bilingual_segments() -> Vec<TranscriptSegment> {
             is_music: false,
             no_speech_prob: 0.01,
             actor: Some("Sultan Mehmed".to_string()),
+            words: Vec::new(),
         },
     ]
 }

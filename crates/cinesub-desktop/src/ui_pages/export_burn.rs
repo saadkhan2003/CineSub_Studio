@@ -618,6 +618,48 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     ui::button_sm(p, "eb-open-dir", "Open Folder", BtnVariant::Ghost)
                         .on_press(|s: &mut State| s.open_output_folder()),
                 ),
+        )
+        .child(ui::separator(p))
+        .child(
+            row()
+                .w_full()
+                .gap(5.0)
+                .child(
+                    ui::button_sm(
+                        p,
+                        "eb-ex-review-html",
+                        "Review Sheet (.HTML)",
+                        if has_cues { BtnVariant::AccentSoft } else { BtnVariant::Disabled },
+                    )
+                    .grow(1.0)
+                    .help("Standalone interactive HTML proof sheet with search, QC flags, RTL support, PDF print & reviewer notes")
+                    .on_press(|s: &mut State| s.export_review_html()),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "eb-ex-review-csv",
+                        "Review .CSV",
+                        if has_cues { BtnVariant::Outline } else { BtnVariant::Disabled },
+                    )
+                    .grow(0.8)
+                    .help("Excel-ready UTF-8 BOM CSV with timecodes, CPS, speakers & QC flags")
+                    .on_press(|s: &mut State| s.export_review_csv()),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "eb-ex-karaoke-ass",
+                        "Karaoke 9:16 (.ASS)",
+                        if has_cues { BtnVariant::Outline } else { BtnVariant::Disabled },
+                    )
+                    .grow(1.0)
+                    .help("Export vertical 9:16 kinetic word-pop .ASS using Whisper word timestamps")
+                    .on_press(move |s: &mut State| {
+                        let use_tr = export_track == BurnTrackMode::TranslatedOnly;
+                        s.export_vertical_karaoke_ass(use_tr);
+                    }),
+                ),
         );
 
     let stats_card = ui::card_padded(p, "eb-stats-card", 16.0)
@@ -648,6 +690,15 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
             p,
             "Netflix QC Pass",
             &format!("{:.0}% ({} issues)", stats.netflix_pass_pct, qc.total_issues),
+        ))
+        .child(kv_line(
+            p,
+            "Word Alignment",
+            &format!(
+                "{} / {} cues (Whisper timestamps)",
+                s.segments.iter().filter(|c| !c.words.is_empty()).count(),
+                stats.total_cues
+            ),
         ));
 
     // Live Render & Export Monitor Card (shows real-time FFmpeg progress bar, speed, FPS, ETA, Cancel, or Watch button!)

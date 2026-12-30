@@ -352,6 +352,7 @@ fn subtitle_bitmap_overlay(
                 actor: None,
                 is_music: cue.is_music,
                 no_speech_prob: 0.0,
+                words: Vec::new(),
             };
             let result =
                 cinesub_core::subtitle::render_ass_overlay(&[segment], track, wrap, style, size, time)

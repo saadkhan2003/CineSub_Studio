@@ -356,6 +356,7 @@ pub fn slice_music_segments(
                 actor: seg.actor.clone(),
                 is_music: true,
                 no_speech_prob: seg.no_speech_prob,
+                words: Vec::new(),
             });
         }
     }
@@ -564,6 +565,7 @@ mod tests {
                 actor: None,
                 is_music: true,
                 no_speech_prob: 0.03,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -574,6 +576,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.02,
+                words: Vec::new(),
             },
         ];
 
@@ -605,6 +608,7 @@ mod tests {
             actor: None,
             is_music: true,
             no_speech_prob: 0.02,
+            words: Vec::new(),
         }];
         let multi_sliced = slice_music_segments(multi, None, 0, 42);
         assert_eq!(multi_sliced.len(), 3);

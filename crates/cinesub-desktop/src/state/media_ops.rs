@@ -681,4 +681,147 @@ impl State {
             notify();
         });
     }
+
+    fn review_export_meta(&self) -> cinesub_core::edit::ReviewExportMeta {
+        let fname = self.active_filename();
+        let title = Path::new(&fname)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Subtitle Project")
+            .to_string();
+        cinesub_core::edit::ReviewExportMeta {
+            title,
+            media_filename: fname,
+            duration_s: self.effective_duration_s(),
+            source_lang_label: self.settings.source_lang.label().to_string(),
+            target_lang: self.settings.target_lang,
+            series_label: self
+                .active_custom_bible
+                .clone()
+                .unwrap_or_else(|| self.series.display_name().to_string()),
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
+        }
+    }
+
+    /// Exports a standalone, interactive HTML5 Client Proof Sheet (searchable, print-to-PDF,
+    /// editable reviewer notes with CSV download).
+    pub fn export_review_html(&mut self) {
+        if self.segments.is_empty() {
+            self.toast = Some("No subtitles loaded to export a Review Sheet.".into());
+            return;
+        }
+        self.sync_selected_editor_to_cue();
+        let stem = Path::new(&self.active_filename())
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("subtitles")
+            .to_string();
+        let default_name = format!("{stem}_review.html");
+        let Some(dest) = save_dialog("Export Interactive Client Review Sheet (.HTML)", &default_name, &["*.html"]) else {
+            return;
+        };
+        let meta = self.review_export_meta();
+        let has_tr = self
+            .segments
+            .iter()
+            .any(|c| c.translation.as_deref().is_some_and(|t| !t.trim().is_empty()));
+        let qc = cinesub_core::edit::analyze_qc_for_lang(
+            &self.segments,
+            self.settings.target_lang,
+            has_tr,
+        );
+        let html = cinesub_core::edit::build_review_html(&self.segments, &meta, &qc);
+        match cinesub_core::platform::atomic_write(&dest, html.as_bytes()) {
+            Ok(()) => {
+                if !self.saved_files.iter().any(|p| p == &dest) {
+                    self.saved_files.push(dest.clone());
+                }
+                self.toast = Some(format!("Exported Interactive Review Sheet → {}", dest.display()));
+            }
+            Err(e) => {
+                self.toast = Some(format!("Failed exporting Review Sheet: {e}"));
+            }
+        }
+    }
+
+    /// Exports an Excel-ready UTF-8 BOM Studio Review `.CSV` with CPS, speakers, and QC flags.
+    pub fn export_review_csv(&mut self) {
+        if self.segments.is_empty() {
+            self.toast = Some("No subtitles loaded to export Review CSV.".into());
+            return;
+        }
+        self.sync_selected_editor_to_cue();
+        let stem = Path::new(&self.active_filename())
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("subtitles")
+            .to_string();
+        let default_name = format!("{stem}_review.csv");
+        let Some(dest) = save_dialog("Export Client Review Spreadsheet (.CSV)", &default_name, &["*.csv"]) else {
+            return;
+        };
+        let meta = self.review_export_meta();
+        let has_tr = self
+            .segments
+            .iter()
+            .any(|c| c.translation.as_deref().is_some_and(|t| !t.trim().is_empty()));
+        let qc = cinesub_core::edit::analyze_qc_for_lang(
+            &self.segments,
+            self.settings.target_lang,
+            has_tr,
+        );
+        let csv = cinesub_core::edit::build_review_csv(&self.segments, &meta, &qc);
+        match cinesub_core::platform::atomic_write(&dest, csv.as_bytes()) {
+            Ok(()) => {
+                if !self.saved_files.iter().any(|p| p == &dest) {
+                    self.saved_files.push(dest.clone());
+                }
+                self.toast = Some(format!("Exported Client Review CSV → {}", dest.display()));
+            }
+            Err(e) => {
+                self.toast = Some(format!("Failed exporting Review CSV: {e}"));
+            }
+        }
+    }
+
+    /// Exports a frame-accurate 9:16 vertical kinetic karaoke `.ASS` script using Whisper word timestamps.
+    pub fn export_vertical_karaoke_ass(&mut self, use_translation: bool) {
+        if self.segments.is_empty() {
+            self.toast = Some("No subtitles loaded to export Karaoke .ASS.".into());
+            return;
+        }
+        self.sync_selected_editor_to_cue();
+        let stem = Path::new(&self.active_filename())
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("subtitles")
+            .to_string();
+        let default_name = format!("{stem}_karaoke_9x16.ass");
+        let Some(dest) = save_dialog("Export 9:16 Kinetic Karaoke (.ASS)", &default_name, &["*.ass"]) else {
+            return;
+        };
+        let ass = cinesub_core::subtitle::build_vertical_karaoke_ass(
+            &self.segments,
+            use_translation,
+            self.settings.social_caption_style,
+            self.settings.target_lang,
+        );
+        match cinesub_core::platform::atomic_write(&dest, ass.as_bytes()) {
+            Ok(()) => {
+                if !self.saved_files.iter().any(|p| p == &dest) {
+                    self.saved_files.push(dest.clone());
+                }
+                let aligned = self.segments.iter().filter(|c| !c.words.is_empty()).count();
+                self.toast = Some(format!(
+                    "Exported 9:16 {} Karaoke .ASS ({aligned}/{} word-aligned) → {}",
+                    self.settings.social_caption_style.label(),
+                    self.segments.len(),
+                    dest.display()
+                ));
+            }
+            Err(e) => {
+                self.toast = Some(format!("Failed exporting Karaoke .ASS: {e}"));
+            }
+        }
+    }
 }

@@ -11,6 +11,7 @@ pub enum DownloadableId {
     WhisperTurbo,
     WhisperLargeV3,
     WhisperDistilEn,
+    WhisperMedium,
     WhisperSmall,
     SileroVad,
     KimVocal2,
@@ -21,11 +22,59 @@ pub enum DownloadableId {
 }
 
 impl DownloadableId {
+    pub const WHISPER_MODELS: &'static [Self] = &[
+        Self::WhisperTurbo,
+        Self::WhisperLargeV3,
+        Self::WhisperDistilEn,
+        Self::WhisperMedium,
+        Self::WhisperSmall,
+    ];
+
+    pub fn whisper_rel_path(self) -> Option<&'static str> {
+        match self {
+            Self::WhisperTurbo => Some("models/ggml-large-v3-turbo-q5_0.bin"),
+            Self::WhisperLargeV3 => Some("models/ggml-large-v3-q5_0.bin"),
+            Self::WhisperDistilEn => Some("models/ggml-distil-large-v3.bin"),
+            Self::WhisperMedium => Some("models/ggml-medium-q5_0.bin"),
+            Self::WhisperSmall => Some("models/ggml-small-q5_1.bin"),
+            _ => None,
+        }
+    }
+
+    pub fn whisper_short_label(self) -> &'static str {
+        match self {
+            Self::WhisperTurbo => "Large-v3-Turbo (Fast 99 Langs)",
+            Self::WhisperLargeV3 => "Large-v3 Ultra (Max Accuracy)",
+            Self::WhisperDistilEn => "Distil-Large-v3 (2× English)",
+            Self::WhisperMedium => "Medium Q5_0 (Balanced 99 Langs)",
+            Self::WhisperSmall => "Small Q5_1 (Lightweight CPU/4GB)",
+            _ => self.title(),
+        }
+    }
+
+    pub fn active_whisper_id(path: &str) -> Option<Self> {
+        let low = path.to_lowercase();
+        if low.contains("distil-large-v3") {
+            Some(Self::WhisperDistilEn)
+        } else if low.contains("large-v3-turbo") || low.contains("turbo") {
+            Some(Self::WhisperTurbo)
+        } else if low.contains("large-v3") {
+            Some(Self::WhisperLargeV3)
+        } else if low.contains("ggml-medium") {
+            Some(Self::WhisperMedium)
+        } else if low.contains("ggml-small") {
+            Some(Self::WhisperSmall)
+        } else {
+            None
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Self::WhisperTurbo => "Whisper Large-v3-Turbo (Q5_0 · 99 Langs)",
             Self::WhisperLargeV3 => "Whisper Large-v3 Ultra (Q5_0 · 99 Langs)",
             Self::WhisperDistilEn => "Whisper Distil-Large-v3 (English 2× Fast)",
+            Self::WhisperMedium => "Whisper Medium (Q5_0 · Balanced 99 Langs)",
             Self::WhisperSmall => "Whisper Small (Q5_1 · Lightweight 99 Langs)",
             Self::SileroVad => "Silero VAD v5.1.2",
             Self::KimVocal2 => "Kim_Vocal_2 Vocal Separator",
@@ -41,6 +90,7 @@ impl DownloadableId {
             Self::WhisperTurbo => "Fast 5× real-time GPU global 99-language speech & lyrics model (~548 MB)",
             Self::WhisperLargeV3 => "Maximum-accuracy 99-language model for noisy, accented, or CJK/Arabic audio (~1.03 GB)",
             Self::WhisperDistilEn => "2× faster English-only model ideal for Hollywood movies, podcasts & YouTube (~750 MB)",
+            Self::WhisperMedium => "Balanced 99-language model for 6–8 GB RAM laptops & clean dialogue (~539 MB)",
             Self::WhisperSmall => "Ultra-lightweight 99-language model for 4–8 GB RAM or CPU-only laptops (~190 MB)",
             Self::SileroVad => "Neural voice-activity detector for clean speech chunking (~865 KB)",
             Self::KimVocal2 => "MDX-Net vocal/music stem separator for clean ♪ lyrics & dialogue (~64 MB)",
@@ -61,6 +111,9 @@ impl DownloadableId {
             }
             Self::WhisperDistilEn => {
                 "https://huggingface.co/distil-whisper/distil-large-v3-ggml/resolve/main/ggml-distil-large-v3.bin"
+            }
+            Self::WhisperMedium => {
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin"
             }
             Self::WhisperSmall => {
                 "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
@@ -100,6 +153,7 @@ impl DownloadableId {
             Self::WhisperTurbo => 350 * 1024 * 1024,
             Self::WhisperLargeV3 => 700 * 1024 * 1024,
             Self::WhisperDistilEn => 500 * 1024 * 1024,
+            Self::WhisperMedium => 350 * 1024 * 1024,
             Self::WhisperSmall => 120 * 1024 * 1024,
             Self::SileroVad => 400 * 1024,
             Self::KimVocal2 => 40 * 1024 * 1024,
@@ -124,6 +178,7 @@ impl DownloadableId {
             Self::WhisperTurbo => "~548 MB",
             Self::WhisperLargeV3 => "~1.03 GB",
             Self::WhisperDistilEn => "~750 MB",
+            Self::WhisperMedium => "~539 MB",
             Self::WhisperSmall => "~190 MB",
             Self::SileroVad => "~865 KB",
             Self::KimVocal2 => "~64 MB",
@@ -162,6 +217,7 @@ pub struct DependencyHealth {
     pub whisper_turbo: ItemHealth,
     pub whisper_large_v3: ItemHealth,
     pub whisper_distil_en: ItemHealth,
+    pub whisper_medium: ItemHealth,
     pub whisper_small: ItemHealth,
     pub silero_vad: ItemHealth,
     pub kim_vocal: ItemHealth,
@@ -180,8 +236,26 @@ pub struct DependencyHealth {
 }
 
 impl DependencyHealth {
+    pub fn any_whisper_installed(&self) -> bool {
+        self.whisper_turbo.installed
+            || self.whisper_large_v3.installed
+            || self.whisper_distil_en.installed
+            || self.whisper_medium.installed
+            || self.whisper_small.installed
+    }
+
+    pub fn whisper_health(&self, id: DownloadableId) -> &ItemHealth {
+        match id {
+            DownloadableId::WhisperLargeV3 => &self.whisper_large_v3,
+            DownloadableId::WhisperDistilEn => &self.whisper_distil_en,
+            DownloadableId::WhisperMedium => &self.whisper_medium,
+            DownloadableId::WhisperSmall => &self.whisper_small,
+            _ => &self.whisper_turbo,
+        }
+    }
+
     pub fn core_models_ready(&self) -> usize {
-        usize::from(self.whisper_turbo.installed)
+        usize::from(self.any_whisper_installed())
             + usize::from(self.silero_vad.installed)
             + usize::from(self.kim_vocal.installed)
     }
@@ -197,7 +271,7 @@ impl DependencyHealth {
         if !self.kim_vocal.installed {
             out.push(DownloadableId::KimVocal2);
         }
-        if !self.whisper_turbo.installed {
+        if !self.any_whisper_installed() {
             out.push(DownloadableId::WhisperTurbo);
         }
         out
@@ -349,9 +423,17 @@ pub fn target_path_for(
     vocal_path: &Path,
 ) -> PathBuf {
     match id {
-        DownloadableId::WhisperTurbo => whisper_path.to_path_buf(),
+        DownloadableId::WhisperTurbo => {
+            let p_str = whisper_path.to_string_lossy().to_lowercase();
+            if p_str.contains("turbo") {
+                whisper_path.to_path_buf()
+            } else {
+                project_root.join("models/ggml-large-v3-turbo-q5_0.bin")
+            }
+        }
         DownloadableId::WhisperLargeV3 => project_root.join("models/ggml-large-v3-q5_0.bin"),
         DownloadableId::WhisperDistilEn => project_root.join("models/ggml-distil-large-v3.bin"),
+        DownloadableId::WhisperMedium => project_root.join("models/ggml-medium-q5_0.bin"),
         DownloadableId::WhisperSmall => project_root.join("models/ggml-small-q5_1.bin"),
         DownloadableId::SileroVad => vad_path.to_path_buf(),
         DownloadableId::KimVocal2 => vocal_path.to_path_buf(),
@@ -492,13 +574,23 @@ pub fn detect_dependency_health(
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
 
-    let whisper_turbo = check_model_file(whisper_path, DownloadableId::WhisperTurbo.min_valid_bytes());
+    let turbo_path = target_path_for(
+        DownloadableId::WhisperTurbo,
+        project_root,
+        whisper_path,
+        vad_path,
+        vocal_path,
+    );
+    let whisper_turbo = check_model_file(&turbo_path, DownloadableId::WhisperTurbo.min_valid_bytes());
     let large_v3_path = project_root.join("models/ggml-large-v3-q5_0.bin");
     let whisper_large_v3 =
         check_model_file(&large_v3_path, DownloadableId::WhisperLargeV3.min_valid_bytes());
     let distil_en_path = project_root.join("models/ggml-distil-large-v3.bin");
     let whisper_distil_en =
         check_model_file(&distil_en_path, DownloadableId::WhisperDistilEn.min_valid_bytes());
+    let medium_path = project_root.join("models/ggml-medium-q5_0.bin");
+    let whisper_medium =
+        check_model_file(&medium_path, DownloadableId::WhisperMedium.min_valid_bytes());
     let small_path = project_root.join("models/ggml-small-q5_1.bin");
     let whisper_small =
         check_model_file(&small_path, DownloadableId::WhisperSmall.min_valid_bytes());
@@ -580,6 +672,7 @@ pub fn detect_dependency_health(
         whisper_turbo,
         whisper_large_v3,
         whisper_distil_en,
+        whisper_medium,
         whisper_small,
         silero_vad,
         kim_vocal,
@@ -1235,5 +1328,34 @@ mod tests {
         // Should always return a valid health report without panicking on any OS / CI runner.
         assert!(!h.ffmpeg.detail.is_empty());
         assert!(!h.font_jameel.detail.is_empty());
+    }
+
+    #[test]
+    fn test_whisper_model_catalog_and_active_detection() {
+        assert_eq!(DownloadableId::WHISPER_MODELS.len(), 5);
+        assert_eq!(
+            DownloadableId::active_whisper_id("models/ggml-large-v3-turbo-q5_0.bin"),
+            Some(DownloadableId::WhisperTurbo)
+        );
+        assert_eq!(
+            DownloadableId::active_whisper_id("models/ggml-large-v3-q5_0.bin"),
+            Some(DownloadableId::WhisperLargeV3)
+        );
+        assert_eq!(
+            DownloadableId::active_whisper_id("models/ggml-distil-large-v3.bin"),
+            Some(DownloadableId::WhisperDistilEn)
+        );
+        assert_eq!(
+            DownloadableId::active_whisper_id("models/ggml-medium-q5_0.bin"),
+            Some(DownloadableId::WhisperMedium)
+        );
+        assert_eq!(
+            DownloadableId::active_whisper_id("models/ggml-small-q5_1.bin"),
+            Some(DownloadableId::WhisperSmall)
+        );
+        for &id in DownloadableId::WHISPER_MODELS {
+            assert!(id.whisper_rel_path().is_some());
+            assert!(id.url().starts_with("https://"));
+        }
     }
 }

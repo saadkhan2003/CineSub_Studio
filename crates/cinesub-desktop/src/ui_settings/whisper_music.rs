@@ -30,12 +30,43 @@ pub(super) fn tab_whisper_music(s: &State, p: &Palette, compact: bool) -> El {
         row().w_full().gap(8.0).child(series_dd.grow(1.0)).child(src_dd.grow(1.0))
     };
 
+    let active_wh_id =
+        cinesub_core::downloads::DownloadableId::active_whisper_id(&s.settings.whisper_model_path);
+    let active_wh_label = active_wh_id
+        .map(|id| id.whisper_short_label().to_string())
+        .unwrap_or_else(|| {
+            std::path::Path::new(&s.settings.whisper_model_path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("Custom GGML Model")
+                .to_string()
+        });
+    let active_wh_ready = active_wh_id
+        .map(|id| s.deps.whisper_health(id).installed)
+        .unwrap_or_else(|| {
+            std::path::Path::new(&s.settings.whisper_model_path).is_file()
+                || s.project_root.join(&s.settings.whisper_model_path).is_file()
+        });
+    let model_dd = select_trigger(
+        p,
+        "set-dd-wh-model",
+        Some("ACTIVE WHISPER MODEL (SPEED VS ACCURACY)"),
+        &active_wh_label,
+        Some((
+            if active_wh_ready { "Ready ✓" } else { "Download" },
+            if active_wh_ready { BadgeVariant::Success } else { BadgeVariant::Warning },
+        )),
+        DropdownKind::WhisperModel,
+        s.open_dropdown == Some(DropdownKind::WhisperModel),
+    );
+
     col()
         .w_full()
         .gap(10.0)
         .child(
             ui::card_padded(p, "card-whisper-dec", pad)
                 .child(ui::card_header(p, "Whisper & Glossary", ""))
+                .child(model_dd)
                 .child(series_ui)
                 .child(ui::setting_row(
                     p,

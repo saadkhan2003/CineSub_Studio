@@ -562,10 +562,11 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         sti += 1;
     }
 
-    for seg in s
+    for (seg_pos, seg) in s
         .segments
         .iter()
-        .filter(|seg| seg.end_ms >= view_start_ms && seg.start_ms <= view_end_ms)
+        .enumerate()
+        .filter(|(_, seg)| seg.end_ms >= view_start_ms && seg.start_ms <= view_end_ms)
         .take(120)
     {
         let vis_start_ms = seg.start_ms.max(view_start_ms);
@@ -581,6 +582,29 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         let has_err = qc.has_issue(seg.index);
         let idx = seg.index;
 
+        let cue_display_raw = if s.settings.burn_track_mode == BurnTrackMode::TranslatedOnly {
+            seg.translation
+                .as_deref()
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or(&seg.text)
+        } else {
+            &seg.text
+        };
+
+        // Live Reading-Speed (CPS) & Overlap Heat Analysis
+        let is_overlap = (seg_pos > 0 && s.segments[seg_pos - 1].end_ms > seg.start_ms)
+            || (seg_pos + 1 < s.segments.len() && seg.end_ms > s.segments[seg_pos + 1].start_ms);
+        let cps = cue_display_raw.chars().count() as f64 / full_dur_s.max(0.1);
+        let max_cps = if s.settings.burn_track_mode == BurnTrackMode::TranslatedOnly
+            && seg.translation.as_deref().is_some_and(|t| !t.trim().is_empty())
+        {
+            s.settings.target_lang.netflix_max_cps() as f64
+        } else {
+            20.0
+        };
+        let is_fast_cps = !seg.is_music && cps > max_cps;
+        let is_dur_warn = !seg.is_music && (full_dur_s < 0.83 || full_dur_s > 7.0);
+
         let block_w = (right_end - left_f).max(0.0);
         let pad_gap = if block_w > 0.012 { 0.0014 } else { 0.0 };
         let pinned_left = (left_f + pad_gap).min(0.99);
@@ -590,17 +614,33 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             (
                 if p.is_light { ui::rgba(99, 102, 241, 0.16) } else { ui::rgba(79, 70, 229, 0.34) },
                 if p.is_light { ui::rgba(99, 102, 241, 0.22) } else { ui::rgba(99, 102, 241, 0.42) },
-                p.accent,
-                if has_err { p.destructive } else { p.accent },
+                if is_overlap { p.destructive } else if is_fast_cps { p.warning } else { p.accent },
+                if is_overlap || has_err { p.destructive } else if is_fast_cps { p.warning } else { p.accent },
                 p.fg,
             )
         } else if seg.is_music {
             (
                 if p.is_light { ui::rgba(245, 158, 11, 0.14) } else { ui::rgba(161, 98, 7, 0.26) },
                 if p.is_light { ui::rgba(245, 158, 11, 0.22) } else { ui::rgba(180, 115, 18, 0.36) },
-                p.warning,
-                if has_err { p.destructive } else { p.warning_border },
+                if is_overlap { p.destructive } else { p.warning },
+                if is_overlap || has_err { p.destructive } else { p.warning_border },
                 if p.is_light { ui::rgb(146, 64, 14) } else { ui::rgb(254, 240, 138) },
+            )
+        } else if is_overlap {
+            (
+                if p.is_light { ui::rgba(239, 68, 68, 0.13) } else { ui::rgba(153, 27, 27, 0.32) },
+                if p.is_light { ui::rgba(239, 68, 68, 0.20) } else { ui::rgba(185, 28, 28, 0.42) },
+                p.destructive,
+                p.destructive,
+                p.fg,
+            )
+        } else if is_fast_cps || is_dur_warn {
+            (
+                if p.is_light { ui::rgba(245, 158, 11, 0.11) } else { ui::rgba(120, 53, 15, 0.28) },
+                if p.is_light { ui::rgba(245, 158, 11, 0.18) } else { ui::rgba(146, 64, 14, 0.38) },
+                p.warning,
+                p.warning_border,
+                p.fg,
             )
         } else {
             (
@@ -610,15 +650,6 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 if has_err { p.destructive } else { p.border_strong },
                 p.fg,
             )
-        };
-
-        let cue_display_raw = if s.settings.burn_track_mode == BurnTrackMode::TranslatedOnly {
-            seg.translation
-                .as_deref()
-                .filter(|t| !t.trim().is_empty())
-                .unwrap_or(&seg.text)
-        } else {
-            &seg.text
         };
 
         let clip_body = if block_w > 0.11 {
@@ -650,14 +681,23 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                                 format!("#{idx:02}")
                             })
                             .font(rune::tok::TextStyle::new(9.5, 700.0).mono())
-                            .color(if selected { p.accent } else if seg.is_music { p.warning } else { ui::rgb(45, 212, 191) }),
+                            .color(if selected { p.accent } else if is_overlap { p.destructive } else if seg.is_music || is_fast_cps { p.warning } else { ui::rgb(45, 212, 191) }),
                         )
                         .child(
                             text(format!("{full_dur_s:.1}s"))
                                 .font(rune::tok::TextStyle::new(9.0, 500.0).mono())
                                 .color(p.fg_muted),
                         )
-                        .child(if has_err {
+                        .child(
+                            text(format!("{:.0}c", cps))
+                                .font(rune::tok::TextStyle::new(8.5, if is_fast_cps { 700.0 } else { 500.0 }).mono())
+                                .color(if is_fast_cps { p.warning } else { p.fg_muted }),
+                        )
+                        .child(if is_overlap {
+                            text("OVL")
+                                .font(rune::tok::TextStyle::new(8.5, 700.0).mono())
+                                .color(p.destructive)
+                        } else if has_err {
                             text("● QC")
                                 .font(rune::tok::TextStyle::new(8.5, 700.0).mono())
                                 .color(p.destructive)

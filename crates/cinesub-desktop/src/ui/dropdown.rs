@@ -27,6 +27,7 @@ pub enum DropdownKind {
     SocialCaptionStyle,
     CueAiProvider,
     RetentionDays,
+    WhisperModel,
 }
 
 struct DropdownItem {
@@ -834,6 +835,56 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                             "Auto-cleanup retention → {} (click Save Changes to persist)",
                             rd.label()
                         ));
+                    }),
+                });
+            }
+        }
+        DropdownKind::WhisperModel => {
+            use cinesub_core::downloads::DownloadableId;
+            let active_id = DownloadableId::active_whisper_id(&s.settings.whisper_model_path);
+            for &id in DownloadableId::WHISPER_MODELS {
+                let h = s.deps.whisper_health(id);
+                let title = id.whisper_short_label();
+                let desc = id.description();
+                let badge = if h.installed {
+                    format!("Ready · {}", h.size_display())
+                } else {
+                    format!("Download · {}", id.approx_size_label())
+                };
+                if !matches_q(query, &[title, id.title(), desc, &badge]) {
+                    continue;
+                }
+                let installed = h.installed;
+                let rel_path = id.whisper_rel_path().unwrap_or("models/ggml-large-v3-turbo-q5_0.bin");
+                out.push(DropdownItem {
+                    key: format!("dd-wh-{id:?}"),
+                    title: title.to_string(),
+                    desc: desc.to_string(),
+                    badge: Some(badge),
+                    active: active_id == Some(id),
+                    group_header: None,
+                    action: Box::new(move |s: &mut State| {
+                        s.close_dropdown();
+                        if installed {
+                            s.settings.whisper_model_path = rel_path.to_string();
+                            s.whisper_model_input.replace_text(rel_path.to_string());
+                            s.settings_dirty = true;
+                            s.refresh_sys_info();
+                            s.toast = Some(format!(
+                                "Active Whisper model → {} (click Save Changes to persist)",
+                                id.whisper_short_label()
+                            ));
+                        } else {
+                            s.open_page(crate::state::NavPage::Downloads);
+                            if !s.is_running() && !s.download_running {
+                                s.start_download_item(id);
+                            } else {
+                                s.toast = Some(format!(
+                                    "Opened Downloads to install {}",
+                                    id.whisper_short_label()
+                                ));
+                            }
+                        }
                     }),
                 });
             }

@@ -458,6 +458,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -468,6 +469,7 @@ mod tests {
                 actor: None,
                 is_music: true,
                 no_speech_prob: 0.02,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 3,
@@ -478,6 +480,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
         ];
 
@@ -508,6 +511,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
             TranscriptSegment {
                 index: 2,
@@ -518,6 +522,7 @@ mod tests {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.01,
+                words: Vec::new(),
             },
         ];
         let ar_rep = audit_episode_consistency(&ar_segs, TargetLanguage::Arabic, "");
@@ -537,6 +542,7 @@ mod tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.01,
+            words: Vec::new(),
         }];
         let hi_rep = audit_episode_consistency(&hi_segs, TargetLanguage::Hindi, "");
         assert!(hi_rep.foreign_leak_count >= 1, "expected Latin leak in Hindi");
@@ -551,6 +557,7 @@ mod tests {
             actor: None,
             is_music: false,
             no_speech_prob: 0.01,
+            words: Vec::new(),
         }];
         let en_rep = audit_episode_consistency(&en_segs, TargetLanguage::English, "");
         assert!(en_rep.urdu_script_count >= 1, "expected double-space issue");

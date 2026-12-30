@@ -448,11 +448,12 @@ impl State {
                 index: 1,
                 start_ms: start,
                 end_ms: start + 2500,
-                text: "Yeni altyazı...".to_string(),
+                text: "New subtitle...".to_string(),
                 translation: None,
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.0,
+                words: Vec::new(),
             });
             self.select_cue(1);
             self.dirty = true;
@@ -495,6 +496,7 @@ impl State {
                 actor: None,
                 is_music: false,
                 no_speech_prob: 0.0,
+                words: Vec::new(),
             },
         );
         self.reindex();

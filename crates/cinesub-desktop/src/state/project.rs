@@ -938,8 +938,26 @@ impl State {
             return;
         }
         self.push_undo(&format!("Split Cue #{sel:02}"));
-        let mid_w = words.len() / 2;
-        let mid_ms = orig.start_ms + ((orig.end_ms - orig.start_ms) / 2).max(200);
+        let raw_mid_ms = orig.start_ms + ((orig.end_ms - orig.start_ms) / 2).max(200);
+        let (mid_ms, snapped) = self.snap_split_ms_to_silence(
+            raw_mid_ms,
+            orig.start_ms + 200,
+            (orig.end_ms - 200).max(orig.start_ms + 200),
+        );
+        let mid_w = if orig.words.len() == words.len() {
+            orig.words
+                .iter()
+                .position(|w| (w.start_ms + w.end_ms) / 2 >= mid_ms)
+                .unwrap_or(words.len() / 2)
+                .clamp(1, words.len() - 1)
+        } else {
+            words.len() / 2
+        };
+        let (w1, w2) = if orig.words.len() == words.len() {
+            (orig.words[..mid_w].to_vec(), orig.words[mid_w..].to_vec())
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let (t1, t2) = cinesub_core::subtitle::clean_split_pair(
             &words[..mid_w].join(" "),
             &words[mid_w..].join(" "),
@@ -953,6 +971,7 @@ impl State {
             actor: orig.actor.clone(),
             is_music: orig.is_music,
             no_speech_prob: orig.no_speech_prob,
+            words: w1,
         };
         let second = TranscriptSegment {
             index: orig.index + 1,
@@ -963,6 +982,7 @@ impl State {
             actor: orig.actor.clone(),
             is_music: orig.is_music,
             no_speech_prob: orig.no_speech_prob,
+            words: w2,
         };
         self.segments[pos] = first;
         self.segments.insert(pos + 1, second);
@@ -971,8 +991,9 @@ impl State {
         self.select_cue(new_sel);
         self.dirty = true;
         self.toast = Some(format!(
-            "Split cue into #{new_sel:02} and #{:02}.",
-            new_sel + 1
+            "Split cue into #{new_sel:02} and #{:02}{}.",
+            new_sel + 1,
+            if snapped { " (snapped to silence)" } else { "" }
         ));
     }
 

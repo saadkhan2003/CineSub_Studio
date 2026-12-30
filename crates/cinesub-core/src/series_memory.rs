@@ -813,6 +813,7 @@ mod tests {
             is_music: false,
             no_speech_prob: 0.0,
             actor: None,
+            words: Vec::new(),
         }];
         let fixed = mem.apply_asr_alias_fixes(&mut segs);
         assert_eq!(fixed, 1);

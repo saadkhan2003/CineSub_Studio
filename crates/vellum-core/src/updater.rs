@@ -178,7 +178,7 @@ pub fn check_for_updates(
     current_version: &str,
 ) -> Result<UpdateCheckResult> {
     let os = std::env::consts::OS;
-    let agent = ureq::Agent::config_builder()
+    let agent = crate::http::agent_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_global(Some(Duration::from_secs(20)))
         .build()
@@ -253,7 +253,7 @@ pub fn download_update_asset(
     let dest = dl_dir.join(&fname);
     let tmp = dl_dir.join(format!("{fname}.part"));
 
-    let agent = ureq::Agent::config_builder()
+    let agent = crate::http::agent_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_global(Some(Duration::from_secs(600)))
         .build()

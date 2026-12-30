@@ -27,7 +27,7 @@ pub struct GroundedShowContext {
 }
 
 fn http_agent(timeout_secs: u64) -> ureq::Agent {
-    ureq::Agent::config_builder()
+    crate::http::agent_builder()
         .timeout_connect(Some(Duration::from_secs(timeout_secs.min(3))))
         .timeout_global(Some(Duration::from_secs(timeout_secs)))
         .build()

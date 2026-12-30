@@ -4,6 +4,7 @@ pub mod downloads;
 pub mod edit;
 pub mod entity_grounding;
 pub mod glossary;
+pub mod http;
 pub mod languages;
 pub mod music;
 pub mod platform;

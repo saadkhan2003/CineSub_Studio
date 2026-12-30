@@ -257,8 +257,13 @@ impl State {
         let waker = Arc::clone(&self.waker);
 
         std::thread::spawn(move || {
-            let res = check_for_updates(&repo, Some(&manifest), &cur_ver)
-                .map_err(|e| format!("{e:#}"));
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                check_for_updates(&repo, Some(&manifest), &cur_ver)
+                    .map_err(|e| format!("{e:#}"))
+            }))
+            .unwrap_or_else(|_| {
+                Err("Update check failed unexpectedly. Check your network connection and try again.".to_string())
+            });
             let _ = tx.send(BgMessage::UpdateCheckDone(res));
             if let Ok(g) = waker.lock() {
                 if let Some(ref w) = *g {
@@ -291,11 +296,16 @@ impl State {
                     }
                 }
             };
-            let res = download_update_asset(&rel, None, |pct, got, total| {
-                let _ = tx.send(BgMessage::UpdateDownloadProgress { pct, got, total });
-                notify();
-            })
-            .map_err(|e| format!("{e:#}"));
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                download_update_asset(&rel, None, |pct, got, total| {
+                    let _ = tx.send(BgMessage::UpdateDownloadProgress { pct, got, total });
+                    notify();
+                })
+                .map_err(|e| format!("{e:#}"))
+            }))
+            .unwrap_or_else(|_| {
+                Err("Update download failed unexpectedly. Check your network connection and try again.".to_string())
+            });
             let _ = tx.send(BgMessage::UpdateDownloadDone(res));
             notify();
         });

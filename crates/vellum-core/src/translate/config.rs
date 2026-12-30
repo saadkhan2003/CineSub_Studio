@@ -207,7 +207,7 @@ pub fn discover_provider_models(
         endpoint.trim()
     };
 
-    let agent = ureq::Agent::config_builder()
+    let agent = crate::http::agent_builder()
         .timeout_global(Some(Duration::from_secs(20)))
         .build()
         .new_agent();

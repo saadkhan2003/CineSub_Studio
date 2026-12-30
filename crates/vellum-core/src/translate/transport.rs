@@ -57,7 +57,7 @@ pub(super) fn prepare_provider(cfg: &TranslateConfig) -> Result<PreparedProvider
         None => None,
     };
 
-    let agent = ureq::Agent::config_builder()
+    let agent = crate::http::agent_builder()
         .timeout_global(Some(Duration::from_secs(150)))
         .build()
         .new_agent();

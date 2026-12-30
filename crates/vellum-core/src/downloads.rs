@@ -743,7 +743,7 @@ fn ollama_base_url(endpoint: &str) -> String {
 }
 
 fn probe_ollama_tags(base_url: &str, target_model: &str) -> (bool, bool) {
-    let agent = ureq::Agent::config_builder()
+    let agent = crate::http::agent_builder()
         .timeout_global(Some(Duration::from_millis(600)))
         .build()
         .new_agent();
@@ -796,7 +796,7 @@ where
         status_text: "Connecting...".to_string(),
     });
 
-    let agent = ureq::Agent::config_builder()
+    let agent = crate::http::agent_builder()
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_global(Some(Duration::from_secs(3600)))
         .build()
@@ -1241,7 +1241,7 @@ where
         status_text: "Connecting to local Ollama...".to_string(),
     });
 
-    let agent = ureq::Agent::config_builder()
+    let agent = crate::http::agent_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_global(Some(Duration::from_secs(7200)))
         .build()

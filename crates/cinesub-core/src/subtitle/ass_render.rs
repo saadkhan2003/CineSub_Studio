@@ -383,4 +383,43 @@ mod tests {
         assert!(col_has_alpha(0), "left column must not be empty padding");
         assert!(col_has_alpha(w - 1), "right column must not be empty padding");
     }
+
+    #[test]
+    fn test_negative_line_spacing_tightens_multiline_height() {
+        let mut base = AssStyleConfig::default();
+        base.font_name = "DejaVu Sans".into();
+        base.font_size = 96;
+        base.border_style = AssBorderStyle::OpaqueBox;
+        base.line_spacing_px = 0;
+
+        let mut tight = base.clone();
+        tight.line_spacing_px = -36;
+
+        let seg = TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 5000,
+            text: "This is the first subtitle line and this is the second line.".into(),
+            translation: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            actor: None,
+            words: Vec::new(),
+        };
+
+        let Ok(Some((_, [_, _, _, h_base]))) =
+            render_ass_overlay(std::slice::from_ref(&seg), BurnTrackMode::OriginalOnly, 28, &base, (960, 540), 2500)
+        else {
+            return;
+        };
+        let Ok(Some((_, [_, _, _, h_tight]))) =
+            render_ass_overlay(&[seg], BurnTrackMode::OriginalOnly, 28, &tight, (960, 540), 2500)
+        else {
+            return;
+        };
+        assert!(
+            h_tight < h_base,
+            "negative line_spacing_px must visibly tighten 2-line height: tight={h_tight}, base={h_base}"
+        );
+    }
 }

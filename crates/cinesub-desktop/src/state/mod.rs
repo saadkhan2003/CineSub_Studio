@@ -348,6 +348,9 @@ pub struct State {
     pub onboarding_open: bool,
     pub onboarding_step: usize,
     pub sidebar_notifs_open: bool,
+    pub notifications: Vec<AppNotification>,
+    pub dismissed_live_alerts: std::collections::BTreeSet<String>,
+    pub next_notif_id: u64,
     pub close_confirm_open: bool,
     pub onboarding_profile: u8,
     pub walkthrough_active: bool,
@@ -743,6 +746,9 @@ impl State {
             onboarding_open,
             onboarding_step: 0,
             sidebar_notifs_open: false,
+            notifications: Vec::new(),
+            dismissed_live_alerts: std::collections::BTreeSet::new(),
+            next_notif_id: 1,
             close_confirm_open: false,
             onboarding_profile: 0,
             walkthrough_active: false,
@@ -770,4 +776,98 @@ impl State {
         state
     }
 
+    pub fn push_notification(
+        &mut self,
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        level: NotifLevel,
+        target: NavPage,
+    ) {
+        self.push_notification_inner(title.into(), detail.into(), level, target, None);
+    }
+
+    pub fn push_settings_notification(
+        &mut self,
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        level: NotifLevel,
+        tab: SettingsTab,
+    ) {
+        self.push_notification_inner(title.into(), detail.into(), level, NavPage::Settings, Some(tab));
+    }
+
+    fn push_notification_inner(
+        &mut self,
+        title: String,
+        detail: String,
+        level: NotifLevel,
+        target: NavPage,
+        settings_tab: Option<SettingsTab>,
+    ) {
+        let id = self.next_notif_id;
+        self.next_notif_id += 1;
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let hh = (secs / 3600) % 24;
+        let mm = (secs / 60) % 60;
+        self.notifications.insert(
+            0,
+            AppNotification {
+                id,
+                title,
+                detail,
+                level,
+                target,
+                settings_tab,
+                time_label: format!("{hh:02}:{mm:02} UTC"),
+                unread: true,
+            },
+        );
+        if self.notifications.len() > 30 {
+            self.notifications.truncate(30);
+        }
+    }
+
+    pub fn mark_all_notifications_read(&mut self) {
+        for n in &mut self.notifications {
+            n.unread = false;
+        }
+    }
+
+    pub fn dismiss_notification(&mut self, id: u64) {
+        self.notifications.retain(|n| n.id != id);
+    }
+
+    pub fn dismiss_live_alert(&mut self, key: String) {
+        self.dismissed_live_alerts.insert(key);
+    }
+
+    pub fn clear_all_notifications(&mut self) {
+        self.notifications.clear();
+        for key in ["qc", "unsaved", "queue_fail", "models", "scout", "update"] {
+            self.dismissed_live_alerts.insert(key.to_string());
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum NotifLevel {
+    Success,
+    Info,
+    Warning,
+    Error,
+}
+
+#[derive(Clone, Debug)]
+pub struct AppNotification {
+    pub id: u64,
+    pub title: String,
+    pub detail: String,
+    pub level: NotifLevel,
+    pub target: NavPage,
+    pub settings_tab: Option<SettingsTab>,
+    pub time_label: String,
+    pub unread: bool,
 }

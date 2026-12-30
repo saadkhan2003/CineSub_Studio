@@ -26,27 +26,99 @@ use std::time::Instant;
 use subtitle::{OutputFormat, TranscriptSegment, write_outputs_with_wrap};
 use transcribe::{TranscribeConfig, transcribe_samples};
 
-/// Safely probes whether the host GPU acceleration runtime is loadable
+/// Safely probes whether a usable Vulkan GPU device (driver + >=1 physical device) is available
+/// via raw C Vulkan 1.0 symbols (`vkCreateInstance` + `vkEnumeratePhysicalDevices`) — which return
+/// integer status codes and NEVER throw C++ exceptions across FFI.
+/// Prevents startup/test SIGABRT crashes on bare VMs, CI runners, or PCs where `libvulkan.so.1`
+/// / `vulkan-1.dll` exists on disk without an active hardware ICD.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn probe_vulkan_device_present(lib_names: &[&str]) -> bool {
+    use std::ffi::c_void;
+    use std::ptr::{null, null_mut};
+
+    if std::env::var_os("CINESUB_NO_GPU").is_some() {
+        return false;
+    }
+
+    #[repr(C)]
+    struct VkInstanceCreateInfo {
+        s_type: u32,
+        p_next: *const c_void,
+        flags: u32,
+        p_application_info: *const c_void,
+        enabled_layer_count: u32,
+        pp_enabled_layer_names: *const *const i8,
+        enabled_extension_count: u32,
+        pp_enabled_extension_names: *const *const i8,
+    }
+
+    type FnCreateInstance = unsafe extern "system" fn(
+        *const VkInstanceCreateInfo,
+        *const c_void,
+        *mut *mut c_void,
+    ) -> i32;
+    type FnEnumeratePhysicalDevices =
+        unsafe extern "system" fn(*mut c_void, *mut u32, *mut *mut c_void) -> i32;
+    type FnDestroyInstance = unsafe extern "system" fn(*mut c_void, *const c_void);
+
+    for name in lib_names {
+        let Ok(lib) = (unsafe { libloading::Library::new(*name) }) else {
+            continue;
+        };
+        unsafe {
+            let Ok(create_inst) = lib.get::<FnCreateInstance>(b"vkCreateInstance\0") else {
+                continue;
+            };
+            let Ok(enum_devs) =
+                lib.get::<FnEnumeratePhysicalDevices>(b"vkEnumeratePhysicalDevices\0")
+            else {
+                continue;
+            };
+            let Ok(destroy_inst) = lib.get::<FnDestroyInstance>(b"vkDestroyInstance\0") else {
+                continue;
+            };
+
+            let info = VkInstanceCreateInfo {
+                s_type: 1, // VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO
+                p_next: null(),
+                flags: 0,
+                p_application_info: null(),
+                enabled_layer_count: 0,
+                pp_enabled_layer_names: null(),
+                enabled_extension_count: 0,
+                pp_enabled_extension_names: null(),
+            };
+            let mut instance: *mut c_void = null_mut();
+            if create_inst(&info, null(), &mut instance) != 0 || instance.is_null() {
+                return false;
+            }
+            let mut count: u32 = 0;
+            let rc = enum_devs(instance, &mut count, null_mut());
+            destroy_inst(instance, null());
+            return rc == 0 && count > 0;
+        }
+    }
+    false
+}
+
+/// Safely probes whether the host GPU acceleration runtime is loadable and has a working GPU
 /// (`vulkan-1.dll` on Windows, `libvulkan.so.1` on Linux, native Metal on macOS).
 /// Combined with `/DELAYLOAD:vulkan-1.dll` on Windows, this guarantees zero startup
-/// crashes on bare VMs or PCs without Vulkan drivers (clean automatic CPU fallback).
+/// crashes on bare VMs, CI runners, or PCs without Vulkan drivers (clean automatic CPU fallback).
 pub fn gpu_runtime_available() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     *AVAILABLE.get_or_init(|| {
         #[cfg(target_os = "macos")]
         {
-            true
+            std::env::var_os("CINESUB_NO_GPU").is_none()
         }
         #[cfg(target_os = "windows")]
         {
-            unsafe { libloading::Library::new("vulkan-1.dll").is_ok() }
+            probe_vulkan_device_present(&["vulkan-1.dll"])
         }
         #[cfg(target_os = "linux")]
         {
-            unsafe {
-                libloading::Library::new("libvulkan.so.1").is_ok()
-                    || libloading::Library::new("libvulkan.so").is_ok()
-            }
+            probe_vulkan_device_present(&["libvulkan.so.1", "libvulkan.so"])
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {

@@ -737,6 +737,12 @@ impl State {
                     self.saved_files.push(dest.clone());
                 }
                 self.toast = Some(format!("Exported Interactive Review Sheet → {}", dest.display()));
+                self.push_notification(
+                    "Review Proof Sheet Exported",
+                    format!("{}", dest.display()),
+                    super::NotifLevel::Success,
+                    super::NavPage::ExportBurn,
+                );
             }
             Err(e) => {
                 self.toast = Some(format!("Failed exporting Review Sheet: {e}"));
@@ -777,6 +783,12 @@ impl State {
                     self.saved_files.push(dest.clone());
                 }
                 self.toast = Some(format!("Exported Client Review CSV → {}", dest.display()));
+                self.push_notification(
+                    "Review CSV Exported",
+                    format!("{}", dest.display()),
+                    super::NotifLevel::Success,
+                    super::NavPage::ExportBurn,
+                );
             }
             Err(e) => {
                 self.toast = Some(format!("Failed exporting Review CSV: {e}"));
@@ -818,6 +830,12 @@ impl State {
                     self.segments.len(),
                     dest.display()
                 ));
+                self.push_notification(
+                    "9:16 Karaoke .ASS Exported",
+                    format!("{aligned}/{} cues word-aligned → {}", self.segments.len(), dest.display()),
+                    super::NotifLevel::Success,
+                    super::NavPage::ExportBurn,
+                );
             }
             Err(e) => {
                 self.toast = Some(format!("Failed exporting Karaoke .ASS: {e}"));

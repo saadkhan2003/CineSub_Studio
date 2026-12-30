@@ -1,4 +1,4 @@
-use super::super::{BgMessage, JobStatus, NavPage, QueueItemStatus, State};
+use super::super::{BgMessage, JobStatus, NavPage, NotifLevel, QueueItemStatus, State};
 use cinesub_core::ProgressEvent;
 use cinesub_core::edit::append_subtitle_file;
 use cinesub_core::subtitle::{BurnTrackMode, parse_any_subtitle};
@@ -177,7 +177,8 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 )
             };
             s.status = JobStatus::Done { summary: msg.clone() };
-            s.toast = Some(msg);
+            s.toast = Some(msg.clone());
+            s.push_notification("AI Entity Scout Complete", msg, NotifLevel::Info, NavPage::Glossaries);
             finished_channel = true;
         }
         BgMessage::EntityScoutFailed(err) => {
@@ -304,6 +305,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 },
                 &fname,
             );
+            s.push_notification(
+                if was_full_auto { "Full Auto Complete ✓" } else { "Video Render Complete ✓" },
+                format!("Saved {fname}"),
+                NotifLevel::Success,
+                NavPage::ExportBurn,
+            );
             if s.settings.post_render_open_folder {
                 s.open_path_in_file_manager(&out);
             }
@@ -314,6 +321,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.burn_cancel = None;
             s.burn_progress = None;
             s.status = JobStatus::Error(format!("Video export failed: {err}"));
+            s.push_notification("Video Export Failed", err, NotifLevel::Error, NavPage::ExportBurn);
             finished_channel = true;
         }
         BgMessage::DownloadProgress(prog) => {
@@ -352,6 +360,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 summary: format!("Installed & Working ✓ — {label}"),
             };
             s.toast = Some(format!("Ready & Working ✓ — {label}"));
+            s.push_notification("Download Installed ✓", label, NotifLevel::Success, NavPage::Downloads);
             finished_channel = true;
         }
         BgMessage::DownloadFailed(err) => {
@@ -360,6 +369,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.download_progress = None;
             s.refresh_dependency_health();
             s.status = JobStatus::Error(format!("Download failed: {err}"));
+            s.push_notification("Download Failed", err, NotifLevel::Error, NavPage::Downloads);
             finished_channel = true;
         }
         BgMessage::UrlDownloadProgress(prog) => {
@@ -621,6 +631,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 "Batch Queue Complete ✓",
                 &format!("{completed} episode(s) succeeded, {failed} failed"),
             );
+            s.push_notification(
+                "Batch Queue Finished",
+                format!("{completed} succeeded · {failed} failed"),
+                if failed > 0 { NotifLevel::Warning } else { NotifLevel::Success },
+                NavPage::BatchQueue,
+            );
             finished_channel = true;
         }
         BgMessage::TranslateBatch { done, total, pairs } => {
@@ -669,6 +685,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.mark_project_unsaved();
             s.refresh_tm_inspector();
             s.notify_desktop("AI Fix & Translate Finished", &s.last_ai_summary.clone().unwrap_or_default());
+            s.push_notification(
+                "AI Translation Complete ✓",
+                s.last_ai_summary.clone().unwrap_or_default(),
+                NotifLevel::Success,
+                NavPage::Studio,
+            );
             finished_channel = true;
         }
         BgMessage::TranslateFailed(err) => {
@@ -804,6 +826,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.mark_project_unsaved();
             s.refresh_tm_inspector();
             s.notify_desktop("AI Fix & Translate Finished", &s.last_ai_summary.clone().unwrap_or_default());
+            s.push_notification(
+                "AI Translation Complete ✓",
+                s.last_ai_summary.clone().unwrap_or_default(),
+                NotifLevel::Success,
+                NavPage::Studio,
+            );
             finished_channel = true;
         }
         BgMessage::ProofreadFailed(err) => {
@@ -1023,6 +1051,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                     s.toast = Some(format!("Auto-saved {}", first.display()));
                 }
                 s.notify_desktop("Transcription Complete", &format!("{} cues transcribed", s.segments.len()));
+                s.push_notification(
+                    "Transcription Complete ✓",
+                    format!("{} cues transcribed ({} ♪)", s.segments.len(), res.music_segments),
+                    NotifLevel::Success,
+                    NavPage::Studio,
+                );
                 finished_channel = true;
             }
             ProgressEvent::Failed(err) => {

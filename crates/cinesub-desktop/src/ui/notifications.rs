@@ -1,29 +1,60 @@
 use super::icons::{Icon, icon_el};
-use crate::shadcn::{self as ui, Palette};
-use crate::state::{NavPage, QueueItemStatus, State};
+use crate::shadcn::{self as ui, BtnVariant, Palette};
+use crate::state::{NavPage, NotifLevel, QueueItemStatus, SettingsTab, State};
 use rune::tok::motion;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text};
 
-struct StudioNotification {
+struct LiveAlert {
+    dismiss_key: &'static str,
     icon: Icon,
     title: String,
     subtitle: String,
     target: NavPage,
-    severity: NotifSeverity,
+    settings_tab: Option<SettingsTab>,
+    severity: NotifLevel,
+    action_label: Option<&'static str>,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq)]
-enum NotifSeverity {
-    Urgent,
-    Warning,
-    Info,
-}
-
-fn collect_notifications(s: &State) -> Vec<StudioNotification> {
+fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
     let mut alerts = Vec::new();
+
+    if let Some(ref rel) = s.update_available {
+        if !s.dismissed_live_alerts.contains("update") {
+            alerts.push(LiveAlert {
+                dismiss_key: "update",
+                icon: Icon::Downloads,
+                title: format!("Update {} available", rel.tag_name),
+                subtitle: format!("{} · downloads to ~/Downloads", rel.asset_name),
+                target: NavPage::Settings,
+                settings_tab: Some(SettingsTab::Paths),
+                severity: NotifLevel::Info,
+                action_label: if s.update_downloading { None } else { Some("Download") },
+            });
+        }
+    }
+
+    if (s.dirty || s.settings_dirty) && !s.dismissed_live_alerts.contains("unsaved") {
+        let what = match (s.dirty, s.settings_dirty) {
+            (true, true) => "Subtitles & settings have unsaved changes",
+            (true, false) => "Active subtitle project has unsaved edits",
+            _ => "Studio settings have unsaved changes",
+        };
+        alerts.push(LiveAlert {
+            dismiss_key: "unsaved",
+            icon: Icon::Save,
+            title: "Unsaved changes".to_string(),
+            subtitle: what.to_string(),
+            target: s.page,
+            settings_tab: None,
+            severity: NotifLevel::Warning,
+            action_label: Some("Save"),
+        });
+    }
+
     let qc = s.qc_report().total_issues;
-    if qc > 0 {
-        alerts.push(StudioNotification {
+    if qc > 0 && !s.dismissed_live_alerts.contains("qc") {
+        alerts.push(LiveAlert {
+            dismiss_key: "qc",
             icon: Icon::EditQc,
             title: format!(
                 "{qc} Broadcast QC {}",
@@ -31,20 +62,24 @@ fn collect_notifications(s: &State) -> Vec<StudioNotification> {
             ),
             subtitle: "Overlaps, CPS, or duration violations".to_string(),
             target: NavPage::EditQc,
+            settings_tab: None,
             severity: if qc >= 5 {
-                NotifSeverity::Urgent
+                NotifLevel::Error
             } else {
-                NotifSeverity::Warning
+                NotifLevel::Warning
             },
+            action_label: Some("Fix QC"),
         });
     }
+
     let failed_q = s
         .queue
         .iter()
         .filter(|q| matches!(q.status, QueueItemStatus::Failed(_)))
         .count();
-    if failed_q > 0 {
-        alerts.push(StudioNotification {
+    if failed_q > 0 && !s.dismissed_live_alerts.contains("queue_fail") {
+        alerts.push(LiveAlert {
+            dismiss_key: "queue_fail",
             icon: Icon::BatchQueue,
             title: format!(
                 "{failed_q} failed batch {}",
@@ -52,47 +87,71 @@ fn collect_notifications(s: &State) -> Vec<StudioNotification> {
             ),
             subtitle: "Inspect logs or retry in Batch Queue".to_string(),
             target: NavPage::BatchQueue,
-            severity: NotifSeverity::Urgent,
+            settings_tab: None,
+            severity: NotifLevel::Error,
+            action_label: None,
         });
     }
+
     let ready = s.deps.core_models_ready();
-    if ready < 3 && !s.download_running {
-        alerts.push(StudioNotification {
+    if ready < 3 && !s.download_running && !s.dismissed_live_alerts.contains("models") {
+        alerts.push(LiveAlert {
+            dismiss_key: "models",
             icon: Icon::Downloads,
             title: format!("Core AI models {ready}/3 ready"),
             subtitle: "Download missing Whisper / Silero VAD weights".to_string(),
             target: NavPage::Downloads,
-            severity: NotifSeverity::Urgent,
+            settings_tab: None,
+            severity: NotifLevel::Error,
+            action_label: Some("Setup"),
         });
     }
-    if !s.scouted_candidates.is_empty() {
+
+    if !s.scouted_candidates.is_empty() && !s.dismissed_live_alerts.contains("scout") {
         let n = s.scouted_candidates.len();
-        alerts.push(StudioNotification {
+        alerts.push(LiveAlert {
+            dismiss_key: "scout",
             icon: Icon::Glossaries,
             title: format!("{n} new episode {}", if n == 1 { "name" } else { "names" }),
             subtitle: "Review & add to Living Series Memory".to_string(),
             target: NavPage::Glossaries,
-            severity: NotifSeverity::Info,
+            settings_tab: None,
+            severity: NotifLevel::Info,
+            action_label: None,
         });
     }
-    if let Some(ref rel) = s.update_available {
-        alerts.push(StudioNotification {
-            icon: Icon::Settings,
-            title: format!("Update {} available", rel.tag_name),
-            subtitle: "1-click installer ready in Settings".to_string(),
-            target: NavPage::Settings,
-            severity: NotifSeverity::Info,
-        });
-    }
+
     alerts
 }
 
+fn level_colors(p: &Palette, lvl: NotifLevel) -> (Color, Color) {
+    match lvl {
+        NotifLevel::Error => (p.destructive_soft, p.destructive),
+        NotifLevel::Warning => (p.warning_soft, p.warning),
+        NotifLevel::Success => (p.success_soft, p.success),
+        NotifLevel::Info => (p.accent_soft, p.accent),
+    }
+}
+
+fn level_icon(lvl: NotifLevel) -> Icon {
+    match lvl {
+        NotifLevel::Success => Icon::Check,
+        NotifLevel::Warning => Icon::EditQc,
+        NotifLevel::Error => Icon::Close,
+        NotifLevel::Info => Icon::Bell,
+    }
+}
+
 /// Google Workspace / YouTube Studio style Top-Bar Notifications Bell icon button
-/// with a subtle Material 3 count badge in the top-right corner when alerts exist.
+/// showing total active alerts + unread activity notifications.
 pub(super) fn notifications_bell_button(s: &State, p: &Palette) -> El {
-    let alerts = collect_notifications(s);
-    let count = alerts.len();
-    let has_urgent = alerts.iter().any(|a| a.severity == NotifSeverity::Urgent);
+    let alerts = collect_live_alerts(s);
+    let unread_feed = s.notifications.iter().filter(|n| n.unread).count();
+    let count = alerts.len() + unread_feed;
+    let has_urgent = alerts.iter().any(|a| a.severity == NotifLevel::Error)
+        || s.notifications
+            .iter()
+            .any(|n| n.unread && n.level == NotifLevel::Error);
     let open = s.sidebar_notifs_open;
 
     let mut btn = el()
@@ -106,7 +165,7 @@ pub(super) fn notifications_bell_button(s: &State, p: &Palette) -> El {
         .hover_fill(if open { p.accent_soft } else { p.hover })
         .motion(motion::SNAPPY)
         .help(if count > 0 {
-            "Notifications"
+            "Notifications & Activity Center"
         } else {
             "Notifications (all caught up)"
         })
@@ -130,7 +189,7 @@ pub(super) fn notifications_bell_button(s: &State, p: &Palette) -> El {
 
     if count > 0 {
         let badge_bg = if has_urgent {
-            ui::rgb(217, 48, 37) // Google Red 600
+            ui::rgb(217, 48, 37)
         } else {
             p.primary
         };
@@ -164,70 +223,93 @@ pub(super) fn notifications_bell_button(s: &State, p: &Palette) -> El {
     btn
 }
 
-/// Anchored Google Material Design 3 floating Notifications Popover
-/// (drops cleanly underneath the Top-Bar Bell with zero modal dimming).
+/// Dynamic, interactive Notifications Center anchored underneath the Top-Bar Bell:
+/// - **Live Attention Alerts** with 1-click inline actions (Fix QC, Save, Download Update) + dismiss (`×`)
+/// - **Recent Activity Feed** with timestamps, unread indicators, click-to-jump, and Mark Read / Clear All
+/// - **Footer Quick Bar** with 1-click "Check Updates"
 pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> {
     if !s.sidebar_notifs_open {
         return None;
     }
-    let alerts = collect_notifications(s);
+    let alerts = collect_live_alerts(s);
+    let unread_n = s.notifications.iter().filter(|n| n.unread).count();
+    let total_n = alerts.len() + s.notifications.len();
 
-    let header = row()
+    let mut header = row()
         .w_full()
         .h(p.sz(44.0))
         .px(14.0)
-        .gap(8.0)
+        .gap(6.0)
         .center_y()
         .child(
             text("Notifications")
                 .font(rune::tok::TextStyle::new(p.fs(13.5), 600.0))
                 .color(p.fg),
-        )
-        .child(if !alerts.is_empty() {
+        );
+
+    if total_n > 0 {
+        header = header.child(
             el().h(p.sz(20.0))
                 .px(7.0)
                 .radius(10.0)
                 .center()
                 .fill(p.accent_soft)
                 .child(
-                    text(format!("{}", alerts.len()))
+                    text(format!("{total_n}"))
                         .font(rune::tok::TextStyle::new(p.fs(10.2), 600.0).mono())
                         .color(if p.is_light {
                             ui::rgb(4, 30, 73)
                         } else {
                             ui::rgb(194, 231, 255)
                         }),
-                )
-        } else {
-            el().w(1.0).h(1.0)
-        })
-        .child(spacer())
-        .child(
-            el().key("notifs-close")
-                .w(p.sz(26.0))
-                .h(p.sz(26.0))
-                .radius(13.0)
-                .center()
-                .cursor(Cursor::Pointer)
-                .hover_fill(p.hover)
-                .on_press(|s: &mut State| s.sidebar_notifs_open = false)
-                .child(icon_el(Icon::Close, p.sz(13.0), p.fg_muted)),
+                ),
         );
+    }
+
+    header = header.child(spacer());
+
+    if unread_n > 0 {
+        header = header.child(
+            ui::button_sm(p, "notifs-mark-read", "Mark read", BtnVariant::Ghost)
+                .h(p.sz(24.0))
+                .px(7.0)
+                .on_press(|s: &mut State| s.mark_all_notifications_read()),
+        );
+    }
+    if total_n > 0 {
+        header = header.child(
+            ui::button_sm(p, "notifs-clear-all", "Clear all", BtnVariant::Ghost)
+                .h(p.sz(24.0))
+                .px(7.0)
+                .on_press(|s: &mut State| s.clear_all_notifications()),
+        );
+    }
+    header = header.child(
+        el().key("notifs-close")
+            .w(p.sz(26.0))
+            .h(p.sz(26.0))
+            .radius(13.0)
+            .center()
+            .cursor(Cursor::Pointer)
+            .hover_fill(p.hover)
+            .on_press(|s: &mut State| s.sidebar_notifs_open = false)
+            .child(icon_el(Icon::Close, p.sz(13.0), p.fg_muted)),
+    );
 
     let mut list = col()
         .key("notifs-list")
         .w_full()
-        .max_h(p.sz(340.0))
+        .max_h(p.sz(390.0))
         .px(8.0)
         .py(8.0)
-        .gap(3.0)
+        .gap(4.0)
         .scroll(ScrollSpec { stick_bottom: false });
 
-    if alerts.is_empty() {
+    if alerts.is_empty() && s.notifications.is_empty() {
         list = list.child(
             col()
                 .w_full()
-                .py(26.0)
+                .py(28.0)
                 .px(16.0)
                 .gap(8.0)
                 .center()
@@ -245,26 +327,31 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                         .color(p.fg),
                 )
                 .child(
-                    text("No active QC issues, failed jobs, or pending updates.")
+                    text("Live alerts, completed renders, AI jobs, and app updates will appear here.")
                         .font(rune::tok::TextStyle::new(p.fs(11.0), 400.0))
                         .color(p.fg_muted),
                 ),
         );
     } else {
-        for (idx, a) in alerts.into_iter().enumerate() {
-            let (avatar_bg, avatar_fg) = match a.severity {
-                NotifSeverity::Urgent => (p.destructive_soft, p.destructive),
-                NotifSeverity::Warning => (p.warning_soft, p.warning),
-                NotifSeverity::Info => (p.accent_soft, p.accent),
-            };
-            let target = a.target;
+        if !alerts.is_empty() {
             list = list.child(
-                row()
-                    .key(format!("notif-row-{idx}"))
+                el().px(8.0).pt(2.0).pb(2.0).child(
+                    text("ACTION REQUIRED")
+                        .font(rune::tok::TextStyle::new(p.fs(9.6), 700.0).mono())
+                        .color(p.fg_muted),
+                ),
+            );
+            for (idx, a) in alerts.into_iter().enumerate() {
+                let (avatar_bg, avatar_fg) = level_colors(p, a.severity);
+                let target = a.target;
+                let stab = a.settings_tab;
+                let dkey = a.dismiss_key;
+                let mut r = row()
+                    .key(format!("notif-live-{dkey}-{idx}"))
                     .w_full()
-                    .px(10.0)
-                    .py(9.0)
-                    .gap(11.0)
+                    .px(9.0)
+                    .py(8.0)
+                    .gap(10.0)
                     .center_y()
                     .radius(10.0)
                     .cursor(Cursor::Pointer)
@@ -273,15 +360,18 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                     .motion(motion::SNAPPY)
                     .on_press(move |s: &mut State| {
                         s.sidebar_notifs_open = false;
+                        if let Some(t) = stab {
+                            s.settings_tab = t;
+                        }
                         s.open_page(target);
                     })
                     .child(
-                        el().w(p.sz(32.0))
-                            .h(p.sz(32.0))
-                            .radius(16.0)
+                        el().w(p.sz(30.0))
+                            .h(p.sz(30.0))
+                            .radius(15.0)
                             .center()
                             .fill(avatar_bg)
-                            .child(icon_el(a.icon, p.sz(15.5), avatar_fg)),
+                            .child(icon_el(a.icon, p.sz(14.5), avatar_fg)),
                     )
                     .child(
                         col()
@@ -291,29 +381,207 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                             .gap(2.0)
                             .child(
                                 text(a.title)
-                                    .font(rune::tok::TextStyle::new(p.fs(12.2), 600.0))
+                                    .font(rune::tok::TextStyle::new(p.fs(12.0), 600.0))
                                     .color(p.fg),
                             )
                             .child(
                                 text(a.subtitle)
-                                    .font(rune::tok::TextStyle::new(p.fs(10.4), 400.0))
+                                    .font(rune::tok::TextStyle::new(p.fs(10.3), 400.0))
                                     .color(p.fg_muted),
                             ),
-                    )
-                    .child(
-                        text("›")
-                            .font(rune::tok::TextStyle::new(p.fs(14.0), 600.0))
-                            .color(p.fg_muted),
-                    ),
+                    );
+
+                if let Some(act_lbl) = a.action_label {
+                    r = r.child(
+                        ui::button_sm(
+                            p,
+                            format!("notif-act-{dkey}"),
+                            act_lbl,
+                            BtnVariant::AccentSoft,
+                        )
+                        .h(p.sz(24.0))
+                        .px(8.0)
+                        .on_press(move |s: &mut State| {
+                            s.sidebar_notifs_open = false;
+                            match dkey {
+                                "qc" => {
+                                    s.apply_fix_netflix_errors();
+                                }
+                                "unsaved" => {
+                                    s.save_all_changes("workspace");
+                                }
+                                "update" => {
+                                    s.settings_tab = SettingsTab::Paths;
+                                    s.open_page(NavPage::Settings);
+                                    s.start_download_update();
+                                }
+                                "models" => {
+                                    s.open_page(NavPage::Downloads);
+                                }
+                                _ => {
+                                    s.open_page(target);
+                                }
+                            }
+                        }),
+                    );
+                }
+
+                r = r.child(
+                    el().key(format!("notif-live-dis-{dkey}"))
+                        .w(p.sz(22.0))
+                        .h(p.sz(22.0))
+                        .radius(11.0)
+                        .center()
+                        .cursor(Cursor::Pointer)
+                        .hover_fill(p.border)
+                        .help("Dismiss alert")
+                        .on_press(move |s: &mut State| {
+                            s.dismiss_live_alert(dkey.to_string());
+                        })
+                        .child(icon_el(Icon::Close, p.sz(11.0), p.fg_muted)),
+                );
+
+                list = list.child(r);
+            }
+        }
+
+        if !s.notifications.is_empty() {
+            list = list.child(
+                el().px(8.0).pt(6.0).pb(2.0).child(
+                    text("RECENT ACTIVITY")
+                        .font(rune::tok::TextStyle::new(p.fs(9.6), 700.0).mono())
+                        .color(p.fg_muted),
+                ),
             );
+            for item in &s.notifications {
+                let (avatar_bg, avatar_fg) = level_colors(p, item.level);
+                let id = item.id;
+                let target = item.target;
+                let stab = item.settings_tab;
+                let unread = item.unread;
+                list = list.child(
+                    row()
+                        .key(format!("notif-feed-{id}"))
+                        .w_full()
+                        .px(9.0)
+                        .py(8.0)
+                        .gap(10.0)
+                        .center_y()
+                        .radius(10.0)
+                        .cursor(Cursor::Pointer)
+                        .fill(if unread {
+                            ui::rgba(96, 165, 250, if p.is_light { 0.08 } else { 0.09 })
+                        } else {
+                            Color::TRANSPARENT
+                        })
+                        .hover_fill(p.hover)
+                        .motion(motion::SNAPPY)
+                        .on_press(move |s: &mut State| {
+                            if let Some(n) = s.notifications.iter_mut().find(|n| n.id == id) {
+                                n.unread = false;
+                            }
+                            s.sidebar_notifs_open = false;
+                            if let Some(t) = stab {
+                                s.settings_tab = t;
+                            }
+                            s.open_page(target);
+                        })
+                        .child(
+                            el().w(p.sz(28.0))
+                                .h(p.sz(28.0))
+                                .radius(14.0)
+                                .center()
+                                .fill(avatar_bg)
+                                .child(icon_el(level_icon(item.level), p.sz(13.5), avatar_fg)),
+                        )
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .clip_x()
+                                .gap(2.0)
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .gap(6.0)
+                                        .center_y()
+                                        .child(
+                                            text(item.title.clone())
+                                                .font(rune::tok::TextStyle::new(p.fs(11.8), 600.0))
+                                                .color(p.fg)
+                                                .grow(1.0),
+                                        )
+                                        .child(
+                                            text(item.time_label.clone())
+                                                .font(rune::tok::TextStyle::new(p.fs(9.4), 500.0).mono())
+                                                .color(p.fg_muted),
+                                        ),
+                                )
+                                .child(
+                                    text(item.detail.clone())
+                                        .font(rune::tok::TextStyle::new(p.fs(10.3), 400.0))
+                                        .color(p.fg_secondary)
+                                        .w_full()
+                                        .wrap(),
+                                ),
+                        )
+                        .child(
+                            el().key(format!("notif-feed-dis-{id}"))
+                                .w(p.sz(22.0))
+                                .h(p.sz(22.0))
+                                .radius(11.0)
+                                .center()
+                                .cursor(Cursor::Pointer)
+                                .hover_fill(p.border)
+                                .help("Dismiss notification")
+                                .on_press(move |s: &mut State| s.dismiss_notification(id))
+                                .child(icon_el(Icon::Close, p.sz(11.0), p.fg_muted)),
+                        ),
+                );
+            }
         }
     }
+
+    let footer = row()
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(8.0)
+        .center_y()
+        .child(
+            text(format!("v{}", env!("CARGO_PKG_VERSION")))
+                .font(p.font_mono_sm())
+                .color(p.fg_muted),
+        )
+        .child(spacer())
+        .child(if !s.dismissed_live_alerts.is_empty() {
+            ui::button_sm(p, "notifs-restore-alerts", "Show dismissed", BtnVariant::Ghost)
+                .h(p.sz(24.0))
+                .px(7.0)
+                .on_press(|s: &mut State| s.dismissed_live_alerts.clear())
+        } else {
+            el().w(1.0)
+        })
+        .child(
+            ui::button_sm(
+                p,
+                "notifs-check-upd",
+                if s.update_checking { "Checking..." } else { "Check Updates" },
+                BtnVariant::Outline,
+            )
+            .h(p.sz(24.0))
+            .px(8.0)
+            .on_press(|s: &mut State| {
+                s.dismissed_live_alerts.remove("update");
+                s.start_check_for_updates();
+            }),
+        );
 
     let menu = col()
         .key("notifs-popover")
         .anchored_fit("hdr-notifs-bell", rune::Side::Bottom, rune::Align::End, 6.0)
         .anchored_round()
-        .w(p.sz(364.0))
+        .w(p.sz(396.0))
         .radius(14.0)
         .fill(p.popover)
         .border(1.0, p.border)
@@ -325,7 +593,9 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
         .on_press(|_s: &mut State| {})
         .child(header)
         .child(ui::separator(p))
-        .child(list);
+        .child(list)
+        .child(ui::separator(p))
+        .child(footer);
 
     let scrim = el()
         .key("notifs-backdrop")

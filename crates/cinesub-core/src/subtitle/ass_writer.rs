@@ -48,6 +48,7 @@ pub fn write_ass_for_track(
 
 struct AssEvent {
     cue_id: usize,
+    box_group_id: usize,
     start: i64,
     end: i64,
     style: &'static str,
@@ -56,6 +57,7 @@ struct AssEvent {
     balanced: Option<String>,
     fitted_scale: Option<f32>,
     effect: AssEffect,
+    line_offset_y: i32,
 }
 
 pub(super) fn build_ass_script(
@@ -84,8 +86,10 @@ pub(super) fn build_ass_script(
             _ => &seg.text,
         };
         let (text, balanced) = ass_event_text(body, wrap, seg.is_music, style.single_line);
+        let group_orig = events.len();
         events.push(AssEvent {
             cue_id,
+            box_group_id: group_orig,
             start: seg.start_ms,
             end: seg.end_ms,
             style: if seg.is_music { "Music" } else { "Default" },
@@ -94,12 +98,15 @@ pub(super) fn build_ass_script(
             balanced,
             fitted_scale: None,
             effect: style.effect,
+            line_offset_y: 0,
         });
         if track == BurnTrackMode::Bilingual {
             if let Some(tr) = seg.translation.as_deref().filter(|t| !t.trim().is_empty()) {
                 let (text, balanced) = ass_event_text(tr, (wrap + 4).min(100), seg.is_music, style.single_line);
+                let group_tr = events.len();
                 events.push(AssEvent {
                     cue_id,
+                    box_group_id: group_tr,
                     start: seg.start_ms,
                     end: seg.end_ms,
                     style: "Translation",
@@ -112,6 +119,7 @@ pub(super) fn build_ass_script(
                     } else {
                         AssEffect::None
                     },
+                    line_offset_y: 0,
                 });
             }
         }
@@ -137,9 +145,15 @@ pub(super) fn build_ass_script(
     let layout_fitted = fit_ass_event_widths(&mut events, style)?;
     let wrap_tag = if layout_fitted || style.single_line { r"\q2" } else { "" };
 
+    // Apply custom multi-line spacing (`line_spacing_px != 0`) by measuring libass's exact
+    // native line advance and splitting wrapped cues into positioned single-line sub-events.
+    if style.line_spacing_px != 0 && !style.single_line {
+        apply_custom_line_spacing(&mut events, style, wrap_tag)?;
+    }
+
     let has_box = style.border_style.is_box();
     let offset = style.position_offset();
-    if has_box || offset != (0, 0) {
+    if has_box || offset != (0, 0) || style.line_spacing_px != 0 {
         let mut measuring = box_text_style(style);
         measuring.angle = 0.0;
         let mut layout = ass_header(&measuring)?;
@@ -175,11 +189,13 @@ pub(super) fn build_ass_script(
                 let first = &events[i];
                 let mut end = i + 1;
                 let mut rect = bounds[i];
-                if style.border_style == AssBorderStyle::UnifiedBox
-                    && events
-                        .get(end)
-                        .is_some_and(|next| next.cue_id == first.cue_id)
-                {
+                while let Some(next) = events.get(end) {
+                    let same_group = next.box_group_id == first.box_group_id
+                        || (style.border_style == AssBorderStyle::UnifiedBox
+                            && next.cue_id == first.cue_id);
+                    if !same_group {
+                        break;
+                    }
                     if let Some(second) = bounds[end] {
                         if let Some(total) = &mut rect {
                             total.include(second);
@@ -463,8 +479,116 @@ fn box_text_anchor(style: &AssStyleConfig, event: &AssEvent) -> (i32, i32) {
         }
         1 => ASS_SIZE.1 / 2,
         _ => mv,
-    };
+    } + event.line_offset_y;
     (x, y)
+}
+
+/// Splits multi-line (`\N`) events into individually positioned lines whose vertical step
+/// equals `(libass_native_step + style.line_spacing_px).max(16)`. Negative values cleanly
+/// tighten the wide inter-line gap of Nastaleeq / tall script fonts with zero jump at 0.
+fn apply_custom_line_spacing(
+    events: &mut Vec<AssEvent>,
+    style: &AssStyleConfig,
+    wrap_tag: &str,
+) -> Result<()> {
+    let multiline_indices: Vec<usize> = events
+        .iter()
+        .enumerate()
+        .filter(|(_, ev)| ev.text.contains(r"\N"))
+        .map(|(i, _)| i)
+        .collect();
+    if multiline_indices.is_empty() {
+        return Ok(());
+    }
+
+    // Measure (combined, first_line, last_line) per multi-line event in one libass pass
+    let mut measuring = box_text_style(style);
+    measuring.angle = 0.0;
+    let mut probe = ass_header(&measuring)?;
+    let mut probe_count = 0usize;
+    for &idx in &multiline_indices {
+        let ev = &events[idx];
+        let lines: Vec<&str> = ev.text.split(r"\N").collect();
+        let first_line = lines.first().copied().unwrap_or("");
+        let last_line = lines.last().copied().unwrap_or("");
+        let pos = box_text_position(style, ev, (0, 0));
+        let scale = ass_scale_tag(ev);
+        let tags = format!("{pos}{{{wrap_tag}{scale}}}");
+        for sample in [ev.text.as_str(), first_line, last_line] {
+            ass_dialogue(
+                &mut probe,
+                0,
+                probe_count as i64 * 1000,
+                (probe_count as i64 + 1) * 1000,
+                ev.style,
+                "",
+                &tags,
+                sample,
+            )?;
+            probe_count += 1;
+        }
+    }
+    let measured = ass_render::measure(
+        probe,
+        (0..probe_count).map(|i| i as i64 * 1000),
+        ASS_SIZE,
+    )
+    .ok();
+
+    let fallback_step = ((style.font_size as f32) * 0.85).round().max(24.0) as i32;
+    let mut steps: std::collections::HashMap<usize, i32> = std::collections::HashMap::new();
+    for (mi, &ev_idx) in multiline_indices.iter().enumerate() {
+        let ev = &events[ev_idx];
+        let lines: Vec<&str> = ev.text.split(r"\N").collect();
+        let gaps = (lines.len().saturating_sub(1)).max(1) as i32;
+        let v_align = (style.alignment.ass_num().saturating_sub(1)) / 3;
+        let natural = measured.as_ref().and_then(|b| {
+            let comb = b[mi * 3]?;
+            let first = b[mi * 3 + 1]?;
+            let last = b[mi * 3 + 2]?;
+            let raw = match v_align {
+                0 => (first.top - comb.top) / gaps,
+                2 => (comb.bottom - last.bottom) / gaps,
+                _ => ((comb.bottom - comb.top) - (first.bottom - first.top)) / gaps,
+            };
+            (raw > 12).then_some(raw)
+        });
+        let step = (natural.unwrap_or(fallback_step) + style.line_spacing_px).max(16);
+        steps.insert(ev_idx, step);
+    }
+
+    let mut expanded = Vec::with_capacity(events.len() + multiline_indices.len());
+    for (idx, ev) in std::mem::take(events).into_iter().enumerate() {
+        let Some(&step) = steps.get(&idx) else {
+            expanded.push(ev);
+            continue;
+        };
+        let lines: Vec<String> = ev.text.split(r"\N").map(|s| s.to_string()).collect();
+        let n = lines.len();
+        let v_align = (style.alignment.ass_num().saturating_sub(1)) / 3;
+        for (li, line_text) in lines.into_iter().enumerate() {
+            let dy = match v_align {
+                0 => -((n - 1 - li) as i32 * step),
+                2 => (li as i32) * step,
+                _ => ((li as f32 - (n as f32 - 1.0) * 0.5) * step as f32).round() as i32,
+            };
+            expanded.push(AssEvent {
+                cue_id: ev.cue_id,
+                box_group_id: ev.box_group_id,
+                start: ev.start,
+                end: ev.end,
+                style: ev.style,
+                actor: ev.actor.clone(),
+                text: line_text,
+                balanced: None,
+                fitted_scale: ev.fitted_scale,
+                effect: ev.effect,
+                line_offset_y: ev.line_offset_y + dy,
+            });
+        }
+    }
+    *events = expanded;
+    Ok(())
 }
 
 fn box_text_position(style: &AssStyleConfig, event: &AssEvent, (dx, dy): (i32, i32)) -> String {

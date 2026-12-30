@@ -189,6 +189,7 @@ pub mod ass_limits {
     pub const FONT_SIZE: RangeInclusive<u32> = 8..=360;
     pub const SCALE: RangeInclusive<u32> = 25..=300;
     pub const SPACING: RangeInclusive<f32> = -16.0..=64.0;
+    pub const LINE_SPACING: RangeInclusive<i32> = -160..=80;
     pub const ANGLE: RangeInclusive<f32> = -180.0..=180.0;
     pub const MARGIN_H: RangeInclusive<u32> = 0..=900;
     pub const MARGIN_V: RangeInclusive<u32> = 0..=540;
@@ -240,6 +241,8 @@ pub struct AssStyleConfig {
     pub scale_x: u32,
     pub scale_y: u32,
     pub spacing: f32,
+    /// Extra vertical gap (in 1080p ASS px) between wrapped lines. Negative tightens tall fonts (e.g. Nastaleeq).
+    pub line_spacing_px: i32,
     pub angle: f32,
     pub bold: bool,
     pub italic: bool,
@@ -282,6 +285,7 @@ impl Default for AssStyleConfig {
             scale_x: 100,
             scale_y: 100,
             spacing: 0.0,
+            line_spacing_px: 0,
             angle: 0.0,
             bold: true,
             italic: false,
@@ -530,6 +534,7 @@ impl AssStyleConfig {
         self.scale_x = self.scale_x.clamp(*SCALE.start(), *SCALE.end());
         self.scale_y = self.scale_y.clamp(*SCALE.start(), *SCALE.end());
         self.spacing = self.spacing.clamp(*SPACING.start(), *SPACING.end());
+        self.line_spacing_px = self.line_spacing_px.clamp(*LINE_SPACING.start(), *LINE_SPACING.end());
         self.angle = self.angle.clamp(*ANGLE.start(), *ANGLE.end());
         self.margin_l = self.margin_l.clamp(*MARGIN_H.start(), *MARGIN_H.end());
         self.margin_r = self.margin_r.clamp(*MARGIN_H.start(), *MARGIN_H.end());
@@ -689,11 +694,11 @@ impl AssStyleConfig {
         minimal_urdu.blur = 0.8;
 
         vec![
-            ("TRT1 Gold", "Warm gold Nastaleeq with rounded cinema box", trt_gold),
+            ("Cinema Gold", "Warm gold Nastaleeq with rounded cinema box", trt_gold),
             ("Cinema Box", "Crisp white Nastaleeq on frosted dark pill", urdu_cinema),
             ("Netflix Clean", "Clean broadcast sans outline + drop shadow", netflix),
             ("YouTube Bold", "High-contrast yellow bold pop-in for mobile", yt_bold),
-            ("Ivory Outline", "Minimalist ivory Urdu outline with soft glow", minimal_urdu),
+            ("Ivory Outline", "Minimalist ivory outline with soft glow", minimal_urdu),
         ]
     }
 }

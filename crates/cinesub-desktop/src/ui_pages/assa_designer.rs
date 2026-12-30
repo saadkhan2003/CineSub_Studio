@@ -949,13 +949,23 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                             |s, value| s.set_max_wrap_chars(value as usize)),
                     )
                 } else {
-                    row().w_full().gap(10.0).center_y()
-                        .child(col().gap(2.0).grow(1.0)
-                            .child(text("Words / Line").font(p.font_micro()).color(p.fg_muted))
-                            .child(visual_number_control(s, p, "as-wpl", ("Words per Line", "w"), s.settings.max_words_per_line as f64, 3.0..=20.0, 1.0, |s, value| s.set_max_words_per_line(value as usize))))
-                        .child(col().gap(2.0).grow(1.0)
-                            .child(text("Chars / Line").font(p.font_micro()).color(p.fg_muted))
-                            .child(visual_number_control(s, p, "as-cpl", ("Characters per Line", "ch"), s.settings.max_wrap_chars as f64, 24.0..=84.0, 2.0, |s, value| s.set_max_wrap_chars(value as usize))))
+                    col().w_full().gap(8.0)
+                        .child(
+                            row().w_full().gap(10.0).center_y()
+                                .child(col().gap(2.0).grow(1.0)
+                                    .child(text("Words / Line").font(p.font_micro()).color(p.fg_muted))
+                                    .child(visual_number_control(s, p, "as-wpl", ("Words per Line", "w"), s.settings.max_words_per_line as f64, 3.0..=20.0, 1.0, |s, value| s.set_max_words_per_line(value as usize))))
+                                .child(col().gap(2.0).grow(1.0)
+                                    .child(text("Chars / Line").font(p.font_micro()).color(p.fg_muted))
+                                    .child(visual_number_control(s, p, "as-cpl", ("Characters per Line", "ch"), s.settings.max_wrap_chars as f64, 24.0..=84.0, 2.0, |s, value| s.set_max_wrap_chars(value as usize)))),
+                        )
+                        .child(ui::inspector_row(
+                            p,
+                            "as-line-gap",
+                            "Line Spacing (2-Line Gap)",
+                            "Negative values pull Line 1 & Line 2 closer (ideal for Nastaleeq / tall fonts)",
+                            style_control!(s, p, style, "as-lgap-st", "Line Spacing", "px", line_spacing_px, LINE_SPACING, 4.0),
+                        ))
                 })
                 .child(
                     row().w_full().gap(8.0).center_y()

@@ -1,51 +1,165 @@
+<div align="center">
+
 # CineSub Studio
 
-Commercial-grade, native Rust + Vulkan GPU desktop studio for **movies, Hollywood films, Turkish series, anime, and social clips** — combining local Whisper GPU transcription, vocal/music separation, AI proofreading & localization, Living Series Memory, broadcast `.ASS` subtitle design, logo & mosaic masking, and hardware-accelerated MP4/MKV mastering.
+**Native Rust + Vulkan GPU Subtitle, Localization & Broadcast Mastering Studio**
 
-## Workspace Layout
+[![CI](https://github.com/saadkhan2003/CineSub_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/saadkhan2003/CineSub_Studio/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/saadkhan2003/CineSub_Studio?display_name=tag&color=2563eb)](https://github.com/saadkhan2003/CineSub_Studio/releases/latest)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-10b981)](#download--installation)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6366f1)](LICENSE)
 
-```text
-/home/saad/Projects/cinesub-studio/
-├── crates/
-│   ├── cinesub-core/       # Core engine: Whisper Vulkan, Silero VAD, Kim_Vocal_2, AI translation,
-│   │                       # Living Series Memory & Entity Scout, .ASS/.SRT/9-format I/O, FFmpeg burn/QC
-│   ├── cinesub-desktop/    # Native Rune GPU desktop app (13 studio tabs, 9 layouts, WYSIWYG canvas)
-│   └── cinesub-cli/        # Headless CLI frontend
-├── assets/                 # App icons (cinesub-studio-*.png / .svg) and bundled fonts
-├── bin/                    # Compiled release binaries (cinesub-studio, cinesub-cli)
-├── models/                 # Local AI models (Whisper Turbo/Large-v3, Silero VAD, Kim_Vocal_2)
-└── scripts/
-    ├── build.sh            # Fast incremental release builder (uses /home/saad/.cache/cinesub-studio-target)
-    ├── install-desktop.sh  # Installs Linux desktop launcher + icon
-    └── package-release.sh  # Builds portable release archive
-```
+*Local 99-language Whisper GPU transcription · Kim_Vocal_2 stem separation · 21-language AI localization & Living Series Memory · Live `libass` WYSIWYG `.ASS` Designer · 9:16 Word-Aligned Kinetic Karaoke · Hardware-accelerated MP4/MKV Mastering · Client Review Proof Sheets*
 
-## Quick Commands
+</div>
+
+---
+
+## Why CineSub Studio?
+
+CineSub Studio is a single, self-contained native desktop application built in **Rust** for film subtitlers, localization studios, TV/drama translators, anime fansubbers, and short-form content creators (YouTube Shorts, TikTok, Instagram Reels).
+
+Unlike browser-based captioning tools with monthly usage caps or fragile Python scripts, CineSub Studio runs **100% natively on your GPU** (Vulkan on Linux/Windows, Apple Metal on macOS) with clean CPU fallback on any 64-bit PC or laptop.
+
+---
+
+## Download & Installation
+
+Grab the latest pre-built installer from **[GitHub Releases](https://github.com/saadkhan2003/CineSub_Studio/releases/latest)**:
+
+| Platform | Package | Notes |
+| --- | --- | --- |
+| **Linux (Debian / Ubuntu)** | `cinesub-studio_<ver>_amd64.deb` | Installs binary, desktop icon & app-menu entry (`sudo apt install ./cinesub-studio_*.deb`) |
+| **Linux (Universal)** | `CineSub_Studio-<ver>-x86_64.AppImage` | Single executable (`chmod +x *.AppImage && ./*.AppImage`) |
+| **Linux (Portable)** | `cinesub-studio-<ver>-linux-x86_64.tar.gz` | Extract & run `./cinesub-studio` |
+| **Windows 10/11 (x64)** | `CineSub_Studio-<ver>-Setup.exe` / `.zip` | 1-click installer or portable zip; auto CPU fallback if no Vulkan GPU |
+| **macOS (Apple Silicon)** | `CineSub_Studio-<ver>-macos-arm64.dmg` | Native arm64 Metal GPU acceleration |
+
+> **First-Run Setup:** On launch, open **Downloads & Setup** (or follow the interactive First-Run Wizard) to download your preferred Whisper model, Silero VAD, Kim_Vocal_2, and portable FFmpeg in 1 click—no Python, CUDA, or manual `PATH` configuration required.
+
+### Built-In Auto-Updater
+
+1. Open **Settings → Paths & Shortcuts** (or click the **Notifications Bell → Check Updates**).
+2. CineSub Studio checks `https://api.github.com/repos/saadkhan2003/CineSub_Studio/releases/latest` (or a custom CDN `latest.json` URL).
+3. When a newer semantic version is available, an alert appears in the **Notifications Center** and in Settings.
+4. Click **Download Update** to stream the exact installer for your OS directly into **`~/Downloads/`** with live progress & optional SHA-256 verification, then automatically open your file manager to run it.
+
+---
+
+## Key Capabilities
+
+### 1. Local GPU Transcription & Multi-Model Whisper Switcher
+- **5 Built-In Whisper Models** selectable via searchable dropdown in **Settings → Whisper** or **Downloads & Setup**:
+  - `Large-v3-Turbo (Q5_0)` — Fast 99-language default (~548 MB)
+  - `Large-v3 Ultra (Q5_0)` — Maximum accuracy for noisy/accented cinema & CJK/Arabic (~1.03 GB)
+  - `Distil-Large-v3` — 2× faster English-only model for Hollywood films & podcasts (~750 MB)
+  - `Medium (Q5_0)` — Balanced 99-language accuracy for 6–8 GB laptops (~539 MB)
+  - `Small (Q5_1)` — Ultra-lightweight 99-language model for 4 GB RAM / CPU-only PCs (~190 MB)
+- **Word-Level Forced Alignment:** Automatically captures per-word timestamps (`WordTimestamp`) from Whisper tokens at zero extra runtime cost.
+- **Smart Vocal Isolation (`Kim_Vocal_2`) & Silero VAD:** Cleanly separates dialogue and sung `♪` lyrics from heavy cinema soundtracks, plus a **Missing Speech Gap Scanner** to rescue quiet or missed lines.
+
+### 2. AI Localization, Living Series Memory & Consistency QC
+- **21 Target Languages & 7 Genre Presets:** Full Netflix/BBC CPS rules, CJK character wrapping, and authentic RTL shaping (Urdu Nastaleeq, Arabic, Persian, Hebrew).
+- **Flexible AI Backends:** Works with **Ollama (100% offline/free)**, **OpenCode / Antigravity / Codex ACP (no API key needed)**, or **Gemini / OpenAI / Groq / OpenRouter APIs**.
+- **Living Series Memory & AI Entity Scout:** Automatically scouts new character names, places, and Whisper ASR mishearings per series/film, stores multi-language canonical spellings (`translations` per language code), and enforces them in future episodes.
+- **Global Episode Consistency Auditor:** Flags and auto-fixes Urdu Nastaleeq `ک`/`ی`/punctuation, Arabic `،`/`؟`, foreign-script leaks (Urdu, Arabic, Hindi, Japanese, Korean, Chinese, Russian), `♪` music / religious recitation rules, and double whitespace.
+
+### 3. NLE Studio Waveform & Timeline Editor
+- **9 Customizable Studio Layouts** (`Ctrl+L`) + interactive splitters + embedded video player with frame stepping and external `mpv` launch.
+- **Live CPS & Overlap Heat Coding:** Timeline blocks highlight overlaps (`OVL` in red), fast CPS / duration warnings (amber), healthy voice (teal), and `♪` music (gold) with inline CPS badges.
+- **Silence-Snap Cue Split (`S`):** Automatically snaps cue splits to the quietest audio breath/silence valley within ±450 ms and partitions Whisper word timestamps cleanly.
+- **Shot-Cut Markers & Audio Auto-Sync:** Detects video scene changes directly on the waveform as amber dashed markers with 1-click Snap-to-Shots and 2-point linear drift sync.
+- **Speaker Diarization & Bulk Actions:** Acoustic voice embedding clustering + 1-click `(M)` / `(F)` bulk speaker gender tagging.
+
+### 4. Live `libass` ASSA Designer & 9:16 Kinetic Karaoke
+- **1:1 WYSIWYG Canvas:** Drag, resize, rotate, adjust rounded opaque/unified box padding, shadows, outlines, and **Line Spacing (2-Line Gap)** (including negative pixel spacing to tighten tall Nastaleeq / Arabic fonts) with identical rendering in live preview and final FFmpeg MP4 burn-in.
+- **Logo Watermark Studio:** Multi-layer PNG/WebP logos with drag/resize/rotate, start/end timing, and smooth fade-in/out.
+- **Vertical 9:16 Kinetic Karaoke (`.ASS` & MP4):** Frame-accurate active-word pop animations driven directly by Whisper word timestamps (`Hormozi Pop`, `Neon Glow`, `Cinema Clean`, `Urdu Vertical`).
+
+### 5. Broadcast Mastering, Automation & Client Deliverables
+- **Hardware GPU Encoding:** Auto-detects **NVENC**, **VAAPI**, **AMF**, **Intel QSV**, and **Apple VideoToolbox** with 10s Test Clip Preview (+ **Save Clip As…**), lossless **Soft-Sub MKV**, and multi-track `mov_text` **Soft-Sub MP4**.
+- **Client & Team Review Deliverables:** Export a standalone, interactive **HTML5 Proof Sheet** (search, QC filters, auto-RTL, print-to-PDF, editable reviewer notes persisted in browser storage with CSV export) and Excel-ready UTF-8 BOM **Review CSV**, alongside 9 subtitle formats (`.SRT`, `.ASS`, `.VTT`, `.SBV`, `.TTML`, `.CSV`, `.TXT`, `.JSON`).
+- **Batch Queue & Watch Folder Automation:** Drop episodes into a watched folder for unattended overnight transcription, translation, QC, and mastering.
+- **6-Language App UI & Dynamic Notifications Center:** Localized interface (`English`, `Urdu`, `Arabic`, `Spanish`, `Turkish`, `French`), explicit Save protection with unsaved-changes close guard, 4-tier OS-standard storage with configurable auto-cleanup retention, and privacy-safe crash diagnostics.
+
+---
+
+## Building from Source
+
+### Prerequisites
+- **Rust** stable toolchain (`rustup.rs`)
+- **CMake**, **Clang / libclang**, **pkg-config**, **FFmpeg**
+- **Linux (Ubuntu / Debian):**
+  ```bash
+  sudo apt-get install -y \
+    build-essential cmake pkg-config clang libclang-dev lld \
+    libvulkan-dev glslc glslang-tools libass-dev libasound2-dev \
+    libxkbcommon-dev libwayland-dev libgtk-3-dev libssl-dev ffmpeg
+  ```
+- **Windows:** Visual Studio 2022 Build Tools (C++), Ninja, LunarG Vulkan SDK (`1.4.x`), `libass` / `ffmpeg` via vcpkg or bundled libs.
+- **macOS:** Xcode Command Line Tools + `brew install cmake pkg-config libass ffmpeg`.
+
+### Build & Test Commands
 
 ```bash
-# Fast desktop-only release build (recommended for UI changes)
+# Fast desktop release build (Linux)
 ./scripts/build.sh --offline
 
 # Full workspace release build (cinesub-studio + cinesub-cli)
 ./scripts/build.sh --all --offline
 
+# Or standard Cargo build on any OS
+cargo build --release --workspace
+
 # Run full workspace unit test suite
-cargo test --offline --workspace --release
+cargo test --release --workspace
 
 # Launch CineSub Studio
 ./bin/cinesub-studio
-
-# Install into Linux application menu
-./scripts/install-desktop.sh
 ```
 
-## User Data & Persistence
+### Headless CLI Usage
 
-- **Settings, Projects & Memory:** `~/.config/cinesub-studio/`
-  - `settings.json` — Global preferences, AI provider config, custom shortcuts, presets
-  - `projects/<hash>.json` — Per-video isolated subtitles, `.ASS` design, logo, extra watermarks & mosaic masks
-  - `series_memory/<slug>.json` — Persistent Living Series Memory (learned characters, places & Whisper ASR typo fixes)
-  - `tm_cache.json` — Persistent Translation Memory cache
-  - `custom_bibles.json` — User-created Series / Movie Bibles
-- **Portable Profile Backups:** `.cinesubprofile` (also imports legacy `.diziprofile`)
-- **Portable FFmpeg Suite:** `~/.local/share/cinesub-studio/bin/`
+```bash
+./bin/cinesub-cli transcribe episode.mp4 --model models/ggml-large-v3-turbo-q5_0.bin --format all
+```
+
+---
+
+## Workspace Architecture
+
+```text
+cinesub-studio/
+├── crates/
+│   ├── cinesub-core/       # Core engine: Whisper Vulkan/Metal, Silero VAD, Kim_Vocal_2,
+│   │                       # AI translation & Living Series Memory, .ASS/libass renderer,
+│   │                       # 9:16 karaoke, QC/consistency auditor, client HTML/CSV export,
+│   │                       # FFmpeg hardware mastering, 4-tier storage & auto-updater
+│   ├── cinesub-desktop/    # Native Rune GPU desktop UI (12 studio pages, 9 layouts,
+│   │                       # NLE waveform, WYSIWYG ASSA canvas, dynamic Notifications Center)
+│   └── cinesub-cli/        # Headless CLI for scripting & automation
+├── assets/                 # App icons & bundled Arabic/Urdu fallback fonts
+├── scripts/                # Build, desktop installer, .deb / .AppImage / release packagers
+└── .github/workflows/      # Automated CI tests + Linux/Windows/macOS release pipeline
+```
+
+---
+
+## Storage & Diagnostics
+
+CineSub Studio follows OS-standard 4-tier storage (configurable in **Settings → Paths & Shortcuts**):
+
+| Tier | Linux Path | Contents | Lifecycle |
+| --- | --- | --- | --- |
+| **Config** | `~/.config/cinesub-studio/` | `settings.json`, `custom_bibles.json`, `series_memory/`, `tm_cache.json` | Permanent |
+| **User Data** | `~/.local/share/cinesub-studio/` | Saved projects (`projects/`), managed portable FFmpeg (`bin/`) | Permanent (explicit Save only) |
+| **Cache** | `~/.cache/cinesub-studio/` | Unsaved crash drafts (`drafts/`), thumbnails, 10s previews, `logs/crash.log` | Auto-pruned by retention policy |
+| **Scratch** | `<temp>/cinesub-studio/run_<pid>/` | Transient WAV/FFmpeg work files | RAII auto-deleted on drop/exit |
+
+Need to report a bug? Open **Settings → Paths & Shortcuts → Copy Diagnostics** to copy a privacy-safe system, GPU, storage, and crash-log summary to your clipboard.
+
+---
+
+## License
+
+MIT License — see [LICENSE](LICENSE) for details.

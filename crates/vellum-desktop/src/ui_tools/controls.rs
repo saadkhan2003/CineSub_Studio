@@ -53,34 +53,53 @@ pub(crate) fn number_control(
     key: &'static str,
     (label, unit): (&str, &str),
     value: f64,
+    default_value: f64,
     range: std::ops::RangeInclusive<f64>,
     step: f64,
     apply: impl Fn(&mut State, f64) + 'static,
 ) -> El {
-    number_control_with_draft(s, p, key, (label, unit), (Some(value), false, false), range, step, move |s, v| {
-        if let Some(v) = v {
-            apply(s, v);
-        }
-    })
+    number_control_with_draft(
+        s,
+        p,
+        key,
+        (label, unit),
+        (Some(value), Some(default_value), false, false),
+        range,
+        step,
+        move |s, v| {
+            if let Some(v) = v {
+                apply(s, v);
+            }
+        },
+    )
 }
 
-/// A direct-entry value with a mouse-draggable slider. Optional values can be
-/// cleared in the field and retain their unset state if a slider drag is cancelled.
+/// A direct-entry value with a mouse-draggable slider, 1-step revert (`↶`), and reset-to-default (`↺`).
 pub(crate) fn visual_number_control(
     s: &State,
     p: &Palette,
     key: &'static str,
     label_and_unit: (&str, &str),
     value: f64,
+    default_value: f64,
     range: std::ops::RangeInclusive<f64>,
     step: f64,
     apply: impl Fn(&mut State, f64) + 'static,
 ) -> El {
-    number_control_with_draft(s, p, key, label_and_unit, (Some(value), false, true), range, step, move |s, v| {
-        if let Some(v) = v {
-            apply(s, v);
-        }
-    })
+    number_control_with_draft(
+        s,
+        p,
+        key,
+        label_and_unit,
+        (Some(value), Some(default_value), false, true),
+        range,
+        step,
+        move |s, v| {
+            if let Some(v) = v {
+                apply(s, v);
+            }
+        },
+    )
 }
 
 pub(crate) fn visual_optional_number_control(
@@ -89,11 +108,50 @@ pub(crate) fn visual_optional_number_control(
     key: &'static str,
     label_and_unit: (&str, &str),
     value: Option<f64>,
+    default_value: Option<f64>,
     range: std::ops::RangeInclusive<f64>,
     step: f64,
     apply: impl Fn(&mut State, Option<f64>) + 'static,
 ) -> El {
-    number_control_with_draft(s, p, key, label_and_unit, (value, true, true), range, step, apply)
+    number_control_with_draft(
+        s,
+        p,
+        key,
+        label_and_unit,
+        (value, default_value, true, true),
+        range,
+        step,
+        apply,
+    )
+}
+
+fn step_decimals(step: f64) -> u8 {
+    if (step * 10.0).fract().abs() > 1e-4 {
+        2
+    } else if step.fract().abs() > 1e-4 {
+        1
+    } else {
+        0
+    }
+}
+
+fn fmt_opt_num(val: Option<f64>, decimals: u8) -> String {
+    match val {
+        Some(v) => match decimals {
+            2 => format!("{v:.2}"),
+            1 => format!("{v:.1}"),
+            _ => format!("{v:.0}"),
+        },
+        None => "Off".to_string(),
+    }
+}
+
+fn opt_differs(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => (x - y).abs() > 1e-4,
+        (None, None) => false,
+        _ => true,
+    }
 }
 
 fn number_control_with_draft(
@@ -101,36 +159,38 @@ fn number_control_with_draft(
     p: &Palette,
     key: &'static str,
     (label, unit): (&str, &str),
-    (value, allow_empty, show_slider): (Option<f64>, bool, bool),
+    (value, default_value, allow_empty, show_slider): (Option<f64>, Option<f64>, bool, bool),
     range: std::ops::RangeInclusive<f64>,
     step: f64,
     apply: impl Fn(&mut State, Option<f64>) + 'static,
 ) -> El {
+    let decimals = step_decimals(step);
+    let def_txt = fmt_opt_num(default_value, decimals);
     let hint = format!(
-        "{label} · {}–{} · Type a value, drag slider/unit, or click ↺ to revert one step",
-        range.start(), range.end(),
+        "{label} · {}–{} · Default: {def_txt} · ↶ previous step · ↺ reset to default",
+        range.start(),
+        range.end(),
     );
     use rune_headless::{NumberField, NumberFieldState, Slider, SliderChangePhase};
     let apply = std::rc::Rc::new(apply);
     let apply_field = apply.clone();
     let apply_revert = apply.clone();
+    let apply_reset = apply.clone();
     let label_owned = label.to_string();
     let label_slider = label_owned.clone();
     let label_rev = label_owned.clone();
+    let label_def = label_owned.clone();
     let current_before = value;
     let prev_opt = s.number_prev_values.get(key).copied();
-    let can_revert = prev_opt.is_some_and(|prev| match (prev, value) {
-        (Some(a), Some(b)) => (a - b).abs() > 1e-4,
-        (None, None) => false,
-        _ => true,
-    });
+    let can_revert = prev_opt.is_some_and(|prev| opt_differs(prev, value));
+    let can_reset_default = opt_differs(default_value, value);
 
     let empty = NumberFieldState::empty();
     let wire = NumberField::new(s.ass_number_drafts.get(key).unwrap_or(&empty))
         .controlled_value(value)
         .range(range.clone())
         .step(step)
-        .decimals(u8::from(step.fract() != 0.0))
+        .decimals(decimals)
         .allow_empty(allow_empty)
         .alternate_decimal_separator(',')
         .select_all_on_focus(true)
@@ -139,12 +199,7 @@ fn number_control_with_draft(
         .description(&hint)
         .on_edit(move |s: &mut State| s.ass_number_drafts.entry(key).or_insert_with(NumberFieldState::empty))
         .on_change(move |s: &mut State, new_val| {
-            let changed = match (current_before, new_val) {
-                (Some(a), Some(b)) => (a - b).abs() > 1e-4,
-                (None, None) => false,
-                _ => true,
-            };
-            if changed {
+            if opt_differs(current_before, new_val) {
                 s.push_design_undo(&label_owned);
                 s.number_prev_values.insert(key, current_before);
             }
@@ -187,20 +242,12 @@ fn number_control_with_draft(
 
     if can_revert {
         let prev_val = prev_opt.unwrap();
-        let prev_txt = prev_val
-            .map(|v| {
-                if step.fract() != 0.0 {
-                    format!("{v:.1}")
-                } else {
-                    format!("{v:.0}")
-                }
-            })
-            .unwrap_or_else(|| "Off".to_string());
+        let prev_txt = fmt_opt_num(prev_val, decimals);
         val_row = val_row.child(
-            ui::button_sm(p, "revert", "↺", BtnVariant::Ghost)
+            ui::button_sm(p, "revert", "↶", BtnVariant::Ghost)
                 .size(p.sz(17.0), height)
                 .px(0.0)
-                .help(format!("Revert {label_rev} to previous value ({prev_txt})"))
+                .help(format!("Revert {label_rev} 1 step back ({prev_txt})"))
                 .on_press(move |s: &mut State| {
                     s.push_design_undo(&format!("Revert {label_rev}"));
                     s.number_prev_values.insert(key, current_before);
@@ -208,6 +255,24 @@ fn number_control_with_draft(
                     apply_revert(s, prev_val);
                     s.mark_project_unsaved();
                     s.toast = Some(format!("Reverted {label_rev} → {prev_txt}"));
+                }),
+        );
+    }
+
+    if can_reset_default {
+        let def_txt_toast = def_txt.clone();
+        val_row = val_row.child(
+            ui::button_sm(p, "reset-default", "↺", BtnVariant::Outline)
+                .size(p.sz(17.0), height)
+                .px(0.0)
+                .help(format!("Reset {label_def} to default ({def_txt})"))
+                .on_press(move |s: &mut State| {
+                    s.push_design_undo(&format!("Reset {label_def}"));
+                    s.number_prev_values.insert(key, current_before);
+                    s.ass_number_drafts.remove(key);
+                    apply_reset(s, default_value);
+                    s.mark_project_unsaved();
+                    s.toast = Some(format!("Reset {label_def} → default ({def_txt_toast})"));
                 }),
         );
     }

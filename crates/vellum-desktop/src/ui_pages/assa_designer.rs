@@ -19,6 +19,7 @@ macro_rules! style_control {
     ($s:expr, $p:expr, $style:expr, $key:literal, $label:literal, $unit:literal, $field:ident, $limits:ident, $step:literal) => {
         visual_number_control(
             $s, $p, $key, ($label, $unit), $style.$field as f64,
+            vellum_core::subtitle::AssStyleConfig::default().$field as f64,
             *ass_limits::$limits.start() as f64..=*ass_limits::$limits.end() as f64,
             $step, |s, value| {
                 s.settings.ass_style.$field = value as _;
@@ -966,7 +967,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                     ui::inspector_row(
                         p, "as-ai-line-length", "AI line target", "AI keeps longer wording when needed for meaning.",
                         visual_number_control(s, p, "as-cpl", ("Preferred AI line length", "ch"),
-                            s.settings.max_wrap_chars as f64, 24.0..=84.0, 2.0,
+                            s.settings.max_wrap_chars as f64, 42.0, 24.0..=84.0, 2.0,
                             |s, value| s.set_max_wrap_chars(value as usize)),
                     )
                 } else {
@@ -975,10 +976,10 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                             row().w_full().gap(10.0).center_y()
                                 .child(col().gap(2.0).grow(1.0)
                                     .child(text("Words / Line").font(p.font_micro()).color(p.fg_muted))
-                                    .child(visual_number_control(s, p, "as-wpl", ("Words per Line", "w"), s.settings.max_words_per_line as f64, 3.0..=20.0, 1.0, |s, value| s.set_max_words_per_line(value as usize))))
+                                    .child(visual_number_control(s, p, "as-wpl", ("Words per Line", "w"), s.settings.max_words_per_line as f64, vellum_core::subtitle::DEFAULT_MAX_WORDS_PER_LINE as f64, 3.0..=20.0, 1.0, |s, value| s.set_max_words_per_line(value as usize))))
                                 .child(col().gap(2.0).grow(1.0)
                                     .child(text("Chars / Line").font(p.font_micro()).color(p.fg_muted))
-                                    .child(visual_number_control(s, p, "as-cpl", ("Characters per Line", "ch"), s.settings.max_wrap_chars as f64, 24.0..=84.0, 2.0, |s, value| s.set_max_wrap_chars(value as usize)))),
+                                    .child(visual_number_control(s, p, "as-cpl", ("Characters per Line", "ch"), s.settings.max_wrap_chars as f64, 42.0, 24.0..=84.0, 2.0, |s, value| s.set_max_wrap_chars(value as usize)))),
                         )
                         .child(ui::inspector_row(
                             p,
@@ -994,6 +995,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                         .child(visual_optional_number_control(
                             s, p, "as-wpc", ("Words per Cue (clear for Off)", "w"),
                             (s.settings.max_words_per_cue != 0).then_some(s.settings.max_words_per_cue as f64),
+                            Some(vellum_core::subtitle::DEFAULT_MAX_WORDS_PER_CUE as f64),
                             4.0..=30.0, 1.0,
                             |s, value| s.set_max_words_per_cue(value.unwrap_or(0.0) as usize),
                         ))

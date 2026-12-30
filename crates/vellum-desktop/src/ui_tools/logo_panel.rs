@@ -73,6 +73,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
         anchor_grid = anchor_grid.child(r);
     }
 
+    let lg_def = vellum_core::edit::LogoOverlayConfig::default();
     let placement_controls = match s.settings.logo.placement_mode {
         LogoPlacementMode::Anchor => col()
             .w_full()
@@ -84,7 +85,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Edge Margin",
                 "",
                 visual_number_control(
-                    s, p, "lg-mgn-st", ("Edge margin", "px"), s.settings.logo.margin_px as f64, 0.0..=400.0, 2.0,
+                    s, p, "lg-mgn-st", ("Edge margin", "px"), s.settings.logo.margin_px as f64, lg_def.margin_px as f64, 0.0..=400.0, 2.0,
                     |s, value| {
                         s.settings.logo.margin_px = value as _;
                         s.settings_dirty = true;
@@ -97,7 +98,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Offset X",
                 "",
                 visual_number_control(
-                    s, p, "lg-ox", ("Horizontal offset", "px"), s.settings.logo.offset_x_px as f64, -1920.0..=1920.0, 2.0,
+                    s, p, "lg-ox", ("Horizontal offset", "px"), s.settings.logo.offset_x_px as f64, lg_def.offset_x_px as f64, -1920.0..=1920.0, 2.0,
                     |s, value| {
                         s.settings.logo.offset_x_px = value as _;
                         s.settings_dirty = true;
@@ -110,7 +111,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Offset Y",
                 "",
                 visual_number_control(
-                    s, p, "lg-oy", ("Vertical offset", "px"), s.settings.logo.offset_y_px as f64, -1080.0..=1080.0, 2.0,
+                    s, p, "lg-oy", ("Vertical offset", "px"), s.settings.logo.offset_y_px as f64, lg_def.offset_y_px as f64, -1080.0..=1080.0, 2.0,
                     |s, value| {
                         s.settings.logo.offset_y_px = value as _;
                         s.settings_dirty = true;
@@ -219,7 +220,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Horizontal X %",
                 "",
                 visual_number_control(
-                    s, p, "lg-xp", ("Horizontal position", "%"), s.settings.logo.x_pct as f64, 0.0..=100.0, 1.0,
+                    s, p, "lg-xp", ("Horizontal position", "%"), s.settings.logo.x_pct as f64, lg_def.x_pct as f64, 0.0..=100.0, 1.0,
                     |s, value| {
                         s.settings.logo.x_pct = value as _;
                         s.settings_dirty = true;
@@ -232,7 +233,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
                 "Vertical Y %",
                 "",
                 visual_number_control(
-                    s, p, "lg-yp", ("Vertical position", "%"), s.settings.logo.y_pct as f64, 0.0..=100.0, 1.0,
+                    s, p, "lg-yp", ("Vertical position", "%"), s.settings.logo.y_pct as f64, lg_def.y_pct as f64, 0.0..=100.0, 1.0,
                     |s, value| {
                         s.settings.logo.y_pct = value as _;
                         s.settings_dirty = true;
@@ -248,7 +249,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Width (% of Video)",
             "",
             visual_number_control(
-                    s, p, "lg-scp", ("Logo width", "%"), s.settings.logo.scale_pct as f64, 2.0..=80.0, 1.0,
+                    s, p, "lg-scp", ("Logo width", "%"), s.settings.logo.scale_pct as f64, lg_def.scale_pct as f64, 2.0..=80.0, 1.0,
                     |s, value| {
                         s.settings.logo.scale_pct = value as _;
                         s.settings_dirty = true;
@@ -410,7 +411,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Opacity",
             "",
             visual_number_control(
-                s, p, "lg-op-st", ("Logo opacity", "%"), s.settings.logo.opacity_pct as f64, 10.0..=100.0, 1.0,
+                s, p, "lg-op-st", ("Logo opacity", "%"), s.settings.logo.opacity_pct as f64, lg_def.opacity_pct as f64, 10.0..=100.0, 1.0,
                 |s, value| {
                     s.settings.logo.opacity_pct = value as _;
                     s.settings_dirty = true;
@@ -423,7 +424,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Rotation (°)",
             "Live preview & MP4 burn",
             visual_number_control(
-                s, p, "lg-rot-st", ("Logo rotation", "°"), s.settings.logo.rotation_deg as f64, -180.0..=180.0, 1.0,
+                s, p, "lg-rot-st", ("Logo rotation", "°"), s.settings.logo.rotation_deg as f64, lg_def.rotation_deg as f64, -180.0..=180.0, 1.0,
                 |s, value| {
                     s.settings.logo.rotation_deg = value as _;
                     s.settings_dirty = true;
@@ -487,7 +488,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Fade-In (ms)",
             "Smooth alpha ramp",
             visual_number_control(
-                s, p, "lg-fi-st", ("Fade-in", "ms"), s.settings.logo.fade_in_ms as f64, 0.0..=5000.0, 100.0,
+                s, p, "lg-fi-st", ("Fade-in", "ms"), s.settings.logo.fade_in_ms as f64, lg_def.fade_in_ms as f64, 0.0..=5000.0, 100.0,
                 |s, v| {
                     s.settings.logo.fade_in_ms = v as u32;
                     s.settings_dirty = true;
@@ -500,7 +501,7 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             "Fade-Out (ms)",
             "Smooth exit ramp",
             visual_number_control(
-                s, p, "lg-fo-st", ("Fade-out", "ms"), s.settings.logo.fade_out_ms as f64, 0.0..=5000.0, 100.0,
+                s, p, "lg-fo-st", ("Fade-out", "ms"), s.settings.logo.fade_out_ms as f64, lg_def.fade_out_ms as f64, 0.0..=5000.0, 100.0,
                 |s, v| {
                     s.settings.logo.fade_out_ms = v as u32;
                     s.settings_dirty = true;

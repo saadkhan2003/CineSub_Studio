@@ -17,6 +17,7 @@ macro_rules! pro_control {
             $key,
             ($label, $unit),
             $style.$field as f64,
+            AssStyleConfig::default().$field as f64,
             *ass_limits::$limits.start() as f64..=*ass_limits::$limits.end() as f64,
             $step,
             |s, value| {

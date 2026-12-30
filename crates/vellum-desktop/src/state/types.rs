@@ -657,7 +657,7 @@ pub(super) fn detect_project_root() -> PathBuf {
             }
         }
     }
-    vellum_core::platform::home_dir().join("Projects/cinesub-studio")
+    vellum_core::platform::home_dir().join("Projects/vellum")
 }
 
 pub(super) fn toggle_html_wrap(s: &str, tag: &str) -> String {

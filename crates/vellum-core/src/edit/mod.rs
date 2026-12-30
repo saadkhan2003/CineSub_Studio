@@ -198,7 +198,8 @@ mod tests {
     #[ignore]
     fn test_live_ffmpeg_burn_remux_and_shots() {
         let clip = std::path::PathBuf::from("/tmp/cinesub_qa_clip.mp4");
-        let logo_png = std::path::PathBuf::from("/home/saad/Projects/cinesub-studio/assets/vellum-256.png");
+        let logo_png = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/vellum-256.png");
         assert!(clip.exists(), "Create /tmp/cinesub_qa_clip.mp4 before running");
         assert!(logo_png.exists());
 
@@ -265,7 +266,8 @@ mod tests {
     #[ignore]
     fn test_live_urdu_nastaleeq_burn() {
         let clip = std::path::PathBuf::from("/tmp/cinesub_qa_clip.mp4");
-        let logo_png = std::path::PathBuf::from("/home/saad/Projects/cinesub-studio/assets/vellum-256.png");
+        let logo_png = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/vellum-256.png");
         assert!(clip.exists());
 
         let segs = vec![TranscriptSegment {

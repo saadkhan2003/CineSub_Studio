@@ -1212,8 +1212,9 @@ mod rescue_tests {
     #[test]
     #[ignore = "Requires local ggml-large-v3-turbo-q5_0.bin and sample Turkish MP4"]
     fn live_rescue_transcribe_real_video_and_dsp_audit() {
-        let model = Path::new("/home/saad/Projects/cinesub-studio/models/ggml-large-v3-turbo-q5_0.bin");
-        let vocal_model = Path::new("/home/saad/Projects/cinesub-studio/models/Kim_Vocal_2.onnx");
+        let models = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
+        let model = models.join("ggml-large-v3-turbo-q5_0.bin");
+        let vocal_model = models.join("Kim_Vocal_2.onnx");
         let media = Path::new(
             "/home/saad/Downloads/YTSave.to_YouTube_Media_MrQbEWXTTKQ_Mehmed-Fetihler-Sultanı-96-Bölüm-2-Fragmanı-trt1_001_1080p.mp4",
         );
@@ -1221,7 +1222,7 @@ mod rescue_tests {
         assert!(media.exists(), "missing sample media");
 
         let cfg = TranscribeConfig {
-            model_path: model,
+            model_path: &model,
             vad_model_path: None,
             language: Some("tr"),
             initial_prompt: Some("Mehmed: Fetihler Sultanı. Hünkârım, sultanım."),
@@ -1241,7 +1242,7 @@ mod rescue_tests {
         };
         let vocal = RescueVocalOptions {
             separate_vocals: vocal_model.exists(),
-            vocal_model_path: Some(vocal_model),
+            vocal_model_path: Some(&vocal_model),
             vocal_use_gpu: false,
             vocal_gpu_device: 0,
         };

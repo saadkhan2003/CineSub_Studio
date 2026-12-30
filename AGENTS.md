@@ -1,8 +1,8 @@
 # Vellum Project Agent Context
 
-> **Project Root:** `/home/saad/Projects/cinesub-studio`  
+> **Project Root:** `/home/saad/Projects/vellum`
 > **Previous Initial Build Conversation:** [CineSub Studio Initial Build History](conversation://48fa9fc6-baa2-44c1-88c8-3ad2329785b6)  
-> The product is Vellum, formerly CineSub Studio and Dizi Studio. The local folder and GitHub repository retain their historical names.
+> The product is Vellum, formerly CineSub Studio and Dizi Studio. The GitHub repository retains its historical name.
 
 ---
 
@@ -50,15 +50,15 @@ Vellum uses three staggered bars with a blue center on a dark tile. Edit `assets
 - **Build cache:** `scripts/build.sh` defaults `CARGO_TARGET_DIR` to `~/.cache/vellum-target`.
 - **Build command:**
   ```bash
-  /home/saad/Projects/cinesub-studio/scripts/build.sh --all --offline
+  ./scripts/build.sh --all --offline
   ```
 - **Unit tests (keep at 100% pass & 0 warnings):**
   ```bash
-  cd /home/saad/Projects/cinesub-studio && cargo test --offline --workspace --release
+  cargo test --offline --workspace --release
   ```
 - **Headless UI screenshots (verify any UI change visually!):**
   ```bash
-  /home/saad/Projects/cinesub-studio/bin/vellum --snap /tmp/snap.png --scene <scene> --size 1440x900
+  ./bin/vellum --snap /tmp/snap.png --scene <scene> --size 1440x900
   ```
   Available scenes include: `dashboard`, `layout_classic`, `queue`, `page_assa`, `page_logo`, `page_burn`, `page_sync`, `page_edit_qc`, `page_compare`, `translator`, `glossaries`, `page_downloads`, `settings`.
 

@@ -64,7 +64,7 @@ Installed-Size: ${INSTALLED_KB}
 Replaces: cinesub-studio
 Conflicts: cinesub-studio
 Maintainer: Vellum <releases@vellum.studio>
-Homepage: https://github.com/saadkhan2003/CineSub_Studio
+Homepage: https://github.com/saadkhan2003/Vellum
 Depends: libc6, libvulkan1, libass9
 Recommends: ffmpeg, mpv, zenity
 Description: Enterprise Vulkan GPU Subtitle, AI Localization & Mastering Suite
@@ -88,9 +88,9 @@ cat > "$OUT_DIR/latest.json" <<EOF
 {
   "version": "${VERSION}",
   "published_at": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
-  "html_url": "https://github.com/saadkhan2003/CineSub_Studio/releases/tag/v${VERSION}",
+  "html_url": "https://github.com/saadkhan2003/Vellum/releases/tag/v${VERSION}",
   "notes": "Vellum v${VERSION} — Enterprise Release",
-  "linux_deb_url": "https://github.com/saadkhan2003/CineSub_Studio/releases/download/v${VERSION}/$(basename "$DEB_FILE")",
+  "linux_deb_url": "https://github.com/saadkhan2003/Vellum/releases/download/v${VERSION}/$(basename "$DEB_FILE")",
   "sha256": "${SHA}"
 }
 EOF

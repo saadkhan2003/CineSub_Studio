@@ -241,14 +241,7 @@ pub(super) fn build_ass_script(
                     write_box_art(&mut script, style, first, rect, shift)?;
                 }
                 for event in &events[i..end] {
-                    let pos_tag = if event.effect == AssEffect::SlideUp {
-                        let (ax, ay) = box_text_anchor(style, event);
-                        let (tx, ty) = (ax + shift.0, ay + shift.1);
-                        let slide_ms = style.fade_in_ms.clamp(120, 420);
-                        format!("{{\\move({tx},{},{tx},{ty},0,{slide_ms})}}", ty + 26)
-                    } else {
-                        box_text_position(style, event, shift)
-                    };
+                    let pos_tag = ass_event_position(style, event, shift);
                     write_ass_text(
                         &mut script,
                         style,
@@ -271,8 +264,9 @@ pub(super) fn build_ass_script(
         format!("{{{tags}}}")
     };
     for event in &events {
-        let position = if offset != (0, 0) {
-            box_text_position(style, event, offset)
+        // Keep the animation when libass is unavailable to measure cue bounds.
+        let position = if event.effect == AssEffect::SlideUp || offset != (0, 0) {
+            ass_event_position(style, event, offset)
         } else {
             String::new()
         };
@@ -288,6 +282,17 @@ pub(super) fn build_ass_script(
 }
 
 const ASS_SIZE: (i32, i32) = (1920, 1080);
+
+fn ass_event_position(style: &AssStyleConfig, event: &AssEvent, shift: (i32, i32)) -> String {
+    if event.effect == AssEffect::SlideUp {
+        let (ax, ay) = box_text_anchor(style, event);
+        let (tx, ty) = (ax + shift.0, ay + shift.1);
+        let slide_ms = style.fade_in_ms.clamp(120, 420);
+        format!("{{\\move({tx},{},{tx},{ty},0,{slide_ms})}}", ty + 26)
+    } else {
+        box_text_position(style, event, shift)
+    }
+}
 
 fn apply_text_transform_preserving_tags(input: &str, tf: AssTextTransform) -> String {
     if tf == AssTextTransform::None {

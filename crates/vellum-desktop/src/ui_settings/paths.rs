@@ -294,7 +294,7 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                                     text(
                                         s.update_status
                                             .as_deref()
-                                            .unwrap_or("Auto-checks github.com/saadkhan2003/CineSub_Studio (AppImage · .deb · Win · macOS)"),
+                                            .unwrap_or("Auto-checks github.com/saadkhan2003/Vellum (AppImage · .deb · Win · macOS)"),
                                     )
                                     .font(p.font_small())
                                     .color(p.fg_muted)
@@ -384,7 +384,7 @@ pub(super) fn tab_paths(s: &State, p: &Palette, compact: bool) -> El {
                         text_input(&s.update_manifest_input, p.font_mono_sm())
                             .key("upd-manifest-url")
                             .label("Custom CDN latest.json URL")
-                            .placeholder("Leave blank for GitHub Releases (saadkhan2003/CineSub_Studio)", p.fg_muted)
+                            .placeholder("Leave blank for GitHub Releases (saadkhan2003/Vellum)", p.fg_muted)
                             .color(p.fg)
                             .grow(1.0)
                             .h(p.sz(26.0))

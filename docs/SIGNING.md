@@ -36,15 +36,17 @@ Export an armored or binary GPG secret key (`gpg --export-secret-keys <KEY_ID> |
 
 ## Cutting a New Signed Release
 
-Use a new version and move the relevant notes from [Unreleased](../CHANGELOG.md#unreleased) into a heading such as `## [2.0.1]`. The tag workflow extracts that section for GitHub Releases.
+Use a fresh version and move the notes from [Unreleased](../CHANGELOG.md#unreleased) into a heading such as `## [2.0.2]`. The tag workflow extracts that section for GitHub Releases and checks that every platform package is present before publishing.
 
 ```bash
 # After updating Cargo.toml, Cargo.lock, and CHANGELOG.md
 git add Cargo.toml Cargo.lock CHANGELOG.md
-git commit -m "Release v2.0.1"
+git commit -m "Release v2.0.2"
 git push origin main
 
 # Push the new tag to build and publish the packages
-git tag -a v2.0.1 -m "Vellum v2.0.1"
-git push origin v2.0.1
+git tag -a v2.0.2 -m "Vellum v2.0.2"
+git push origin v2.0.2
 ```
+
+After the workflow completes, verify the published Linux, Windows, and macOS downloads and confirm that `latest.json` and `SHA256SUMS` match the tag and uploaded packages.

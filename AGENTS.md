@@ -2,7 +2,7 @@
 
 > **Project Root:** `/home/saad/Projects/vellum`
 > **Previous Initial Build Conversation:** [CineSub Studio Initial Build History](conversation://48fa9fc6-baa2-44c1-88c8-3ad2329785b6)  
-> The product is Vellum, formerly CineSub Studio and Dizi Studio. The GitHub repository retains its historical name.
+> The product and GitHub repository are named Vellum. The app was previously called CineSub Studio and Dizi Studio.
 
 ---
 
@@ -45,7 +45,7 @@ Vellum uses three staggered bars with a blue center on a dark tile. Edit `assets
 ## Build, Test & Visual Verification Rules
 
 - **GitHub Remote & Auto-Push Rule (MANDATORY):**
-  - Remote `origin` is `git@github.com:saadkhan2003/CineSub_Studio.git` (`main` branch).
+  - Remote `origin` is `git@github.com:saadkhan2003/Vellum.git` (`main` branch).
   - After every verified code change, commit cleanly and push to `origin main` so GitHub is always up to date!
 - **Build cache:** `scripts/build.sh` defaults `CARGO_TARGET_DIR` to `~/.cache/vellum-target`.
 - **Build command:**

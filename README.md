@@ -6,8 +6,8 @@
 
 **Subtitle editing, localization, and video mastering for film and television**
 
-[![CI](https://github.com/saadkhan2003/CineSub_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/saadkhan2003/CineSub_Studio/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/saadkhan2003/CineSub_Studio?display_name=tag&color=257efe)](https://github.com/saadkhan2003/CineSub_Studio/releases/latest)
+[![CI](https://github.com/saadkhan2003/Vellum/actions/workflows/ci.yml/badge.svg)](https://github.com/saadkhan2003/Vellum/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/saadkhan2003/Vellum?display_name=tag&color=257efe)](https://github.com/saadkhan2003/Vellum/releases/latest)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-10b981)](#download--installation)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6366f1)](Cargo.toml)
 
@@ -29,14 +29,14 @@ Vellum runs Whisper transcription locally with Vulkan on Linux and Windows, Meta
 
 ## Download & Installation
 
-Published installers are available on [GitHub Releases](https://github.com/saadkhan2003/CineSub_Studio/releases/latest). An installer labeled **CineSub Studio** is from the earlier product version. To use the current Vellum source, follow [Building from Source](#building-from-source). The table shows the package names used by the Vellum release workflow.
+Download [Vellum 2.0.1](https://github.com/saadkhan2003/Vellum/releases/tag/v2.0.1) or view the [latest release](https://github.com/saadkhan2003/Vellum/releases/latest). Choose the package for your operating system and CPU. See the [installation and upgrade guide](docs/INSTALL.md) for setup, upgrade, and checksum instructions.
 
 | Platform | Package | Notes |
 | --- | --- | --- |
 | **Linux (Debian / Ubuntu)** | `vellum_<ver>_amd64.deb` | Installs binary, icons & app-menu entry (`sudo apt install ./vellum_*.deb`; auto-replaces `cinesub-studio`) |
-| **Linux (Universal)** | `Vellum-<ver>-x86_64.AppImage` | Single executable (`chmod +x *.AppImage && ./*.AppImage`) |
+| **Linux (x86_64 AppImage)** | `Vellum-<ver>-x86_64.AppImage` | Single executable (`chmod +x *.AppImage && ./*.AppImage`) |
 | **Linux (Portable)** | `vellum-v<ver>-linux-x86_64.tar.gz` | Extract & run `./bin/vellum` |
-| **Windows 10/11 (x64)** | `Vellum-<ver>-windows-x86_64-setup.exe` / `.zip` | 1-click NSIS installer or portable zip; auto CPU fallback if no Vulkan GPU |
+| **Windows 10/11 (x64)** | `Vellum-<ver>-windows-x86_64-setup.exe` or `Vellum-<ver>-windows-x86_64-portable.zip` | NSIS installer or portable ZIP with CPU fallback |
 | **macOS (Apple Silicon)** | `Vellum-<ver>-macos-arm64.dmg` | Native arm64 Metal GPU acceleration |
 
 > **Upgrading from CineSub Studio v1.x:** Vellum looks for your existing settings, glossaries, series memory, saved projects, AI models, and managed FFmpeg binaries on startup and migrates them to its own folders. It also accepts legacy profile imports.
@@ -44,7 +44,7 @@ Published installers are available on [GitHub Releases](https://github.com/saadk
 ### Built-In Auto-Updater
 
 1. Open **Settings → Paths & Shortcuts** (or click the **Notifications Bell → Check Updates**).
-2. Vellum checks `https://api.github.com/repos/saadkhan2003/CineSub_Studio/releases/latest` (or a custom CDN `latest.json` URL).
+2. Vellum checks `https://api.github.com/repos/saadkhan2003/Vellum/releases/latest` (or a custom CDN `latest.json` URL).
 3. When a newer semantic version is available, an alert appears in the **Notifications Center** and in Settings.
 4. Click **Download Update** to stream the exact installer for your OS directly into **`~/Downloads/`** with live progress & optional SHA-256 verification, then automatically open your file manager to run it.
 

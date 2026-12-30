@@ -2,18 +2,18 @@
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "2.0.0"
+  !define APP_VERSION "2.0.1"
 !endif
 !ifndef STAGE_DIR
   !define STAGE_DIR "dist\win-stage"
 !endif
 !ifndef OUT_FILE
-  !define OUT_FILE "dist\Vellum-2.0.0-windows-x86_64-setup.exe"
+  !define OUT_FILE "dist\Vellum-${APP_VERSION}-windows-x86_64-setup.exe"
 !endif
 
 !define APP_NAME "Vellum"
 !define APP_PUBLISHER "Vellum"
-!define APP_URL "https://github.com/saadkhan2003/CineSub_Studio"
+!define APP_URL "https://github.com/saadkhan2003/Vellum"
 !define APP_EXE "vellum.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Vellum"
 

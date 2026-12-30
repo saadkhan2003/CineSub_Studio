@@ -7,17 +7,29 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-30
+
+The first published Vellum release after CineSub Studio 1.3.1. It includes the 2.0 features listed below and the new branding.
+
+### Added
+
+- Expanded the ASSA Designer with controls for subtitle opacity, shadow, bilingual styling, safe-area guides, motion, and karaoke.
+- Added a generated ASS preview and reset buttons for numeric controls. Revert restores the previous value, and Reset restores the default.
+
 ### Changed
 
 - Adopted Vellum’s three staggered subtitle bars in blue and white across the app icon, desktop launchers, GitHub banner, and Windows installer art.
 - Added a vector master and a script to regenerate the PNG sizes, Windows ICO, and installer bitmaps.
-- Updated the README, signing guide, and contributor instructions for Vellum and its current binaries.
+- Updated the installation and upgrade guides, signing guide, and project links for the Vellum GitHub repository.
 
 ### Fixed
 
 - Load the in-app Vellum mark from the installed assets in Windows, macOS, AppImage, Debian, and portable layouts.
+- Preserve the Slide Up animation in ASS exports when libass cannot measure subtitle bounds, including on Windows without a standalone libass DLL.
 
 ## [2.0.0] - 2026-12-30
+
+This tag did not publish installers. Its changes are included in 2.0.1.
 
 ### Enterprise Rebrand — Vellum
 - **Unified Brand Identity:** Rebranded CineSub Studio to **Vellum** across the desktop app, CLI (`vellum`, `vellum-cli`), Rust workspace crates (`vellum-core`, `vellum-desktop`, `vellum-cli`), desktop launchers, `.deb` (with `Replaces/Conflicts: cinesub-studio`), `.AppImage`, Windows NSIS Modern UI 2 installer, macOS `.app`/`.dmg` (`com.vellum.app`), and `.vellumprofile` exports.

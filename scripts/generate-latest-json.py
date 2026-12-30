@@ -19,7 +19,7 @@ def sha256_file(path: Path) -> str:
 def main() -> None:
     artifacts_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("artifacts")
     version = (sys.argv[2] if len(sys.argv) > 2 else os.environ.get("RELEASE_VERSION", "1.0.0")).lstrip("vV")
-    repo = os.environ.get("GITHUB_REPOSITORY", "saadkhan2003/CineSub_Studio")
+    repo = os.environ.get("GITHUB_REPOSITORY", "saadkhan2003/Vellum")
     tag = f"v{version}"
     base_url = f"https://github.com/{repo}/releases/download/{tag}"
 

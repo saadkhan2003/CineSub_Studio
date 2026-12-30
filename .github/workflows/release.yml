@@ -52,12 +52,12 @@ jobs:
           fi
       - name: Build optimized dist binaries
         run: |
-          cargo build --profile dist --workspace
+          cargo build --locked --profile dist --workspace
           mkdir -p bin
           cp target/dist/vellum bin/vellum
           cp target/dist/vellum-cli bin/vellum-cli
       - name: Run full workspace unit tests
-        run: cargo test --profile dist --workspace
+        run: cargo test --locked --profile dist --workspace
       - name: Package .deb, .AppImage & portable .tar.gz
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -145,7 +145,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"
-          cargo build --profile dist --workspace 2>&1 | Tee-Object -FilePath build.log
+          cargo build --locked --profile dist --workspace 2>&1 | Tee-Object -FilePath build.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
             $errLines = Select-String -Path build.log -Pattern "error(\[|[: ])|fatal error|LNK[0-9]|panicked at|CMake Error|FAILED:" | Select-Object -Last 20
@@ -159,7 +159,7 @@ jobs:
       - name: Run full workspace unit tests
         shell: pwsh
         run: |
-          cargo test --profile dist --workspace
+          cargo test --locked --profile dist --workspace
       - name: Generate Windows .ico, sign (if configured), NSIS setup .exe & Portable .zip
         shell: pwsh
         env:
@@ -224,9 +224,9 @@ jobs:
       - name: Install native macOS deps (cmake, pkg-config, libass)
         run: brew install cmake pkg-config libass
       - name: Build optimized macOS Metal GPU dist binaries
-        run: cargo build --profile dist --workspace
+        run: cargo build --locked --profile dist --workspace
       - name: Run full workspace unit tests
-        run: cargo test --profile dist --workspace
+        run: cargo test --locked --profile dist --workspace
       - name: Package signed macOS .app bundle & drag-to-Applications .dmg
         env:
           APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
@@ -329,6 +329,22 @@ jobs:
           GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
         run: |
           VER="$(grep '^version' Cargo.toml | head -n1 | cut -d'"' -f2)"
+          if [ "$GITHUB_REF_NAME" != "v$VER" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME does not match Cargo.toml version $VER"
+            exit 1
+          fi
+          for package in \
+            "vellum_${VER}_amd64.deb" \
+            "Vellum-${VER}-x86_64.AppImage" \
+            "vellum-v${VER}-linux-x86_64.tar.gz" \
+            "Vellum-${VER}-windows-x86_64-setup.exe" \
+            "Vellum-${VER}-windows-x86_64-portable.zip" \
+            "Vellum-${VER}-macos-arm64.dmg"; do
+            if [ ! -s "artifacts/$package" ]; then
+              echo "::error::Missing or empty release package: $package"
+              exit 1
+            fi
+          done
           python3 scripts/generate-latest-json.py artifacts "$VER"
           if [ -n "$GPG_PRIVATE_KEY" ] && [ -n "$GPG_KEY_ID" ]; then
             echo "$GPG_PRIVATE_KEY" | base64 -d | gpg --batch --import
@@ -339,19 +355,20 @@ jobs:
       - name: Extract release notes from CHANGELOG.md
         run: |
           python3 - <<'PY'
-          import pathlib, re, os
-          tag = os.environ.get("GITHUB_REF_NAME", "").lstrip("v")
+          import os, pathlib, re
+          tag = os.environ["GITHUB_REF_NAME"].removeprefix("v")
           cl = pathlib.Path("CHANGELOG.md")
           out = pathlib.Path("artifacts/RELEASE_NOTES.md")
-          body = ""
-          if cl.is_file() and tag:
-              text = cl.read_text(encoding="utf-8")
-              m = re.search(rf"^## \[{re.escape(tag)}\].*?(?=^## \[|\Z)", text, re.M | re.S)
-              if m:
-                  body = m.group(0).strip()
-          if not body:
-              body = f"## Vellum v{tag}\n\nSee [CHANGELOG.md](https://github.com/saadkhan2003/CineSub_Studio/blob/main/CHANGELOG.md) for full details."
-          body += "\n\n---\n\n### Downloads & Checksums\n- **Linux:** `.deb` (Debian/Ubuntu), `.AppImage` (universal), or portable `.tar.gz`\n- **Windows:** `Setup.exe` installer or portable `.zip`\n- **macOS (Apple Silicon):** `.dmg`\n- Verify integrity with `SHA256SUMS`."
+          match = re.search(rf"^## \[{re.escape(tag)}\].*?(?=^## \[|\Z)", cl.read_text(encoding="utf-8"), re.M | re.S)
+          if match is None:
+              raise SystemExit(f"No changelog entry for v{tag}")
+          body = match.group(0).strip()
+          guide = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/v{tag}/docs/INSTALL.md"
+          body += "\n\n### Downloads\n"
+          body += f"- **Linux x86_64:** Debian package, AppImage, and portable archive.\n"
+          body += "- **Windows x64:** Setup installer and portable ZIP.\n"
+          body += "- **macOS Apple Silicon:** DMG.\n"
+          body += f"\nSee the [installation and upgrade guide]({guide}) and verify your download with `SHA256SUMS`."
           out.write_text(body + "\n", encoding="utf-8")
           PY
       - name: Publish to GitHub Releases

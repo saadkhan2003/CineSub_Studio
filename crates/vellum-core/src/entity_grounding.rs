@@ -13,7 +13,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const UA: &str = "Vellum/1.0 (https://github.com/saadkhan2003/CineSub_Studio)";
+const UA: &str = "Vellum/1.0 (https://github.com/saadkhan2003/Vellum)";
 
 /// Aggregated real-world show/movie metadata fetched from TVmaze and/or Wikipedia.
 #[derive(Clone, Debug, Default)]

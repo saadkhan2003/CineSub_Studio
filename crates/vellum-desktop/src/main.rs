@@ -677,7 +677,7 @@ fn scene_sidebar_notifs(s: &mut State) {
         tag_name: "v1.2.0".to_string(),
         notes: "New commercial sidebar & timeline".to_string(),
         published_at: "2026-12-30".to_string(),
-        html_url: "https://github.com/saadkhan2003/CineSub_Studio/releases/tag/v1.2.0".to_string(),
+        html_url: "https://github.com/saadkhan2003/Vellum/releases/tag/v1.2.0".to_string(),
         asset_name: "vellum.deb".to_string(),
         asset_url: String::new(),
         asset_size: 0,

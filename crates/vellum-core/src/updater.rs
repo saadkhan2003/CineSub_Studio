@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrd};
 use std::time::{Duration, Instant};
 
-pub const DEFAULT_GITHUB_REPO: &str = "saadkhan2003/CineSub_Studio";
+pub const DEFAULT_GITHUB_REPO: &str = "saadkhan2003/Vellum";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ReleaseInfo {
@@ -421,7 +421,7 @@ mod tests {
             "tag_name": "v1.2.0",
             "body": "Speaker diarization + Watch Folder",
             "published_at": "2026-12-30T00:00:00Z",
-            "html_url": "https://github.com/saadkhan2003/CineSub_Studio/releases/tag/v1.2.0",
+            "html_url": "https://github.com/saadkhan2003/Vellum/releases/tag/v1.2.0",
             "assets": [
                 {"name": "CineSub_Studio-1.2.0-x86_64.AppImage", "browser_download_url": "https://example.com/appimage", "size": 90000000},
                 {"name": "cinesub-studio_1.2.0_amd64.deb", "browser_download_url": "https://example.com/deb", "size": 85000000},

@@ -420,8 +420,8 @@ impl Default for VideoProjectState {
     fn default() -> Self {
         Self {
             media_path: String::new(),
-            series: SeriesPreset::Mehmed,
-            target_lang: TargetLanguage::Urdu,
+            series: SeriesPreset::HollywoodCinema,
+            target_lang: TargetLanguage::English,
             logo: LogoOverlayConfig::default(),
             extra_logos: Vec::new(),
             blur_masks: Vec::new(),

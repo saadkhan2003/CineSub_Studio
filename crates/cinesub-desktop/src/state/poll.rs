@@ -1064,9 +1064,9 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 };
                 s.status = JobStatus::Running {
                     stage: if two_stage {
-                        "Stage 1/2 · AI Fixing Original Turkish...".to_string()
+                        format!("Stage 1/2 · AI Fixing Original ({})...", s.source_lang_code())
                     } else {
-                        "AI Proofreading Original Turkish...".to_string()
+                        format!("AI Proofreading Original ({})...", s.source_lang_code())
                     },
                     progress: prog,
                     detail: format!("{done}/{total} cues checked across episode"),
@@ -1135,14 +1135,14 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 let total_cues = s.segments.len();
                 let summary = match scope {
                     ProofreadScope::Original => format!(
-                        "AI Proofread complete · corrected {original_changed}/{total_cues} Turkish cues across episode (Undo ready)"
+                        "AI Proofread complete · corrected {original_changed}/{total_cues} source cues across project (Undo ready)"
                     ),
                     ProofreadScope::Translation => format!(
                         "AI Polish complete · improved {translated_count}/{total_cues} {} cues across episode (Undo ready)",
                         s.settings.target_lang.short_label()
                     ),
                     ProofreadScope::OriginalAndTranslate => format!(
-                        "Full AI Pipeline complete · corrected {original_changed} Turkish cues & translated {translated_count} {} cues",
+                        "Full AI Pipeline complete · corrected {original_changed} source cues & translated {translated_count} {} cues",
                         s.settings.target_lang.short_label()
                     ),
                 };

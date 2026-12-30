@@ -474,19 +474,37 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
             || s.settings.target_lang == cinesub_core::translate::TargetLanguage::Urdu;
         let default_tr = if is_urdu {
             if is_music {
-                "کیا کیا داستانیں رقم ہوتی ہیں، اے جانِ من۔"
+                "رات کے سناٹے میں ایک مدھم سی دھن گونج رہی ہے۔"
             } else {
-                "حضور، میری جان آپ کی راہ میں قربان ہو۔"
+                "رات خاموش ہے، لیکن صبح ہوتے ہی سب کچھ بدل جائے گا۔"
+            }
+        } else if s.settings.target_lang == cinesub_core::translate::TargetLanguage::Arabic {
+            if is_music {
+                "في سكون الليل، يتردد صدى لحن بعيد."
+            } else {
+                "الليل هادئ، لكن كل شيء سيتغير عند الفجر."
+            }
+        } else if s.settings.target_lang == cinesub_core::translate::TargetLanguage::Spanish {
+            if is_music {
+                "En la lluvia de medianoche, una melodía lejana se desvanece."
+            } else {
+                "La noche está tranquila, pero todo cambiará al amanecer."
+            }
+        } else if s.settings.target_lang == cinesub_core::translate::TargetLanguage::French {
+            if is_music {
+                "Sous la pluie de minuit, une mélodie lointaine s'efface."
+            } else {
+                "La nuit est calme, mais tout changera à l'aube."
             }
         } else if is_music {
-            "What epics are written, O my soul, rinanay, rinanay."
+            "Through the midnight rain, a distant melody fades."
         } else {
-            "May my life be sacrificed in your path, My Sultan."
+            "The night is quiet, but everything changes at dawn."
         };
         let sample_main = if is_music {
-            "Ne destanlar yazılır, ey canım rinanay, rinanay."
+            "Through the midnight rain, a distant melody fades."
         } else {
-            "Ömrüm yolunuza feda olsun hünkarım."
+            "The night is quiet, but everything changes at dawn."
         };
         Some(PreviewCue {
             main: sample_main.to_string(),

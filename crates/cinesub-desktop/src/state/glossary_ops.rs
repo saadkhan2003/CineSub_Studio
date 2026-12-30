@@ -110,7 +110,7 @@ impl State {
         let src = self.tm_add_src.text.trim().to_string();
         let dst = self.tm_add_dst.text.trim().to_string();
         if src.is_empty() || dst.is_empty() {
-            self.toast = Some("Enter both Turkish source phrase and target translation.".into());
+            self.toast = Some("Enter both source phrase and target translation.".into());
             return;
         }
         let mut tm = TranslationMemory::load();

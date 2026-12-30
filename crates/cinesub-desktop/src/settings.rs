@@ -460,7 +460,7 @@ impl Default for AppSettings {
             music_config: MusicDetectConfig::default(),
 
             provider,
-            target_lang: TargetLanguage::Urdu,
+            target_lang: TargetLanguage::English,
             api_endpoint: provider.default_endpoint().to_string(),
             api_model: provider.default_model().to_string(),
             api_key: String::new(),
@@ -473,7 +473,7 @@ impl Default for AppSettings {
             vocal_model_path: "models/Kim_Vocal_2.onnx".to_string(),
             quiet_logs: true,
 
-            ass_style: Self::default_subtitle_style(TargetLanguage::Urdu),
+            ass_style: Self::default_subtitle_style(TargetLanguage::English),
             saved_ass_presets: Vec::new(),
             logo: LogoOverlayConfig::default(),
             blur_masks: Vec::new(),

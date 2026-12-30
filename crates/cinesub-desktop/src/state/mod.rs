@@ -468,7 +468,6 @@ impl State {
 
         let mut multi_replace_input = TextEdit::default();
         multi_replace_input.set_single_line(false);
-        multi_replace_input.replace_text("binanayr => rinanay\nİmkazdanım => imkânım");
 
         let mut logo_x_input = TextEdit::default();
         logo_x_input.replace_text(settings.logo.x_px.to_string());

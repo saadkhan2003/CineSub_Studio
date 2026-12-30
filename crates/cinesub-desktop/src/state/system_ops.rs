@@ -21,7 +21,7 @@ impl State {
         let missing = self.deps.missing_recommended_pack_ids();
         if missing.is_empty() {
             self.toast = Some(
-                "All recommended commercial models & Urdu fonts are already ready ✓".into(),
+                "All recommended AI models & broadcast fonts are already ready ✓".into(),
             );
             return;
         }
@@ -154,7 +154,7 @@ impl State {
              Type=Application\n\
              Name=CineSub Studio\n\
              GenericName=Broadcast Subtitle & Localization Studio\n\
-             Comment=GPU Turkish transcription, bilingual AI translation, .ASS mastering & MP4 burn-in\n\
+             Comment=Universal GPU transcription (99 languages), AI localization, .ASS mastering & MP4 burn-in\n\
              Exec=\"{}\" %F\n\
              Icon=cinesub-studio\n\
              Terminal=false\n\

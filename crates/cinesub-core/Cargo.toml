@@ -3,7 +3,7 @@ name = "cinesub-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Pure Rust media & AI transcription engine for Turkish historical series (Vulkan Whisper + Kim_Vocal_2 ONNX + Silero VAD + ♪ DSP)"
+description = "Pure Rust universal media & AI transcription/localization engine (99 languages, Vulkan Whisper, Kim_Vocal_2 ONNX, Silero VAD, broadcast .ASS)"
 
 [dependencies]
 anyhow.workspace = true

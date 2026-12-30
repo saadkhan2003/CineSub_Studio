@@ -131,8 +131,8 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
         ),
         (
             "cai-q-royal",
-            "Poetic / Royal",
-            Some("Elevate the diction into dignified, eloquent royal Ottoman historical drama dialogue"),
+            "Cinematic / Elevated",
+            Some("Elevate the diction into natural, eloquent cinema broadcast dialogue matching the active genre & tone"),
             BtnVariant::Outline,
         ),
         (
@@ -293,7 +293,7 @@ pub(super) fn studio_single_cue_ai_overlay(s: &State, p: &Palette) -> El {
                                 .key("cai-prompt-in")
                                 .label("Optional extra instruction")
                                 .placeholder(
-                                    "Optional: e.g. \"use Sultan instead of Badshah\", \"make it poetic Urdu\", \"fit in 1 short line\"...",
+                                    "Optional: e.g. \"keep character name untranslated\", \"more natural casual tone\", \"fit in 1 short line\"...",
                                     p.fg_muted,
                                 )
                                 .color(p.fg)

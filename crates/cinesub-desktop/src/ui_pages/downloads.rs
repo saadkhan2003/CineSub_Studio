@@ -23,7 +23,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
     page = page.child(ui::page_header(
         p,
         "Downloads & Setup",
-        "Install local Whisper GPU models, Urdu Nastaleeq fonts, and verify FFmpeg & ACP agents.",
+        "Install local Whisper GPU models, multilingual broadcast fonts, and verify FFmpeg & AI agents.",
         Some(
             row()
                 .gap(8.0)
@@ -159,7 +159,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
                                     .color(p.fg),
                                 )
                                 .child(
-                                    text("Installs Whisper Turbo, Silero VAD, Kim_Vocal_2, portable FFmpeg, and Urdu Nastaleeq fonts in 1 click.")
+                                    text("Installs Whisper Turbo, Silero VAD, Kim_Vocal_2, portable FFmpeg, and broadcast/RTL fonts in 1 click.")
                                         .font(p.font_small())
                                         .color(p.fg_secondary),
                                 ),
@@ -280,7 +280,7 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
     let fonts_card = ui::card_padded(p, "dl-fonts-card", 16.0)
         .w_full()
         .gap(10.0)
-        .child(ui::card_header(p, "Urdu Nastaleeq & Broadcast Fonts", "Installed to ~/.local/share/fonts"))
+        .child(ui::card_header(p, "Broadcast & RTL Calligraphy Fonts", "Installed to ~/.local/share/fonts"))
         .child(download_item_row(
             s,
             p,

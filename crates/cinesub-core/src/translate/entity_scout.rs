@@ -54,7 +54,7 @@ pub fn resolve_entities_with_grounding(
          - URDU: authentic Pakistani Urdu Nastaleeq spelling (proper ک/ی/ے, ZERO Devanagari, ZERO Latin)\n\
          - ENGLISH: clean standard English transliteration\n\
          - GENDER: M (male person), F (female person), or - (place/title/term)\n\
-         - NOTE: 3–8 word context role (e.g. 'Ottoman grand vizier' or 'Fortress in Anatolia')\n\
+         - NOTE: 3–8 word context role (e.g. 'Lead detective', 'Coastal capital city', or 'Historical commander')\n\
          - Skip ordinary non-entity words by omitting them."
     );
 

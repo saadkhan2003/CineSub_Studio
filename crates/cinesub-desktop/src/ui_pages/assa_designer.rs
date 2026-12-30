@@ -646,20 +646,21 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
         .child(el().h(8.0));
 
     // Right column: Full self-design ASSA controls (Font Picker, Colors & Swatches, 9-Pt Alignment, Box/Outline, Effects)
-    let jameel = cinesub_core::subtitle::JAMEEL_NOORI_NASTALEEQ;
+    let rec_font = s.settings.target_lang.default_font();
+    let rec_label = format!("{rec_font} ({} Recommended)", s.settings.target_lang.short_code());
     let mut font_chips = col().w_full().gap(4.0).child(
         ui::button_sm(
             p,
-            "as-font-urdu",
-            jameel,
-            if style.font_name.eq_ignore_ascii_case(jameel) { BtnVariant::Primary } else { BtnVariant::Outline },
+            "as-font-rec",
+            rec_label,
+            if style.font_name.eq_ignore_ascii_case(rec_font) { BtnVariant::Primary } else { BtnVariant::Outline },
         )
         .w_full()
         .h(p.sz(28.0))
-        .help("Use Jameel Noori Nastaleeq for subtitle preview and ASS export")
-        .on_press(move |s: &mut State| s.set_ass_font(jameel)),
+        .help("Use the recommended broadcast font for the active target language")
+        .on_press(move |s: &mut State| s.set_ass_font(rec_font)),
     );
-    let other_fonts: Vec<_> = s.system_fonts.iter().filter(|name| !name.eq_ignore_ascii_case(jameel)).take(9).collect();
+    let other_fonts: Vec<_> = s.system_fonts.iter().filter(|name| !name.eq_ignore_ascii_case(rec_font)).take(9).collect();
     for chunk in other_fonts.chunks(3) {
         let mut r = row().w_full().gap(4.0);
         for fname in chunk {

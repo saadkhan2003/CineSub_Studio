@@ -548,7 +548,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                     text_input(&s.url_input, p.font_body())
                         .key("dash-url-in")
                         .label("Video URL")
-                        .placeholder("Paste YouTube / TRT1 / episode URL (https://...)...", p.fg_muted)
+                        .placeholder("Paste YouTube, Vimeo, or direct media URL (https://...)...", p.fg_muted)
                         .color(p.fg)
                         .grow(1.0)
                         .h(p.sz(32.0))

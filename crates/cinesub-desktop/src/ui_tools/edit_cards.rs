@@ -165,8 +165,8 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
         .gap(9.0)
         .child(ui::card_header(
             p,
-            "Casing, Cleanup & Urdu Script",
-            "Language-aware casing, line wrapping, HI/tag stripping, and RTL/Nastaleeq script normalization.",
+            "Casing, Cleanup & Script Normalization",
+            "Language-aware casing, line wrapping, punctuation cleanup, HI/tag stripping, and RTL/Urdu script normalization.",
         ))
         .child(
             row()
@@ -323,7 +323,7 @@ pub(crate) fn page_edit_cards(s: &State, p: &Palette) -> El {
                         .on_press(|s: &mut State| s.apply_clean_punctuation()),
                 )
                 .child(
-                    ui::button_sm(p, "tl-fix-ur", "Fix Urdu Script (ک / ی / ۔)", v_act)
+                    ui::button_sm(p, "tl-fix-ur", "Normalize RTL / Urdu Script (ک / ی / ۔)", v_act)
                         .grow(1.0)
                         .on_press(|s: &mut State| s.apply_fix_urdu_script()),
                 ),

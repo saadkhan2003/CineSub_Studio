@@ -155,7 +155,7 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                         "Video Desc",
                         BtnVariant::Outline,
                     )
-                        .help("Load YouTube/TRT1 .description sidecar or embedded MP4/MKV synopsis tags from the active video")
+                        .help("Load .description sidecar or embedded MP4/MKV metadata synopsis from the active video")
                         .on_press(|s: &mut State| s.load_video_description_hint()),
                 ),
         )
@@ -164,7 +164,7 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                 .key("gl-synopsis-in")
                 .label("Optional episode synopsis or cast")
                 .placeholder(
-                    "Optional: Paste TRT1 / YouTube episode summary or new cast list here before transcribing (e.g. 'İsfendiyar Bey ve Kastamonu Kalesi...')",
+                    "Optional: Paste episode synopsis, IMDb/TMDB summary, or cast list here (e.g. 'Detective Mara Vance returns to Port Meridian...')",
                     p.fg_muted,
                 )
                 .color(p.fg)
@@ -204,7 +204,7 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
         scout_card = scout_card
             .child(ui::section_label(
                 p,
-                &format!("DETECTED UNKNOWN NAMES & POSSIBLE ASR TYPOS ({cand_n}) — CLICK '✨ AI SCOUT NEW NAMES' TO RESOLVE URDU"),
+                &format!("DETECTED UNKNOWN NAMES & POSSIBLE ASR TYPOS ({cand_n}) — CLICK 'AI SCOUT NEW NAMES' TO RESOLVE SPELLINGS"),
             ))
             .child(chip_row);
     }

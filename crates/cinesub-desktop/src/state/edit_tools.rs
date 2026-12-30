@@ -124,7 +124,7 @@ impl State {
             ));
         } else {
             self.undo_stack.pop();
-            self.toast = Some("All auto-fixable Urdu/Turkish consistency checks already pass ✓".to_string());
+            self.toast = Some("All auto-fixable consistency checks already pass ✓".to_string());
         }
     }
 

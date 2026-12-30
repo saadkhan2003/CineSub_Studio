@@ -87,7 +87,7 @@ impl State {
             list.push(DownloadableId::FontJameelNastaleeq);
         }
         if list.is_empty() {
-            self.toast = Some("All core AI models & Urdu fonts are already installed and working ✓".to_string());
+            self.toast = Some("All core AI models & broadcast fonts are already installed and ready ✓".to_string());
             return;
         }
         self.start_download_batch(list);

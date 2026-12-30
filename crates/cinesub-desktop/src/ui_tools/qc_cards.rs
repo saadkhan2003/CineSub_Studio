@@ -505,7 +505,7 @@ pub(crate) fn page_qc_cards(s: &State, p: &Palette) -> El {
     let mut audit_issues_col = col().w_full().gap(4.0);
     if audit.issues.is_empty() {
         audit_issues_col = audit_issues_col.child(
-            text("No Urdu script, foreign leak, ♪/Quran, or glossary consistency issues found ✓")
+            text("No script, foreign-language leak, music-tag, or glossary consistency issues found ✓")
                 .font(p.font_small())
                 .color(p.success),
         );

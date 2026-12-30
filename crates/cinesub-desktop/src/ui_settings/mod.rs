@@ -87,7 +87,7 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
             text_input(&s.settings_search, p.font_body())
                 .key("settings-search-in")
                 .label("Search settings")
-                .placeholder("Search settings (e.g. vulkan, urdu, vad, shortcuts, profile, whisper)...", p.fg_muted)
+                .placeholder("Search settings (e.g. vulkan, language, vad, storage, shortcuts, whisper)...", p.fg_muted)
                 .color(p.fg)
                 .grow(1.0)
                 .min_w(0.0)

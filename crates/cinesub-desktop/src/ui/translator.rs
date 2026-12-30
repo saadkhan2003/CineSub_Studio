@@ -356,7 +356,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                                 .key("tr-episode-notes")
                                 .label("Episode plot & speaker context")
                                 .placeholder(
-                                    "e.g. Ep 96: Sultan Mehmed vs Pope & Ferdinand...",
+                                    "e.g. Ep 04: Detective Vance investigates the harbor warehouse...",
                                     p.fg_muted,
                                 )
                                 .color(p.fg)
@@ -384,7 +384,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                                 .key("tr-custom-glossary")
                                 .label("Custom character names & glossary")
                                 .placeholder(
-                                    "e.g. Bali Bey => بالی بے",
+                                    "e.g. Captain Vance => Captain Vance",
                                     p.fg_muted,
                                 )
                                 .color(p.fg)
@@ -1124,7 +1124,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                         text_input(&s.tm_add_dst, p.font_small())
                             .key("tr-tm-add-dst")
                             .label("Locked translation")
-                            .placeholder("Locked translation (e.g. جی بہتر ہنکار)...", p.fg_muted)
+                            .placeholder("Locked target translation...", p.fg_muted)
                             .color(p.fg)
                             .grow(1.0)
                             .h(p.sz(26.0))

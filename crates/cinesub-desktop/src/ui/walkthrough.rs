@@ -14,7 +14,7 @@ const TOUR_STEPS: &[TourStep] = &[
     TourStep {
         page_tag: "1/6 · DASHBOARD",
         title: "Import Any Video, Audio or YouTube URL",
-        body: "Drag & drop any MP4, MKV, MOV, or audio file anywhere on the window — or paste a YouTube / TRT1 URL to download and open automatically. Every video keeps its own isolated project, subtitles, logo, and .ASS style.",
+        body: "Drag & drop any MP4, MKV, MOV, or audio file anywhere on the window — or paste a YouTube or direct media URL to download and open automatically. Every video keeps its own isolated project, subtitles, logo, and .ASS style.",
         tip: "Pro tip: Use '⚡ Full Auto' for 1-click Transcribe → Rescue Gaps → AI Translate → QC → Burn MP4.",
         shortcut: "Ctrl+O Open Media",
     },
@@ -42,7 +42,7 @@ const TOUR_STEPS: &[TourStep] = &[
     TourStep {
         page_tag: "5/6 · ASSA DESIGNER",
         title: "Live 1:1 Broadcast Typography & Watermarks",
-        body: "Design broadcast .ASS subtitles (including authentic Urdu Nastaleeq calligraphy, custom borders, shadows & opaque boxes) and drag-and-drop Logo Watermarks together on the same live 1:1 video canvas.",
+        body: "Design broadcast .ASS subtitles (Latin, RTL Arabic/Urdu, CJK scripts, custom borders, shadows & opaque boxes) and drag-and-drop Logo Watermarks together on the same live 1:1 video canvas.",
         tip: "Pro tip: Every visual parameter supports instant Undo/Redo (Ctrl+Z / Ctrl+Y) and per-field reset.",
         shortcut: "Alt+4 ASSA · Alt+5 Logo",
     },

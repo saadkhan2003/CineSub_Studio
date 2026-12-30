@@ -12,6 +12,27 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+fn is_turkish_mode(cfg: &TranslateConfig) -> bool {
+    cfg.source_lang == crate::languages::SourceLanguage::Turkish
+        || cfg.series.is_turkish_historical()
+}
+
+fn pre_clean_source(cfg: &TranslateConfig, raw: &str) -> String {
+    if is_turkish_mode(cfg) {
+        normalize_turkish_text(raw)
+    } else {
+        raw.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+}
+
+fn source_lang_prompt_name(cfg: &TranslateConfig) -> &'static str {
+    if cfg.source_lang == crate::languages::SourceLanguage::Auto {
+        "the original source language"
+    } else {
+        cfg.source_lang.label()
+    }
+}
+
 pub fn proofread_original_segments<F>(
     segments: &[TranscriptSegment],
     cfg: &TranslateConfig,
@@ -49,15 +70,25 @@ where
         std::collections::HashMap::new();
 
     let glossary_block = cfg.smart_context_block_for(segments);
+    let src_name = source_lang_prompt_name(cfg);
+    let turkish_extras = if is_turkish_mode(cfg) {
+        " Ottoman names, leaked song refrains (`binanayr`/`rinanay` in dialogue), Turkish diacritics (ş,ğ,ı,İ,ö,ü,ç),"
+    } else {
+        ""
+    };
 
     let mut system_prompt = format!(
-        "Turkish broadcast subtitle editor ({}).{}\n\
-         Proofread `DO:` cues (Turkish Whisper ASR) using `PREV:`/`NEXT:` context, `[Speaker]`/`[M]` tags, and glossary:\n\
-         - Fix ASR mishearings, Ottoman names, leaked song refrains (`binanayr`/`rinanay` in dialogue), Turkish diacritics (ş,ğ,ı,İ,ö,ü,ç), apostrophes, punctuation.\n\
-         - Keep Turkish only. Keep `[M]` cues as clean lyrics without ♪.\n\
-         - DELTA OUTPUT (save tokens): output ONLY lines you changed as `INDEX|CORRECTED_TURKISH` (one per line). Omit lines that are already correct. If none need changes, output `NONE`.",
+        "Broadcast subtitle editor ({} · {} · {}).{}\n\
+         Proofread `DO:` cues ({} Whisper ASR) using `PREV:`/`NEXT:` context, `[Speaker]`/`[M]` tags, and glossary:\n\
+         - Fix ASR mishearings, character/place names,{turkish_extras} apostrophes, grammar, and punctuation.\n\
+         - Keep {} only (never translate). Keep `[M]` cues as clean lyrics without ♪.\n\
+         - DELTA OUTPUT (save tokens): output ONLY lines you changed as `INDEX|CORRECTED_TEXT` (one per line). Omit lines that are already correct. If none need changes, output `NONE`.",
         cfg.series.display_name(),
-        glossary_block
+        cfg.genre.label(),
+        src_name,
+        glossary_block,
+        src_name,
+        src_name,
     );
     system_prompt.push_str(cfg.source_line_guidance());
 
@@ -76,7 +107,7 @@ where
             std::collections::HashMap::new();
 
         for s in chunk {
-            let pre = normalize_turkish_text(&s.text);
+            let pre = pre_clean_source(cfg, &s.text);
             if is_trivial_non_speech(&pre) {
                 pre_map.insert(s.index, pre);
                 continue;
@@ -294,7 +325,7 @@ where
         let mut batch_pairs = Vec::with_capacity(chunk.len());
         for seg in chunk {
             let tr_now = if let Some(p) = llm_polished.get(&seg.index) {
-                let key = cfg.cache_key(ProofreadScope::Translation, seg.is_music, &normalize_turkish_text(&seg.text));
+                let key = cfg.cache_key(ProofreadScope::Translation, seg.is_music, &pre_clean_source(cfg, &seg.text));
                 tm.put(key, seg.text.clone(), p.clone());
                 batch_pairs.push((seg.index, p.clone()));
                 Some(p.clone())
@@ -419,15 +450,18 @@ where
     let window = &segments[win_start..win_end];
     let context_block = cfg.smart_context_block_for(window);
 
+    let src_name = source_lang_prompt_name(cfg);
     let mut system_prompt = format!(
-        "You are an expert Ottoman historical drama subtitle editor & translator into {lang}.\n\
+        "You are an expert broadcast subtitle editor & localization specialist ({genre} · {series}) translating into {lang}.\n\
          STYLE: {style}\n\
          {ctx}\n\
          STRICT OUTPUT RULES:\n\
          1. Return ONLY the single improved subtitle text in {lang}.\n\
          2. NO explanations, NO quotes, NO markdown, NO numbering, NO labels.\n\
-         3. Keep the subtitle concise & broadcast-ready (natural, faithful to original Turkish & scene context).\n\
+         3. Keep the subtitle concise & broadcast-ready (natural, faithful to {src_name} & scene context).\n\
          4. If the target cue is marked [MUSIC], wrap the output in ♪ ... ♪.",
+        genre = cfg.genre.label(),
+        series = cfg.series.display_name(),
         lang = cfg.target.display_name(),
         style = cfg.style_guidance(),
         ctx = context_block,
@@ -585,13 +619,16 @@ where
     let mut tm_hits = 0usize;
 
     let glossary_block = cfg.smart_context_block_for(segments);
+    let src_name = source_lang_prompt_name(cfg);
 
     let mut system_prompt = format!(
-        "Turkish historical drama subtitle translator ({} -> {}).{}\n\
+        "Broadcast subtitle translator ({} · {} · {} -> {}).{}\n\
          Style:\n{}\n\
          Translate every `DO:` line using `PREV:`/`NEXT:` context, `[Speaker]`/`[M]` tags, and glossary (`[M]` = poetic lyrics, no ♪).\n\
          OUTPUT FORMAT (one line per cue, exact IDs, no prose): `INDEX|TRANSLATION`",
         cfg.series.display_name(),
+        cfg.genre.label(),
+        src_name,
         cfg.target.display_name(),
         glossary_block,
         cfg.style_guidance()
@@ -614,7 +651,7 @@ where
             std::collections::HashMap::new();
 
         for s in chunk {
-            let clean_src = normalize_turkish_text(&s.text);
+            let clean_src = pre_clean_source(cfg, &s.text);
             if is_trivial_non_speech(&clean_src) {
                 resolved.insert(s.index, clean_src);
                 continue;
@@ -808,20 +845,29 @@ where
     let mut tm_hits = 0usize;
 
     let glossary_block = cfg.smart_context_block_for(segments);
+    let src_name = source_lang_prompt_name(cfg);
+    let turkish_extras = if is_turkish_mode(cfg) {
+        " Ottoman names, leaked song refrains, diacritics şğüöçıİ,"
+    } else {
+        ""
+    };
 
     let mut system_prompt = format!(
-        "Turkish historical drama subtitle editor & translator ({} -> {}).{}\n\
+        "Broadcast subtitle editor & translator ({} · {} · {} -> {}).{}\n\
          Style:\n{}\n\
          For every `DO:` line (using `PREV:`/`NEXT:` context, `[Speaker]`/`[M]` tags & glossary):\n\
-         1. Fix Turkish ASR errors (Ottoman names, leaked song refrains, diacritics şğüöçıİ, punctuation).\n\
-         2. Translate the corrected Turkish idiomatically into {} (`[M]` = poetic lyrics, no ♪).\n\
+         1. Fix {} ASR errors (proper names,{turkish_extras} grammar, punctuation).\n\
+         2. Translate the corrected source line idiomatically into {} (`[M]` = poetic lyrics, no ♪).\n\
          ULTRA-COMPACT DELTA OUTPUT (1 line per cue, exact IDs, no prose):\n\
-         `INDEX|FIXED_TR_OR_=|TRANSLATION`\n\
-         Put `=` in column 2 whenever the Turkish line needs NO correction (saves tokens); write fixed Turkish ONLY when changed.",
+         `INDEX|FIXED_SOURCE_OR_=|TRANSLATION`\n\
+         Put `=` in column 2 whenever the source line needs NO correction (saves tokens); write fixed source ONLY when changed.",
         cfg.series.display_name(),
+        cfg.genre.label(),
+        src_name,
         cfg.target.display_name(),
         glossary_block,
         cfg.style_guidance(),
+        src_name,
         cfg.target.display_name(),
     );
     system_prompt.push_str(cfg.source_line_guidance());
@@ -845,7 +891,7 @@ where
             std::collections::HashMap::with_capacity(chunk.len());
 
         for s in chunk {
-            let pre = normalize_turkish_text(&s.text);
+            let pre = pre_clean_source(cfg, &s.text);
             pre_orig.insert(s.index, pre.clone());
             if is_trivial_non_speech(&pre) {
                 resolved.insert(s.index, (pre.clone(), pre));

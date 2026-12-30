@@ -46,7 +46,7 @@ pub(super) fn speaker_cast_card(s: &State, p: &Palette) -> El {
                                 )),
                         )
                         .child(
-                            text("Clusters acoustic voice embeddings into characters (e.g. Sultan Mehmed, Zağanos Paşa) with optional color-coded subtitles.")
+                            text("Clusters acoustic voice embeddings into named characters (e.g. Detective Vance, Dr. Chen) with optional color-coded subtitles.")
                                 .font(p.font_small())
                                 .color(p.fg_muted),
                         ),
@@ -134,7 +134,7 @@ pub(super) fn speaker_cast_card(s: &State, p: &Palette) -> El {
                 text_input(edit_ref, p.font_small())
                     .key(format!("spk-in-{ci}"))
                     .label(format!("Character name for {}", cl.label))
-                    .placeholder("Assign character name (e.g. Sultan Mehmed)...", p.fg_muted)
+                    .placeholder("Assign character name (e.g. Elena Vance)...", p.fg_muted)
                     .color(p.fg)
                     .grow(1.0)
                     .h(p.sz(26.0))

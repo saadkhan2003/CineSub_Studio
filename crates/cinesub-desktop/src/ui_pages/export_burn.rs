@@ -909,7 +909,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     .center()
                     .gap(8.0)
                     .child(
-                        text("Render a 1:1 pixel-exact FFmpeg frame (~0.4s) to verify libass Nastaleeq font & logo placement before burning.")
+                        text("Render a 1:1 pixel-exact FFmpeg frame (~0.4s) to verify libass subtitle rendering, font & logo placement before burning.")
                             .font(p.font_small())
                             .color(p.fg_muted)
                             .w_full()

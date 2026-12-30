@@ -674,7 +674,7 @@ impl State {
         self.dirty = true;
         self.mark_project_unsaved();
         self.toast = Some(format!(
-            "Cue #{:02} gender tag → {updated} (enforces Urdu/Arabic verb gender)",
+            "Cue #{:02} gender tag → {updated} (enforces gendered verbs & pronouns across languages)",
             idx + 1
         ));
     }

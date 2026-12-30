@@ -35,6 +35,10 @@ impl From<CliLang> for TargetLanguage {
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
 enum CliSeries {
+    HollywoodCinema,
+    AnimeJapanese,
+    KDramaKorean,
+    DocumentaryYouTube,
     Ottoman,
     KurulusOsman,
     DirilisErtugrul,
@@ -48,6 +52,10 @@ enum CliSeries {
 impl From<CliSeries> for SeriesPreset {
     fn from(v: CliSeries) -> Self {
         match v {
+            CliSeries::HollywoodCinema => Self::HollywoodCinema,
+            CliSeries::AnimeJapanese => Self::AnimeJapanese,
+            CliSeries::KDramaKorean => Self::KDramaKorean,
+            CliSeries::DocumentaryYouTube => Self::DocumentaryYouTube,
             CliSeries::Ottoman => Self::Ottoman,
             CliSeries::KurulusOsman => Self::KurulusOsman,
             CliSeries::DirilisErtugrul => Self::DirilisErtugrul,
@@ -93,7 +101,7 @@ impl From<CliFormat> for OutputFormat {
 #[command(
     name = "cinesub-cli",
     version,
-    about = "100% Native Rust + Vulkan GPU Turkish Historical Series Transcriber"
+    about = "100% Native Rust + Vulkan GPU Universal Subtitle Transcriber & AI Localizer (99 Languages)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -122,7 +130,7 @@ enum Commands {
         #[arg(short, long, value_enum, default_value_t = CliFormat::Srt)]
         format: CliFormat,
 
-        #[arg(short, long, value_enum, default_value_t = CliSeries::KurulusOsman)]
+        #[arg(short, long, value_enum, default_value_t = CliSeries::HollywoodCinema)]
         series: CliSeries,
 
         #[arg(long)]
@@ -183,17 +191,17 @@ enum Commands {
         verbose: bool,
     },
 
-    /// Translate an existing Turkish .srt file into English, Urdu, Arabic, Indonesian, or Spanish
+    /// Translate an existing .srt subtitle file into English, Urdu, Arabic, Indonesian, or Spanish
     Translate {
-        /// Path to Turkish .srt file
+        /// Path to source .srt file
         srt: PathBuf,
 
         /// Target language (en, ur, ar, id, es)
-        #[arg(short, long, value_enum, default_value_t = CliLang::Ur)]
+        #[arg(short, long, value_enum, default_value_t = CliLang::En)]
         lang: CliLang,
 
-        /// Historical series preset for tone/names
-        #[arg(short, long, value_enum, default_value_t = CliSeries::Mehmed)]
+        /// Film / series preset for tone & glossary
+        #[arg(short, long, value_enum, default_value_t = CliSeries::HollywoodCinema)]
         series: CliSeries,
 
         /// OpenAI-compatible endpoint (defaults to local Ollama)
@@ -208,18 +216,18 @@ enum Commands {
         #[arg(long, default_value = "")]
         api_key: String,
 
-        /// Export bilingual (Turkish + Translated) SRT
+        /// Export bilingual (Original + Translated) SRT
         #[arg(long, default_value_t = false)]
         bilingual: bool,
     },
 
-    /// AI-proofread and correct Whisper ASR errors, Ottoman names & punctuation across an entire episode .srt
+    /// AI-proofread and correct Whisper ASR errors, proper names & punctuation across an entire .srt
     Proofread {
-        /// Path to Turkish .srt file
+        /// Path to source .srt file
         srt: PathBuf,
 
-        /// Historical series preset for glossary & canonical spellings
-        #[arg(short, long, value_enum, default_value_t = CliSeries::Mehmed)]
+        /// Film / series preset for glossary & canonical spellings
+        #[arg(short, long, value_enum, default_value_t = CliSeries::HollywoodCinema)]
         series: CliSeries,
 
         /// Provider endpoint (`codex-cli` for ChatGPT Plus, or any OpenAI-compatible URL)
@@ -476,7 +484,7 @@ fn main() -> Result<()> {
             bilingual,
         } => {
             let mut segs = parse_srt(&srt)?;
-            let target: TargetLanguage = translate_lang.map(Into::into).unwrap_or(TargetLanguage::Urdu);
+            let target: TargetLanguage = translate_lang.map(Into::into).unwrap_or(TargetLanguage::English);
             let key = if api_key.is_empty()
                 && endpoint != ProviderPreset::OllamaLocal.default_endpoint()
                 && !cinesub_core::translate::is_codex_cli_endpoint(&endpoint)
@@ -508,7 +516,7 @@ fn main() -> Result<()> {
                 episode_notes: String::new(),
             };
             let fixed = proofread_original_segments(&segs, &cfg, None, |done, total, _| {
-                eprint!("\rProofreading Turkish: {done}/{total} cues   ");
+                eprint!("\rProofreading cues: {done}/{total}   ");
                 let _ = std::io::stderr().flush();
             })?;
             eprintln!();

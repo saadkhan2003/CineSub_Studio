@@ -359,13 +359,44 @@ impl CasingMode {
     }
 }
 
-/// Turkish UTF-8 aware casing converter (`i` ↔ `İ`, `ı` ↔ `I`).
+/// Language-aware UTF-8 casing converter.
+/// Automatically applies Turkish dotted/dotless I rules (`i` ↔ `İ`, `ı` ↔ `I`) only when
+/// Turkish orthography is detected across the segments; uses standard Unicode casing for
+/// English, European, and all other global languages so `"i"` never becomes `"İ"`.
 pub fn change_casing(segments: &mut [TranscriptSegment], mode: CasingMode) -> usize {
+    let is_turkish = segments.iter().any(|s| {
+        s.text
+            .chars()
+            .any(|c| matches!(c, 'ğ' | 'Ğ' | 'ş' | 'Ş' | 'ı' | 'İ'))
+    });
+    change_casing_with_locale(segments, mode, is_turkish)
+}
+
+/// Explicit-locale UTF-8 casing converter (`turkish_locale = true` enables `i ↔ İ`, `ı ↔ I`).
+pub fn change_casing_with_locale(
+    segments: &mut [TranscriptSegment],
+    mode: CasingMode,
+    turkish_locale: bool,
+) -> usize {
+    let to_up = |s: &str| {
+        if turkish_locale {
+            turkish_upper(s)
+        } else {
+            s.to_uppercase()
+        }
+    };
+    let to_lo = |s: &str| {
+        if turkish_locale {
+            turkish_lower(s)
+        } else {
+            s.to_lowercase()
+        }
+    };
     let mut changed = 0usize;
     for seg in segments.iter_mut() {
         let next = match mode {
-            CasingMode::Upper => turkish_upper(&seg.text),
-            CasingMode::Lower => turkish_lower(&seg.text),
+            CasingMode::Upper => to_up(&seg.text),
+            CasingMode::Lower => to_lo(&seg.text),
             CasingMode::Title => seg
                 .text
                 .split_whitespace()
@@ -374,7 +405,7 @@ pub fn change_casing(segments: &mut [TranscriptSegment], mode: CasingMode) -> us
                     match chars.next() {
                         Some(first) => {
                             let rest: String = chars.collect();
-                            format!("{}{}", turkish_upper(&first.to_string()), turkish_lower(&rest))
+                            format!("{}{}", to_up(&first.to_string()), to_lo(&rest))
                         }
                         None => String::new(),
                     }
@@ -382,12 +413,12 @@ pub fn change_casing(segments: &mut [TranscriptSegment], mode: CasingMode) -> us
                 .collect::<Vec<_>>()
                 .join(" "),
             CasingMode::Sentence => {
-                let lower = turkish_lower(&seg.text);
+                let lower = to_lo(&seg.text);
                 let mut out = String::with_capacity(lower.len());
                 let mut cap_next = true;
                 for ch in lower.chars() {
                     if cap_next && ch.is_alphabetic() {
-                        out.push_str(&turkish_upper(&ch.to_string()));
+                        out.push_str(&to_up(&ch.to_string()));
                         cap_next = false;
                     } else {
                         out.push(ch);
@@ -1032,5 +1063,39 @@ pub fn auto_sync_subtitles_to_peaks(
         }
     }
     (offset_ms, conf)
+}
+
+#[cfg(test)]
+mod casing_tests {
+    use super::*;
+
+    #[test]
+    fn change_casing_preserves_ascii_i_for_english_and_dotted_i_for_turkish() {
+        let mut en = vec![TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 2000,
+            text: "this is incredible".to_string(),
+            translation: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            actor: None,
+        }];
+        change_casing(&mut en, CasingMode::Upper);
+        assert_eq!(en[0].text, "THIS IS INCREDIBLE");
+
+        let mut tr = vec![TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 2000,
+            text: "istanbul ve izmir şehrinde".to_string(),
+            translation: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            actor: None,
+        }];
+        change_casing(&mut tr, CasingMode::Upper);
+        assert_eq!(tr[0].text, "İSTANBUL VE İZMİR ŞEHRİNDE");
+    }
 }
 

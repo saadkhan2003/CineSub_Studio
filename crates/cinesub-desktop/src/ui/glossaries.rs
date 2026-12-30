@@ -161,7 +161,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                 text_input(&s.bible_name_input, p.font_body())
                     .key("gl-cb-name")
                     .label("Series name")
-                    .placeholder("Series Name (e.g. Kudüs Fatihi Season 3)", p.fg_muted)
+                    .placeholder("Series or Film Title (e.g. Arcane Season 2)", p.fg_muted)
                     .color(p.fg)
                     .w_full()
                     .h(p.sz(30.0))
@@ -194,7 +194,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                 text_input(&s.bible_prompt_input, p.font_mono_sm())
                     .key("gl-cb-prompt")
                     .label("Whisper prompt")
-                    .placeholder("Comma-separated character names & Ottoman terms for Whisper...", p.fg_muted)
+                    .placeholder("Comma-separated character names, locations & domain terms for Whisper...", p.fg_muted)
                     .color(p.fg)
                     .w_full()
                     .h(p.sz(62.0))
@@ -267,7 +267,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                     .child(ui::card_header(
                         p,
                         "Whisper ASR Initial Prompt",
-                        "Biases local speech recognition toward Ottoman names and vocabulary.",
+                        "Biases local speech recognition toward your project's character names, places, and terminology.",
                     ))
                     .child(
                         el().w_full()
@@ -297,7 +297,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
         .child(ui::page_header(
             p,
             "Series Bibles & Glossaries",
-            "Ottoman character names, historical titles, and Quranic/religious terminology sent automatically to Whisper and the AI Translator.",
+            "Character names, locations, titles, and domain terminology sent automatically to Whisper and the AI Translator.",
             Some(
                 row()
                     .gap(6.0)
@@ -416,7 +416,7 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                                     text_input(&s.custom_glossary, p.font_body())
                                         .key("gl-custom-input")
                                         .label("Custom glossary terms")
-                                        .placeholder("Bali Bey => بالی بے\nFerrante => فرنانڈینو\nHünkarım => حضور / سلطان", p.fg_muted)
+                                        .placeholder("Captain Vance => Captain Vance\nValeria => Valeria\nPort Meridian => Port Meridian", p.fg_muted)
                                         .color(p.fg)
                                         .w_full()
                                         .h(p.sz(130.0))

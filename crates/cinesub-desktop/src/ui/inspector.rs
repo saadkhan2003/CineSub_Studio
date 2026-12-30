@@ -317,6 +317,11 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
         );
 
     let cur_actor = seg.actor.as_deref().unwrap_or("").trim();
+    let quick_speakers: [&'static str; 3] = if s.series.is_turkish_historical() {
+        ["Sultan (M)", "Hatun (F)", "Bey (M)"]
+    } else {
+        ["Lead (M)", "Lead (F)", "Narrator"]
+    };
     let speaker_chips = row()
         .w_full()
         .gap(3.0)
@@ -324,32 +329,32 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
         .child(
             ui::button_sm(
                 p,
-                "insp-sp-sultan",
-                "Sultan (M)",
-                if cur_actor == "Sultan (M)" { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                "insp-sp-1",
+                quick_speakers[0],
+                if cur_actor == quick_speakers[0] { BtnVariant::AccentSoft } else { BtnVariant::Outline },
             )
             .px(5.0)
-            .on_press(|s: &mut State| s.set_selected_speaker_tag("Sultan (M)")),
+            .on_press(move |s: &mut State| s.set_selected_speaker_tag(quick_speakers[0])),
         )
         .child(
             ui::button_sm(
                 p,
-                "insp-sp-hatun",
-                "Hatun (F)",
-                if cur_actor == "Hatun (F)" { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                "insp-sp-2",
+                quick_speakers[1],
+                if cur_actor == quick_speakers[1] { BtnVariant::AccentSoft } else { BtnVariant::Outline },
             )
             .px(5.0)
-            .on_press(|s: &mut State| s.set_selected_speaker_tag("Hatun (F)")),
+            .on_press(move |s: &mut State| s.set_selected_speaker_tag(quick_speakers[1])),
         )
         .child(
             ui::button_sm(
                 p,
-                "insp-sp-bey",
-                "Bey (M)",
-                if cur_actor == "Bey (M)" { BtnVariant::AccentSoft } else { BtnVariant::Outline },
+                "insp-sp-3",
+                quick_speakers[2],
+                if cur_actor == quick_speakers[2] { BtnVariant::AccentSoft } else { BtnVariant::Outline },
             )
             .px(5.0)
-            .on_press(|s: &mut State| s.set_selected_speaker_tag("Bey (M)")),
+            .on_press(move |s: &mut State| s.set_selected_speaker_tag(quick_speakers[2])),
         )
         .child(
             ui::button_sm(
@@ -385,7 +390,7 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
                     text_input(&s.actor_editor, p.font_small())
                         .key("insp-actor-edit")
                         .label("Speaker / Gender")
-                        .placeholder("e.g. Sultan (M), Hatun (F)...", p.fg_muted)
+                        .placeholder("e.g. Lead (M), Narrator, Dr. Chen...", p.fg_muted)
                         .color(p.fg)
                         .grow(1.0)
                         .h(p.sz(26.0))

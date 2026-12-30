@@ -29,7 +29,7 @@ Vellum runs Whisper transcription locally with Vulkan on Linux and Windows, Meta
 
 ## Download & Installation
 
-Download [Vellum 2.0.1](https://github.com/saadkhan2003/Vellum/releases/tag/v2.0.1) or view the [latest release](https://github.com/saadkhan2003/Vellum/releases/latest). Choose the package for your operating system and CPU. See the [installation and upgrade guide](docs/INSTALL.md) for setup, upgrade, and checksum instructions.
+Download [Vellum 2.0.2](https://github.com/saadkhan2003/Vellum/releases/tag/v2.0.2) or view the [latest release](https://github.com/saadkhan2003/Vellum/releases/latest). Choose the package for your operating system and CPU. See the [installation and upgrade guide](docs/INSTALL.md) for setup, upgrade, and checksum instructions.
 
 | Platform | Package | Notes |
 | --- | --- | --- |

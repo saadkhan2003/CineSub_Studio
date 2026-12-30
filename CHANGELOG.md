@@ -7,8 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-30
+
 ### Fixed
 
+- Fixed HTTPS requests for update checks, update downloads, model downloads, AI translation providers, and entity grounding by explicitly selecting the compiled-in native-tls provider for `ureq` 3.6.
+- Guarded updater background threads so unexpected failures show an error instead of leaving the UI stuck on “Checking...” or “Downloading...”.
 - Resolve installed models consistently after a checkout move or across the workspace and Vellum’s managed model folder.
 - Check the selected Whisper model and FFmpeg before starting transcription or the batch queue. Show recovery actions on Dashboard and Downloads & Setup without clearing existing cues when setup is incomplete.
 - Make failed component downloads retryable and show cancellation without an error banner.

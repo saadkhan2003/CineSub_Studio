@@ -4,7 +4,7 @@ use crate::state::{NavPage, State};
 use cinesub_core::edit::SortCriteria;
 use cinesub_core::subtitle::format_short_ts;
 use cinesub_core::translate::ProofreadScope;
-use rune::{Cursor, El, ScrollSpec, col, el, row, text};
+use rune::{Cursor, El, ScrollSpec, col, row, text};
 
 pub(crate) struct QcCardSet {
     pub missing_speech: El,

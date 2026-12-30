@@ -43,14 +43,17 @@ impl EntityKind {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LearnedEntity {
-    /// Exact canonical Turkish spelling (e.g. `"Kastamonu"`, `"Zağanos Paşa"`, `"Vlad Voyvoda"`).
+    /// Exact canonical source spelling (e.g. `"Kastamonu"`, `"Elena Vance"`, `"Zağanos Paşa"`).
     pub canonical_tr: String,
     /// Known Whisper ASR mishearings / variants (e.g. `["Zaganus", "Zağanus"]`).
     pub aliases_tr: Vec<String>,
-    /// Exact authentic Urdu Nastaleeq spelling (e.g. `"زاغانوس پاشا"`).
+    /// Exact authentic Urdu Nastaleeq spelling (legacy direct field; synced with `translations["ur"]`).
     pub urdu: String,
-    /// Exact English spelling (e.g. `"Zaganos Pasha"`).
+    /// Exact English spelling (legacy direct field; synced with `translations["en"]`).
     pub english: String,
+    /// Multi-language canonical spellings keyed by ISO code (`"es"`, `"ar"`, `"fr"`, `"hi"`, `"ja"`, `"ko"`, `"de"`, `"ur"`, `"en"`, etc.).
+    #[serde(default)]
+    pub translations: BTreeMap<String, String>,
     pub kind: EntityKind,
     /// Optional grammatical gender (`"M"`, `"F"`, or `""`) for accurate Urdu verb agreement!
     pub gender: String,
@@ -67,18 +70,39 @@ pub struct LearnedEntity {
 }
 
 impl LearnedEntity {
+    pub fn set_translation(&mut self, target_code: &str, spelling: impl Into<String>) {
+        let code = target_code.trim().to_ascii_lowercase();
+        let val = spelling.into().trim().to_string();
+        if code.is_empty() || val.is_empty() {
+            return;
+        }
+        if code == "ur" {
+            self.urdu = val.clone();
+        } else if code == "en" {
+            self.english = val.clone();
+        }
+        self.translations.insert(code, val);
+    }
+
     pub fn target_spelling(&self, target_code: &str) -> &str {
-        if target_code == "ur" {
+        let code = target_code.trim().to_ascii_lowercase();
+        if let Some(v) = self.translations.get(&code) {
+            if !v.trim().is_empty() {
+                return v.trim();
+            }
+        }
+        if code == "ur" {
             if !self.urdu.trim().is_empty() {
-                self.urdu.trim()
-            } else {
-                self.canonical_tr.trim()
+                return self.urdu.trim();
+            }
+        } else if code == "en" {
+            if !self.english.trim().is_empty() {
+                return self.english.trim();
             }
         } else if !self.english.trim().is_empty() {
-            self.english.trim()
-        } else {
-            self.canonical_tr.trim()
+            return self.english.trim();
         }
+        self.canonical_tr.trim()
     }
 }
 
@@ -149,9 +173,23 @@ impl SeriesMemory {
             }
             if !incoming.urdu.trim().is_empty() {
                 existing.urdu = incoming.urdu.trim().to_string();
+                existing.translations.insert("ur".to_string(), existing.urdu.clone());
             }
             if !incoming.english.trim().is_empty() {
                 existing.english = incoming.english.trim().to_string();
+                existing.translations.insert("en".to_string(), existing.english.clone());
+            }
+            for (code, val) in incoming.translations {
+                let c = code.trim().to_ascii_lowercase();
+                let v = val.trim().to_string();
+                if !c.is_empty() && !v.is_empty() {
+                    if c == "ur" {
+                        existing.urdu = v.clone();
+                    } else if c == "en" {
+                        existing.english = v.clone();
+                    }
+                    existing.translations.insert(c, v);
+                }
             }
             if !incoming.gender.trim().is_empty() {
                 existing.gender = incoming.gender.trim().to_string();
@@ -726,6 +764,7 @@ mod tests {
             aliases_tr: vec!["Belgrat Kalesi".into()],
             urdu: "بلغراد قلعہ".into(),
             english: "Belgrade Fortress".into(),
+            translations: BTreeMap::from([("es".into(), "Fortaleza de Belgrado".into())]),
             kind: EntityKind::Place,
             gender: String::new(),
             note: "Danube fortress".into(),
@@ -733,12 +772,13 @@ mod tests {
             needs_review: false,
             source_note: "Cast Hint".into(),
         });
-        // Re-upserting merges aliases without duplicating canonical entry
+        // Re-upserting merges aliases & multi-language translations without duplicating canonical entry
         mem.upsert_entity(LearnedEntity {
             canonical_tr: "Belgrad Kalesi".into(),
             aliases_tr: vec!["Belgrat Kalesi".into(), "Belgarad Kalesi".into()],
             urdu: "بلغراد قلعہ".into(),
             english: "Belgrade Fortress".into(),
+            translations: BTreeMap::from([("ar".into(), "قلعة بلغراد".into())]),
             kind: EntityKind::Place,
             gender: String::new(),
             note: "Danube fortress".into(),
@@ -748,6 +788,8 @@ mod tests {
         });
         assert_eq!(mem.entities.len(), 1);
         assert_eq!(mem.entities[0].aliases_tr.len(), 2);
+        assert_eq!(mem.entities[0].target_spelling("es"), "Fortaleza de Belgrado");
+        assert_eq!(mem.entities[0].target_spelling("ar"), "قلعة بلغراد");
 
         let whisper_hint = mem.whisper_prompt_additions();
         assert!(whisper_hint.contains("Belgrad Kalesi"));

@@ -152,6 +152,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(scrim).child(menu);
     }
 
+    if s.close_confirm_open {
+        root = root.child(unsaved_close_confirm_overlay(s, &p));
+    }
+
     if let Some((scrim, popover)) = notifications_overlay(s, &p) {
         root = root.child(scrim).child(popover);
     }
@@ -220,8 +224,14 @@ fn top_header(s: &State, p: &Palette) -> El {
             ),
         );
 
+    let loc = s.settings.ui_locale;
     let unsaved = s.has_unsaved_changes();
-    let save_label = if unsaved { "Save •" } else { "Save" };
+    let save_word = crate::i18n::t(loc, "btn.save");
+    let save_label = if unsaved {
+        format!("{save_word} •")
+    } else {
+        save_word.to_string()
+    };
     let show_global_save = unsaved
         || show_save_actions
         || !matches!(s.page, NavPage::Dashboard | NavPage::Downloads);
@@ -230,7 +240,7 @@ fn top_header(s: &State, p: &Palette) -> El {
     } else if !ready {
         "No Models"
     } else {
-        "Transcribe"
+        crate::i18n::t(loc, "btn.transcribe")
     };
 
     let mut bar = row()
@@ -250,7 +260,7 @@ fn top_header(s: &State, p: &Palette) -> El {
                     s.settings_dirty = true;
                 }),
         )
-        .child(text(s.page.title()).font(p.font_h2()).color(p.fg));
+        .child(text(crate::i18n::page_title(loc, s.page)).font(p.font_h2()).color(p.fg));
 
     if !matches!(s.page, NavPage::Settings | NavPage::Downloads) {
         bar = bar
@@ -265,7 +275,7 @@ fn top_header(s: &State, p: &Palette) -> El {
                     p,
                     "hdr-open-vid",
                     Icon::FolderOpen,
-                    "Media",
+                    crate::i18n::t(loc, "btn.media"),
                     BtnVariant::Outline,
                 )
                 .on_press(|s: &mut State| s.start_file_picker(false, false)),
@@ -275,7 +285,7 @@ fn top_header(s: &State, p: &Palette) -> El {
                     p,
                     "hdr-open-srt",
                     Icon::Subtitles,
-                    "Subs",
+                    crate::i18n::t(loc, "btn.subs"),
                     BtnVariant::Ghost,
                 )
                 .on_press(|s: &mut State| s.start_file_picker(true, false)),
@@ -326,7 +336,7 @@ fn top_header(s: &State, p: &Palette) -> El {
     bar = bar.child(spacer());
 
     if unsaved {
-        bar = bar.child(ui::badge(p, "Unsaved", BadgeVariant::Warning));
+        bar = bar.child(ui::badge(p, crate::i18n::t(loc, "badge.unsaved"), BadgeVariant::Warning));
     }
 
     if show_global_save {
@@ -654,7 +664,7 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
             .hover_fill(p.hover)
             .on_press(|s: &mut State| s.shortcuts_modal_open = !s.shortcuts_modal_open)
             .child(icon_el(Icon::Keyboard, p.sz(12.5), p.fg_secondary))
-            .child(text("Shortcuts").font(p.font_mono_sm()).color(p.fg_secondary)),
+            .child(text(crate::i18n::t(s.settings.ui_locale, "status.shortcuts")).font(p.font_mono_sm()).color(p.fg_secondary)),
         "st-shortcuts",
     );
 
@@ -703,6 +713,121 @@ fn drop_overlay(p: &Palette) -> El {
                 .border(1.5, p.accent)
                 .child(text("Drop Video, Audio, Subtitles, or Logo").font(p.font_h1()).color(p.fg)),
         )
+}
+
+fn unsaved_close_confirm_overlay(s: &State, p: &Palette) -> El {
+    let mut summary_parts = Vec::new();
+    if s.dirty {
+        summary_parts.push("active project / subtitles");
+    }
+    if s.settings_dirty {
+        summary_parts.push("studio settings");
+    }
+    let what = if summary_parts.is_empty() {
+        "unsaved changes".to_string()
+    } else {
+        summary_parts.join(" and ")
+    };
+
+    let card = col()
+        .key("close-confirm-card")
+        .w(p.sz(440.0))
+        .padding(22.0)
+        .gap(14.0)
+        .radius(20.0)
+        .fill(p.popover)
+        .border(1.0, p.border)
+        .shadow(10.0, 28.0, ui::rgba(0, 0, 0, if p.is_light { 0.22 } else { 0.62 }))
+        .on_press(|_s: &mut State| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(10.0)
+                .child(icon_el(Icon::Save, p.sz(20.0), p.warning))
+                .child(
+                    text(crate::i18n::t(s.settings.ui_locale, "dlg.unsaved.title"))
+                        .font(p.font_h2())
+                        .color(p.fg),
+                ),
+        )
+        .child(
+            text(format!(
+                "You have unsaved changes in {what}. Save permanently before closing CineSub Studio?"
+            ))
+            .font(p.font_body())
+            .color(p.fg_secondary)
+            .w_full()
+            .wrap(),
+        )
+        .child(
+            row()
+                .w_full()
+                .pt(4.0)
+                .gap(8.0)
+                .center_y()
+                .child(
+                    ui::button_sm(
+                        p,
+                        "close-cfm-discard",
+                        crate::i18n::t(s.settings.ui_locale, "btn.discard_close"),
+                        BtnVariant::Destructive,
+                    )
+                    .on_press(|s: &mut State, tx: &mut Tx| {
+                        s.dirty = false;
+                        s.settings_dirty = false;
+                        s.close_confirm_open = false;
+                        tx.close_window();
+                    }),
+                )
+                .child(spacer())
+                .child(
+                    ui::button_sm(
+                        p,
+                        "close-cfm-cancel",
+                        crate::i18n::t(s.settings.ui_locale, "btn.cancel"),
+                        BtnVariant::Outline,
+                    )
+                    .on_press(|s: &mut State| {
+                        s.close_confirm_open = false;
+                    }),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "close-cfm-save",
+                        crate::i18n::t(s.settings.ui_locale, "btn.save_close"),
+                        BtnVariant::Primary,
+                    )
+                    .on_press(|s: &mut State, tx: &mut Tx| {
+                        if !s.segments.is_empty()
+                            && matches!(
+                                s.page,
+                                NavPage::Studio
+                                    | NavPage::SyncTiming
+                                    | NavPage::EditQc
+                                    | NavPage::CompareMerge
+                            )
+                        {
+                            s.export_current(s.settings.output_format);
+                        } else {
+                            s.save_all_changes("workspace");
+                        }
+                        s.close_confirm_open = false;
+                        tx.close_window();
+                    }),
+                ),
+        );
+
+    el().key("close-confirm-backdrop")
+        .w_full()
+        .h_full()
+        .fill(ui::rgba(0, 0, 0, if p.is_light { 0.28 } else { 0.56 }))
+        .center()
+        .on_press(|s: &mut State| {
+            s.close_confirm_open = false;
+        })
+        .child(card)
 }
 
 pub(super) fn short_preset_name(p: SeriesPreset) -> &'static str {

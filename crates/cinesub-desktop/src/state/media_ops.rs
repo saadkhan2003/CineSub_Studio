@@ -2,7 +2,7 @@ use super::types::{load_pixels_from_path, pick_dialog, save_dialog};
 use super::{BgMessage, JobStatus, State};
 use crate::settings::NamedLogoPreset;
 use cinesub_core::edit::{
-    LogoPlacementMode, LogoPosition, MaskKeyframe, RenderExtraOptions,
+    LogoPlacementMode, LogoPosition, RenderExtraOptions,
     burn_subtitles_and_logo_with_render_options, default_burn_mp4_path,
 };
 use cinesub_core::subtitle::{
@@ -51,7 +51,6 @@ impl State {
         self.settings.blur_masks = prev.blur_masks;
         self.sync_ass_inputs_from_settings();
         self.sync_logo_inputs_from_settings();
-        self.sync_blur_inputs_from_selected();
         self.cache_all_extra_logo_pixels();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
@@ -77,7 +76,6 @@ impl State {
         self.settings.blur_masks = next.blur_masks;
         self.sync_ass_inputs_from_settings();
         self.sync_logo_inputs_from_settings();
-        self.sync_blur_inputs_from_selected();
         self.cache_all_extra_logo_pixels();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
@@ -357,50 +355,6 @@ impl State {
         }
     }
 
-    #[allow(dead_code)]
-    pub fn add_mask_keyframe_at_playhead(&mut self) {
-        let t = (self.player_time_s * 100.0).round() / 100.0;
-        if let Some(mask) = self.selected_blur_mask_mut() {
-            let kf = MaskKeyframe {
-                time_s: t,
-                x_px: mask.x_px,
-                y_px: mask.y_px,
-            };
-            if let Some(existing) = mask
-                .keyframes
-                .iter_mut()
-                .find(|k| (k.time_s - t).abs() < 0.05)
-            {
-                existing.x_px = kf.x_px;
-                existing.y_px = kf.y_px;
-            } else {
-                mask.keyframes.push(kf);
-                mask.keyframes.sort_by(|a, b| {
-                    a.time_s
-                        .partial_cmp(&b.time_s)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
-            }
-            let cnt = mask.keyframes.len();
-            self.settings_dirty = true;
-            self.mark_project_unsaved();
-            self.toast = Some(format!(
-                "Recorded mask keyframe #{cnt} at {t:.2}s — move mask at another timestamp for corner-switching!"
-            ));
-        }
-    }
-
-    #[allow(dead_code)]
-    pub fn remove_mask_keyframe(&mut self, kf_idx: usize) {
-        if let Some(mask) = self.selected_blur_mask_mut() {
-            if kf_idx < mask.keyframes.len() {
-                mask.keyframes.remove(kf_idx);
-                self.settings_dirty = true;
-                self.mark_project_unsaved();
-            }
-        }
-    }
-
     // ─── Tab 6: 10-Second Test Clip Render, Platform Tags & Intro/Outro ──────
 
     pub fn suggested_platform_burn_path(&self, media: &Path, track: BurnTrackMode) -> PathBuf {
@@ -610,6 +564,113 @@ impl State {
                 },
             );
             match result {
+                Ok(out) => {
+                    let _ = tx.send(BgMessage::BurnDone(out));
+                }
+                Err(e) => {
+                    let _ = tx.send(BgMessage::BurnFailed(format!("{e:#}")));
+                }
+            }
+            notify();
+        });
+    }
+
+    /// Returns true if the last rendered video is an ephemeral 10s preview clip inside Tier 3 cache.
+    pub fn has_ephemeral_test_clip(&self) -> bool {
+        let previews_dir = cinesub_core::storage::previews_dir();
+        self.last_rendered_video
+            .as_ref()
+            .is_some_and(|p| p.is_file() && p.starts_with(&previews_dir))
+    }
+
+    /// Permanently saves the ephemeral 10s test clip to a user-chosen path via native Save dialog.
+    pub fn save_last_test_clip_as(&mut self) {
+        let Some(src) = self.last_rendered_video.clone().filter(|p| p.is_file()) else {
+            self.toast = Some("Render a 10s Test Clip first.".into());
+            return;
+        };
+        let default_name = src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("test_clip_10s.mp4");
+        let picked = save_dialog(
+            "Save 10s Preview Clip Permanently",
+            default_name,
+            &["*.mp4"],
+        );
+        if let Some(dest) = picked {
+            match std::fs::copy(&src, &dest) {
+                Ok(_) => {
+                    self.last_rendered_video = Some(dest.clone());
+                    self.toast = Some(format!("Saved clip permanently → {}", dest.display()));
+                }
+                Err(e) => {
+                    self.toast = Some(format!("Failed saving clip: {e}"));
+                }
+            }
+        }
+    }
+
+    /// Losslessly muxes Original (+ Translated if present) soft-subtitle `mov_text` tracks into MP4.
+    pub fn start_remux_mp4(&mut self) {
+        if self.is_running() {
+            return;
+        }
+        let media = PathBuf::from(self.input_path.text.trim());
+        if !media.is_file() {
+            self.toast = Some("Open a video file first.".into());
+            return;
+        }
+        if self.segments.is_empty() {
+            self.toast = Some("No subtitles loaded to mux into MP4.".into());
+            return;
+        }
+        let stem = media
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("video");
+        let default_name = format!("{stem}_softsubs.mp4");
+        let Some(out_mp4) = save_dialog(
+            "Save Multi-Track Soft-Sub MP4",
+            &default_name,
+            &["*.mp4"],
+        ) else {
+            return;
+        };
+
+        self.sync_selected_editor_to_cue();
+        let segs = self.segments.clone();
+        let wrap = self.settings.max_wrap_chars;
+        let lang_code = self.settings.target_lang.code().to_string();
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        self.burn_running = true;
+        self.burn_cancel = Some(Arc::clone(&cancel_flag));
+        self.burn_progress = None;
+        self.status = JobStatus::Running {
+            stage: "Muxing Multi-Track Soft-Sub MP4...".to_string(),
+            progress: 0.45,
+            detail: "Lossless stream-copy with mov_text subtitle track(s)".to_string(),
+        };
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        self.toast = Some("Muxing lossless multi-track soft-sub MP4...".into());
+
+        std::thread::spawn(move || {
+            let notify = || {
+                if let Ok(g) = waker.lock() {
+                    if let Some(ref w) = *g {
+                        w();
+                    }
+                }
+            };
+            match cinesub_core::edit::remux_multitrack_mp4(
+                &media,
+                &segs,
+                &out_mp4,
+                wrap,
+                &lang_code,
+            ) {
                 Ok(out) => {
                     let _ = tx.send(BgMessage::BurnDone(out));
                 }

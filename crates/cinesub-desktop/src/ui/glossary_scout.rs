@@ -257,11 +257,12 @@ pub(super) fn living_series_memory_section(s: &State, p: &Palette) -> El {
                             ),
                     )
                     .child(
-                        el().grow(0.9).min_w(0.0).child(
-                            text(if ent.urdu.is_empty() { "—" } else { &ent.urdu })
-                                .font(p.translation_font_for(p.font_body(), Some(&ent.urdu)))
-                                .color(p.info),
-                        ),
+                        el().grow(0.9).min_w(0.0).child({
+                            let target_sp = ent.target_spelling(s.settings.target_lang.code());
+                            text(if target_sp.is_empty() { "—" } else { target_sp })
+                                .font(p.translation_font_for(p.font_body(), Some(target_sp)))
+                                .color(p.info)
+                        }),
                     )
                     .child(if ent.needs_review {
                         ui::badge(p, "Verify?", BadgeVariant::Warning)

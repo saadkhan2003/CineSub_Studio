@@ -195,6 +195,96 @@ pub fn backups_dir() -> PathBuf {
     cache_dir().join("backups")
 }
 
+/// Crash & diagnostic logs directory (`Tier 3`, auto-cleaned by retention).
+pub fn logs_dir() -> PathBuf {
+    cache_dir().join("logs")
+}
+
+/// Path to the rotating panic / crash log file.
+pub fn crash_log_path() -> PathBuf {
+    logs_dir().join("crash.log")
+}
+
+/// Installs a panic hook that appends structured crash details (timestamp, OS, version,
+/// location, payload) to `crash_log_path()` before running the previous hook.
+pub fn install_crash_log_hook(app_version: &'static str) {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let log_path = crash_log_path();
+        if let Some(parent) = log_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let ts = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let loc = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "<unknown>".to_string());
+        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "<non-string panic payload>".to_string()
+        };
+        let entry = format!(
+            "[ts={ts}] CineSub Studio v{app_version} ({}/{}) PANIC at {loc}: {msg}\n",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        );
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+        {
+            use std::io::Write;
+            let _ = f.write_all(entry.as_bytes());
+        }
+        prev(info);
+    }));
+}
+
+/// Builds a concise, privacy-safe diagnostics report (OS, version, storage tiers, recent crash tail).
+pub fn build_diagnostics_summary(app_version: &str, gpu_name: &str, workspace_models: Option<&Path>) -> String {
+    let usage = inspect_storage_usage(workspace_models);
+    let mut out = format!(
+        "CineSub Studio Diagnostics\n\
+         Version: {app_version}\n\
+         Platform: {} ({})\n\
+         GPU: {gpu_name}\n\
+         Config Dir: {}\n\
+         Data Dir: {}\n\
+         Cache Dir: {}\n\
+         Storage: {} total ({} cleanable · {} saved projects · {} unsaved drafts)\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        config_dir().display(),
+        data_dir().display(),
+        cache_dir().display(),
+        format_bytes(usage.total_bytes()),
+        format_bytes(usage.cleanable_bytes()),
+        usage.saved_projects.files,
+        usage.unsaved_drafts.files,
+    );
+    let crash_p = crash_log_path();
+    if let Ok(raw) = std::fs::read_to_string(&crash_p) {
+        let tail: Vec<&str> = raw.lines().rev().take(8).collect();
+        if !tail.is_empty() {
+            out.push_str("\nRecent Crash Log Entries:\n");
+            for line in tail.into_iter().rev() {
+                out.push_str("  ");
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    } else {
+        out.push_str("\nCrash Log: clean (no recorded panics)\n");
+    }
+    out
+}
+
 /// Ephemeral preview outputs (`test10s_*.mp4`, `live_preview.ass`, 1:1 previews, `Tier 3`).
 /// Wiped automatically on startup and graceful exit unless the user explicitly exports/saves.
 pub fn previews_dir() -> PathBuf {
@@ -343,7 +433,7 @@ pub fn cleanup_startup_orphans(clean_previews: bool) -> CleanupResult {
             let name_s = name.to_string_lossy();
             if let Some(pid_str) = name_s.strip_prefix("run_") {
                 if let Ok(pid) = pid_str.parse::<u32>() {
-                    if pid == my_pid || is_pid_alive(pid) {
+                    if pid == my_pid || is_pid_alive(pid, &path) {
                         continue;
                     }
                     res.merge(remove_path_counted(&path));
@@ -404,6 +494,7 @@ pub fn run_retention_cleanup(policy: &CleanupPolicy) -> CleanupResult {
         res.merge(prune_dir_older_than(&drafts_dir(), max_age));
         res.merge(prune_dir_older_than(&thumbs_dir(), max_age));
         res.merge(prune_dir_older_than(&backups_dir(), max_age));
+        res.merge(prune_dir_older_than(&logs_dir(), max_age));
     }
 
     if policy.prune_missing_video_drafts {
@@ -590,15 +681,18 @@ fn remove_path_counted(path: &Path) -> CleanupResult {
     res
 }
 
-fn is_pid_alive(pid: u32) -> bool {
+fn is_pid_alive(pid: u32, dir_path: &Path) -> bool {
     #[cfg(target_os = "linux")]
     {
+        let _ = dir_path;
         Path::new(&format!("/proc/{pid}")).exists()
     }
     #[cfg(not(target_os = "linux"))]
     {
         let _ = pid;
-        false
+        // On Windows/macOS, treat scratch folders modified within the last 2 hours as active
+        // so concurrent CineSub Studio instances never delete each other's in-flight scratch.
+        !is_older_than(dir_path, Duration::from_secs(7_200))
     }
 }
 
@@ -640,5 +734,14 @@ mod tests {
         assert_eq!(RetentionDays::Days30.days(), Some(30));
         assert_eq!(RetentionDays::Never.days(), None);
         assert!(RetentionDays::Never.duration().is_none());
+    }
+
+    #[test]
+    fn diagnostics_summary_contains_version_and_tiers() {
+        let diag = build_diagnostics_summary("1.2.0", "Vulkan Test GPU", None);
+        assert!(diag.contains("CineSub Studio Diagnostics"));
+        assert!(diag.contains("Version: 1.2.0"));
+        assert!(diag.contains("GPU: Vulkan Test GPU"));
+        assert!(diag.contains("Storage:"));
     }
 }

@@ -282,6 +282,16 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                         .on_press(|s: &mut State| s.bulk_set_music_selected(false)),
                 )
                 .child(
+                    ui::button_sm(p, "blk-tag-m", "(M)", BtnVariant::Outline)
+                        .help("Tag all selected cues as Male speaker")
+                        .on_press(|s: &mut State| s.bulk_tag_gender_selected('M')),
+                )
+                .child(
+                    ui::button_sm(p, "blk-tag-f", "(F)", BtnVariant::Outline)
+                        .help("Tag all selected cues as Female speaker")
+                        .on_press(|s: &mut State| s.bulk_tag_gender_selected('F')),
+                )
+                .child(
                     ui::button_sm(p, "blk-del", "Delete", BtnVariant::Destructive)
                         .on_press(|s: &mut State| s.bulk_delete_selected()),
                 )

@@ -610,6 +610,25 @@ fn storage_cleanup_card(s: &State, p: &Palette, pad: f32) -> El {
                 )
                 .child(spacer())
                 .child(
+                    ui::button_sm(p, "st-copy-diag", "Copy Diagnostics", BtnVariant::Outline)
+                        .help("Copy OS, GPU, storage & crash-log summary to clipboard for support")
+                        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+                            let gpu = s
+                                .sys_info
+                                .gpus
+                                .first()
+                                .map(|g| g.name.as_str())
+                                .unwrap_or("CPU");
+                            let report = cinesub_core::storage::build_diagnostics_summary(
+                                env!("CARGO_PKG_VERSION"),
+                                gpu,
+                                Some(&s.project_root.join("models")),
+                            );
+                            tx.copy(report);
+                            s.toast = Some("Copied diagnostics report to clipboard.".to_string());
+                        }),
+                )
+                .child(
                     ui::button_sm(p, "st-open-data", "Open Data Folder", BtnVariant::Ghost)
                         .on_press(|s: &mut State| {
                             let d = cinesub_core::platform::data_dir();

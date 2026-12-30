@@ -691,6 +691,7 @@ fn scene_sidebar_drawer(s: &mut State) {
 }
 
 fn main() {
+    cinesub_core::storage::install_crash_log_hook(env!("CARGO_PKG_VERSION"));
     rune::set_app_id("cinesub-studio");
     rune::App::new(AppSpec::<State> {
         scenes: &[
@@ -755,6 +756,14 @@ fn main() {
         ..AppSpec::new("CineSub Studio", (1380.0, 840.0), State::new, view)
     })
     .maximized(true)
+    .on_close_request(|s, _tx| {
+        if s.has_unsaved_changes() {
+            s.close_confirm_open = true;
+            rune::CloseResponse::Defer
+        } else {
+            rune::CloseResponse::Close
+        }
+    })
     .on_window_event(|s, event, _| {
         let held = match event {
             rune::WindowEvent::ModifiersChanged(mods) => mods.ctrl,

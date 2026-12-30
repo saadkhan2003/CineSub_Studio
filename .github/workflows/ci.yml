@@ -1,0 +1,47 @@
+name: CI (Build & Workspace Tests)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  GGML_NATIVE: "OFF"
+  GGML_SSE42: "ON"
+  GGML_AVX: "OFF"
+  GGML_AVX2: "OFF"
+  GGML_BMI2: "OFF"
+  GGML_FMA: "OFF"
+  GGML_F16C: "OFF"
+
+jobs:
+  check-and-test-linux:
+    name: Linux x86_64 · Build & Test Workspace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-ci-release
+      - name: Install native Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake pkg-config clang libclang-dev lld \
+            libvulkan-dev glslc glslang-tools libass-dev libasound2-dev \
+            libxkbcommon-dev libwayland-dev libgtk-3-dev \
+            libssl-dev ffmpeg
+      - name: Build workspace (release, zero warnings)
+        run: cargo build --release --workspace
+      - name: Run full workspace unit tests
+        run: cargo test --release --workspace

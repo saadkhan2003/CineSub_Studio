@@ -104,28 +104,86 @@ fn parse_custom_glossary_pairs(custom_glossary: &str) -> Vec<(String, String)> {
     pairs
 }
 
-/// Checks if an Urdu subtitle contains unintended Latin/Turkish/English words or Devanagari Hindi.
-fn find_foreign_leak_in_urdu(tr: &str) -> Option<String> {
-    // Check Devanagari (Hindi) Unicode range U+0900..=U+097F
-    if tr.chars().any(|c| ('\u{0900}'..='\u{097F}').contains(&c)) {
-        return Some("Devanagari/Hindi script detected".to_string());
+/// Normalizes Arabic script punctuation (`?` -> `؟`, `,` -> `،`, `;` -> `؛`) & trims stray spaces.
+fn normalize_arabic_punctuation(raw: &str) -> String {
+    raw.replace('?', "؟")
+        .replace(',', "،")
+        .replace(';', "؛")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Checks if a non-Latin target script (Arabic, Hindi, Japanese, Korean, Chinese, Russian)
+/// contains unintended leftover Latin words (e.g. untranslated source fragments).
+fn find_foreign_leak_for_lang(tr: &str, target_lang: TargetLanguage) -> Option<String> {
+    match target_lang {
+        TargetLanguage::Urdu => find_foreign_leak_in_urdu(tr),
+        TargetLanguage::Arabic => {
+            if tr.chars().any(|c| ('\u{0900}'..='\u{097F}').contains(&c)) {
+                return Some("Unexpected Devanagari script in Arabic cue".to_string());
+            }
+            find_leftover_latin_word(tr)
+        }
+        TargetLanguage::Hindi => {
+            if tr.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+                return Some("Unexpected Arabic/Urdu script in Hindi cue".to_string());
+            }
+            find_leftover_latin_word(tr)
+        }
+        TargetLanguage::Japanese
+        | TargetLanguage::Korean
+        | TargetLanguage::ChineseSimplified
+        | TargetLanguage::ChineseTraditional
+        | TargetLanguage::Russian => {
+            // Flag cues with 3+ consecutive Latin words (likely untranslated source line)
+            let latin_words = tr
+                .split_whitespace()
+                .filter(|w| {
+                    let c = w.trim_matches(|ch: char| !ch.is_alphabetic());
+                    c.len() >= 3 && c.chars().all(|ch| ch.is_ascii_alphabetic())
+                })
+                .count();
+            if latin_words >= 3 {
+                Some(format!("Untranslated Latin phrase ({latin_words} words)"))
+            } else {
+                None
+            }
+        }
+        _ => None,
     }
-    // Check leftover Latin words (ignore short tags/channel codes like TRT, HD, TV, 1, [M])
+}
+
+fn find_leftover_latin_word(tr: &str) -> Option<String> {
     for raw_word in tr.split_whitespace() {
         let clean = raw_word.trim_matches(|c: char| !c.is_alphabetic());
         if clean.len() < 3 {
             continue;
         }
-        let is_latin = clean.chars().all(|c| c.is_ascii_alphabetic() || "çğıöşüÇĞİÖŞÜâîûÂÎÛ".contains(c));
+        let is_latin = clean
+            .chars()
+            .all(|c| c.is_ascii_alphabetic() || "çğıöşüÇĞİÖŞÜâîûÂÎÛ".contains(c));
         if is_latin {
             let up = clean.to_ascii_uppercase();
-            if matches!(up.as_str(), "TRT" | "ATV" | "FOX" | "NOW" | "VIP" | "HD" | "UHD") {
+            if matches!(
+                up.as_str(),
+                "TRT" | "ATV" | "FOX" | "NOW" | "VIP" | "HD" | "UHD" | "FBI" | "CIA" | "DNA" | "USA" | "CEO"
+            ) {
                 continue;
             }
             return Some(format!("Leftover Latin word \"{clean}\""));
         }
     }
     None
+}
+
+/// Checks if an Urdu subtitle contains unintended Latin/Turkish/English words or Devanagari Hindi.
+fn find_foreign_leak_in_urdu(tr: &str) -> Option<String> {
+    // Check Devanagari (Hindi) Unicode range U+0900..=U+097F
+    if tr.chars().any(|c| ('\u{0900}'..='\u{097F}').contains(&c)) {
+        return Some("Devanagari/Hindi script detected".to_string());
+    }
+    find_leftover_latin_word(tr)
 }
 
 /// Known Ottoman Turkish → Urdu canonical spelling checks (bad variant -> canonical Urdu).
@@ -216,21 +274,55 @@ pub fn audit_episode_consistency_with_memory(
             }
         }
 
-        if !tr.is_empty() && is_urdu {
-            // 3. Urdu Nastaleeq script & orthography check
-            let normalized = normalize_urdu_subtitle(tr);
-            if normalized != tr {
+        if !tr.is_empty() {
+            if is_urdu {
+                // 3. Urdu Nastaleeq script & orthography check
+                let normalized = normalize_urdu_subtitle(tr);
+                if normalized != tr {
+                    rep.urdu_script_count += 1;
+                    rep.issues.push(AuditIssue {
+                        cue_index: seg.index,
+                        kind: AuditIssueKind::UrduScript,
+                        message: "Non-standard Urdu script/punctuation (ك/ي/./?)".to_string(),
+                        auto_fixable: true,
+                    });
+                }
+                // 5. Known Urdu spelling drift check
+                for &(bad, good) in URDU_DRIFT_FIXES {
+                    if tr.contains(bad) {
+                        rep.glossary_drift_count += 1;
+                        rep.issues.push(AuditIssue {
+                            cue_index: seg.index,
+                            kind: AuditIssueKind::GlossaryDrift,
+                            message: format!("Spelling drift: \"{bad}\" → \"{good}\""),
+                            auto_fixable: true,
+                        });
+                        break;
+                    }
+                }
+            } else if target_lang == TargetLanguage::Arabic {
+                let normalized = normalize_arabic_punctuation(tr);
+                if normalized != tr {
+                    rep.urdu_script_count += 1;
+                    rep.issues.push(AuditIssue {
+                        cue_index: seg.index,
+                        kind: AuditIssueKind::UrduScript,
+                        message: "Non-standard Arabic punctuation (?/,/;)".to_string(),
+                        auto_fixable: true,
+                    });
+                }
+            } else if tr.contains("  ") {
                 rep.urdu_script_count += 1;
                 rep.issues.push(AuditIssue {
                     cue_index: seg.index,
                     kind: AuditIssueKind::UrduScript,
-                    message: "Non-standard Urdu script/punctuation (ك/ي/./?)".to_string(),
+                    message: "Double whitespace in subtitle cue".to_string(),
                     auto_fixable: true,
                 });
             }
 
-            // 4. Foreign / Latin / Hindi leak check
-            if let Some(leak_msg) = find_foreign_leak_in_urdu(tr) {
+            // 4. Global Foreign / Script leak check across Urdu, Arabic, Hindi, CJK & Russian
+            if let Some(leak_msg) = find_foreign_leak_for_lang(tr, target_lang) {
                 rep.foreign_leak_count += 1;
                 rep.issues.push(AuditIssue {
                     cue_index: seg.index,
@@ -238,20 +330,6 @@ pub fn audit_episode_consistency_with_memory(
                     message: leak_msg,
                     auto_fixable: false,
                 });
-            }
-
-            // 5. Known Urdu spelling drift check
-            for &(bad, good) in URDU_DRIFT_FIXES {
-                if tr.contains(bad) {
-                    rep.glossary_drift_count += 1;
-                    rep.issues.push(AuditIssue {
-                        cue_index: seg.index,
-                        kind: AuditIssueKind::GlossaryDrift,
-                        message: format!("Spelling drift: \"{bad}\" → \"{good}\""),
-                        auto_fixable: true,
-                    });
-                    break;
-                }
             }
         }
 
@@ -320,11 +398,11 @@ pub fn auto_fix_episode_consistency(
             }
         }
 
-        // 2. Urdu Nastaleeq script + spelling drift repair
-        if is_urdu {
-            if let Some(ref mut tr) = seg.translation {
-                let mut cur = tr.trim().to_string();
-                if !cur.is_empty() {
+        // 2. Global Script & Punctuation Repair (Urdu, Arabic, and universal whitespace)
+        if let Some(ref mut tr) = seg.translation {
+            let mut cur = tr.trim().to_string();
+            if !cur.is_empty() {
+                if is_urdu {
                     let mut drifted = false;
                     for &(bad, good) in URDU_DRIFT_FIXES {
                         if cur.contains(bad) {
@@ -343,6 +421,18 @@ pub fn auto_fix_episode_consistency(
                         *tr = norm;
                     } else if drifted {
                         *tr = cur;
+                    }
+                } else if target_lang == TargetLanguage::Arabic {
+                    let norm = normalize_arabic_punctuation(&cur);
+                    if norm != *tr {
+                        sum.urdu_script_fixed += 1;
+                        *tr = norm;
+                    }
+                } else if cur.contains("  ") {
+                    let norm = cur.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if norm != *tr {
+                        sum.urdu_script_fixed += 1;
+                        *tr = norm;
                     }
                 }
             }
@@ -403,5 +493,69 @@ mod tests {
         assert!(segs[0].translation.as_deref().unwrap().ends_with('۔'));
         assert!(segs[1].text.contains('♪'));
         assert!(segs[1].translation.as_deref().unwrap().contains('♪'));
+    }
+
+    #[test]
+    fn test_global_multilang_audit_and_autofix() {
+        // Arabic punctuation normalization + Latin leak detection
+        let mut ar_segs = vec![
+            TranscriptSegment {
+                index: 1,
+                start_ms: 0,
+                end_ms: 2500,
+                text: "Hello, how are you?".to_string(),
+                translation: Some("مرحبا, كيف حالك?".to_string()),
+                actor: None,
+                is_music: false,
+                no_speech_prob: 0.01,
+            },
+            TranscriptSegment {
+                index: 2,
+                start_ms: 2600,
+                end_ms: 5000,
+                text: "The detective left.".to_string(),
+                translation: Some("غادر detective مبكرا".to_string()),
+                actor: None,
+                is_music: false,
+                no_speech_prob: 0.01,
+            },
+        ];
+        let ar_rep = audit_episode_consistency(&ar_segs, TargetLanguage::Arabic, "");
+        assert!(ar_rep.urdu_script_count >= 1, "expected Arabic punctuation issue");
+        assert!(ar_rep.foreign_leak_count >= 1, "expected Latin leak in Arabic");
+        let ar_fix = auto_fix_episode_consistency(&mut ar_segs, TargetLanguage::Arabic);
+        assert!(ar_fix.urdu_script_fixed >= 1);
+        assert_eq!(ar_segs[0].translation.as_deref(), Some("مرحبا، كيف حالك؟"));
+
+        // Hindi foreign-script leak detection
+        let hi_segs = vec![TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 2500,
+            text: "Wait for me.".to_string(),
+            translation: Some("मेरे लिए wait करो।".to_string()),
+            actor: None,
+            is_music: false,
+            no_speech_prob: 0.01,
+        }];
+        let hi_rep = audit_episode_consistency(&hi_segs, TargetLanguage::Hindi, "");
+        assert!(hi_rep.foreign_leak_count >= 1, "expected Latin leak in Hindi");
+
+        // Universal English double-whitespace cleanup
+        let mut en_segs = vec![TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 2500,
+            text: "Bonjour tout le monde.".to_string(),
+            translation: Some("Hello   everyone  here.".to_string()),
+            actor: None,
+            is_music: false,
+            no_speech_prob: 0.01,
+        }];
+        let en_rep = audit_episode_consistency(&en_segs, TargetLanguage::English, "");
+        assert!(en_rep.urdu_script_count >= 1, "expected double-space issue");
+        let en_fix = auto_fix_episode_consistency(&mut en_segs, TargetLanguage::English);
+        assert!(en_fix.urdu_script_fixed >= 1);
+        assert_eq!(en_segs[0].translation.as_deref(), Some("Hello everyone here."));
     }
 }

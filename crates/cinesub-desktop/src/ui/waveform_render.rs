@@ -44,6 +44,7 @@ struct WaveformCacheKey {
     drag_sel: Option<(i64, i64)>,
     music_sig: u64,
     spectrogram: bool,
+    shot_cuts_len: usize,
 }
 
 #[derive(PartialEq)]
@@ -129,6 +130,7 @@ pub(super) fn cached_waveform_pixels(
         drag_sel,
         music_sig,
         spectrogram: s.waveform_spectrogram,
+        shot_cuts_len: s.shot_changes_ms.len(),
     };
 
     WF_CACHE.with(|cell| {
@@ -352,6 +354,36 @@ fn render_waveform_pixels(
             }
             if y_bot + 1 < h {
                 blend_px(&mut buf, ((y_bot + 1) * w + x) * 4, crest_c.0, crest_c.1, crest_c.2, tip_a);
+            }
+        }
+    }
+
+    // Draw detected Scene / Shot-Cut vertical markers (crisp amber dashed lines + top diamond pip)
+    if !s.shot_changes_ms.is_empty() {
+        let (cr, cg, cb) = if is_light { (217, 119, 6) } else { (251, 191, 36) };
+        for &cut_ms in &s.shot_changes_ms {
+            let cut_s = cut_ms as f64 / 1000.0;
+            if cut_s < view_start_s || cut_s > view_end_s {
+                continue;
+            }
+            let cx = (((cut_s - view_start_s) / view_span_s) * w as f64).round() as usize;
+            if cx >= w {
+                continue;
+            }
+            // Top diamond marker (6px tall)
+            for dy in 0..6usize.min(h) {
+                let half = (5 - dy) / 2;
+                let x0 = cx.saturating_sub(half);
+                let x1 = (cx + half).min(w - 1);
+                for px_x in x0..=x1 {
+                    blend_px(&mut buf, (dy * w + px_x) * 4, cr, cg, cb, 225);
+                }
+            }
+            // Crisp vertical dashed line across waveform height
+            for y in 6..h {
+                if (y / 4) % 2 == 0 {
+                    blend_px(&mut buf, (y * w + cx) * 4, cr, cg, cb, 130);
+                }
             }
         }
     }

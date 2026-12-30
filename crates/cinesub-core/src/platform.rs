@@ -175,7 +175,19 @@ pub fn notify(title: &str, body: &str) {
     }
     #[cfg(target_os = "windows")]
     {
-        let _ = (title, body);
+        // Native Windows Toast notification via PowerShell WinRT (non-blocking, silent on failure)
+        let t = title.replace('\'', "''").replace('<', "").replace('>', "");
+        let b = body.replace('\'', "''").replace('<', "").replace('>', "");
+        let script = format!(
+            "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+             $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); \
+             $xml.GetElementsByTagName('text')[0].AppendChild($xml.CreateTextNode('{t}')) | Out-Null; \
+             $xml.GetElementsByTagName('text')[1].AppendChild($xml.CreateTextNode('{b}')) | Out-Null; \
+             [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('CineSub Studio').Show([Windows.UI.Notifications.ToastNotification]::new($xml))"
+        );
+        let _ = Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .spawn();
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {

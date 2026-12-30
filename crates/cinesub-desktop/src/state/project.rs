@@ -343,7 +343,6 @@ impl State {
         self.settings.logo = LogoOverlayConfig::default();
         self.settings.extra_logos.clear();
         self.settings.blur_masks.clear();
-        self.selected_blur_mask_id = None;
         self.settings.ass_style = AppSettings::default_subtitle_style(self.settings.target_lang);
         self.settings.burn_track_mode = BurnTrackMode::OriginalOnly;
         self.settings.burn_external_sub_path.clear();
@@ -365,7 +364,6 @@ impl State {
             self.settings.logo = proj.logo;
             self.settings.extra_logos = proj.extra_logos;
             self.settings.blur_masks = proj.blur_masks;
-            self.selected_blur_mask_id = self.settings.blur_masks.first().map(|m| m.id);
             self.settings.ass_style = proj.ass_style;
             self.settings.burn_track_mode = proj.burn_track_mode;
             self.settings.burn_external_sub_path = proj.burn_external_sub_path;
@@ -394,7 +392,6 @@ impl State {
         self.sync_logo_inputs_from_settings();
         self.cache_all_extra_logo_pixels();
         self.reload_series_memory();
-        self.sync_blur_inputs_from_selected();
         self.sync_ass_inputs_from_settings();
         self.refresh_recent_projects();
         self.load_media_player(path);
@@ -548,64 +545,6 @@ impl State {
         if self.settings.logo.end_sec != en_opt {
             self.settings.logo.end_sec = en_opt;
             self.settings_dirty = true; changed = true;
-        }
-        // Sync selected Blur/Glass Mask numeric/text inputs
-        if let Some(sel_id) = self.selected_blur_mask_id {
-            let (vw, vh) = self.video_size;
-            let lbl = self.blur_label_input.text.trim().to_string();
-            let bx = self.blur_x_input.text.trim().parse::<i32>().ok();
-            let by = self.blur_y_input.text.trim().parse::<i32>().ok();
-            let bw = self.blur_w_input.text.trim().parse::<u32>().ok();
-            let bh = self.blur_h_input.text.trim().parse::<u32>().ok();
-            let bhex = self.blur_tint_hex_input.text.trim().to_string();
-            let bst = self.blur_start_input.text.trim().parse::<f64>().ok().filter(|v| *v >= 0.0);
-            let ben = self.blur_end_input.text.trim().parse::<f64>().ok().filter(|v| *v > 0.0);
-            if let Some(m) = self.settings.blur_masks.iter_mut().find(|m| m.id == sel_id) {
-                if !lbl.is_empty() && m.label != lbl {
-                    m.label = lbl;
-                    self.settings_dirty = true; changed = true;
-                }
-                if let Some(x) = bx {
-                    let xc = x.clamp(0, vw.saturating_sub(16) as i32);
-                    if m.x_px != xc {
-                        m.x_px = xc;
-                        self.settings_dirty = true; changed = true;
-                    }
-                }
-                if let Some(y) = by {
-                    let yc = y.clamp(0, vh.saturating_sub(16) as i32);
-                    if m.y_px != yc {
-                        m.y_px = yc;
-                        self.settings_dirty = true; changed = true;
-                    }
-                }
-                if let Some(w) = bw {
-                    let wc = w.clamp(16, vw.max(64));
-                    if m.width_px != wc {
-                        m.width_px = wc;
-                        self.settings_dirty = true; changed = true;
-                    }
-                }
-                if let Some(h) = bh {
-                    let hc = h.clamp(16, vh.max(64));
-                    if m.height_px != hc {
-                        m.height_px = hc;
-                        self.settings_dirty = true; changed = true;
-                    }
-                }
-                if bhex.trim_start_matches('#').len() == 6 && m.tint_hex != bhex {
-                    m.tint_hex = if bhex.starts_with('#') { bhex } else { format!("#{bhex}") };
-                    self.settings_dirty = true; changed = true;
-                }
-                if m.start_sec != bst {
-                    m.start_sec = bst;
-                    self.settings_dirty = true; changed = true;
-                }
-                if m.end_sec != ben {
-                    m.end_sec = ben;
-                    self.settings_dirty = true; changed = true;
-                }
-            }
         }
         let paths_changed = self.settings.whisper_model_path != wm
             || self.settings.vad_model_path != vm

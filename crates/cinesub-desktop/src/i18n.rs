@@ -182,6 +182,108 @@ pub fn t(locale: UiLocale, key: &'static str) -> &'static str {
         (UiLocale::French, "btn.save") => "Enregistrer",
         (_, "btn.save") => "Save",
 
+        (UiLocale::Urdu, "btn.save_changes") => "تبدیلیاں محفوظ کریں",
+        (UiLocale::Arabic, "btn.save_changes") => "حفظ التغييرات",
+        (UiLocale::Spanish, "btn.save_changes") => "Guardar cambios",
+        (UiLocale::Turkish, "btn.save_changes") => "Değişiklikleri Kaydet",
+        (UiLocale::French, "btn.save_changes") => "Enregistrer",
+        (_, "btn.save_changes") => "Save Changes",
+
+        (UiLocale::Urdu, "btn.discard") => "منسوخ کریں",
+        (UiLocale::Arabic, "btn.discard") => "تجاهل",
+        (UiLocale::Spanish, "btn.discard") => "Descartar",
+        (UiLocale::Turkish, "btn.discard") => "Vazgeç",
+        (UiLocale::French, "btn.discard") => "Ignorer",
+        (_, "btn.discard") => "Discard",
+
+        (UiLocale::Urdu, "btn.cancel") => "منسوخ",
+        (UiLocale::Arabic, "btn.cancel") => "إلغاء",
+        (UiLocale::Spanish, "btn.cancel") => "Cancelar",
+        (UiLocale::Turkish, "btn.cancel") => "İptal",
+        (UiLocale::French, "btn.cancel") => "Annuler",
+        (_, "btn.cancel") => "Cancel",
+
+        (UiLocale::Urdu, "btn.save_close") => "محفوظ کر کے بند کریں",
+        (UiLocale::Arabic, "btn.save_close") => "حفظ وإغلاق",
+        (UiLocale::Spanish, "btn.save_close") => "Guardar y cerrar",
+        (UiLocale::Turkish, "btn.save_close") => "Kaydet ve Kapat",
+        (UiLocale::French, "btn.save_close") => "Enregistrer et quitter",
+        (_, "btn.save_close") => "Save & Close",
+
+        (UiLocale::Urdu, "btn.discard_close") => "بغیر محفوظ بند کریں",
+        (UiLocale::Arabic, "btn.discard_close") => "تجاهل وإغلاق",
+        (UiLocale::Spanish, "btn.discard_close") => "Descartar y cerrar",
+        (UiLocale::Turkish, "btn.discard_close") => "Kaydetmeden Kapat",
+        (UiLocale::French, "btn.discard_close") => "Quitter sans enregistrer",
+        (_, "btn.discard_close") => "Discard & Close",
+
+        (UiLocale::Urdu, "btn.media") => "میڈیا",
+        (UiLocale::Arabic, "btn.media") => "وسائط",
+        (UiLocale::Spanish, "btn.media") => "Medios",
+        (UiLocale::Turkish, "btn.media") => "Medya",
+        (UiLocale::French, "btn.media") => "Média",
+        (_, "btn.media") => "Media",
+
+        (UiLocale::Urdu, "btn.subs") => "سب ٹائٹلز",
+        (UiLocale::Arabic, "btn.subs") => "ترجمات",
+        (UiLocale::Spanish, "btn.subs") => "Subtítulos",
+        (UiLocale::Turkish, "btn.subs") => "Altyazı",
+        (UiLocale::French, "btn.subs") => "Sous-titres",
+        (_, "btn.subs") => "Subs",
+
+        (UiLocale::Urdu, "badge.unsaved") => "غیر محفوظ",
+        (UiLocale::Arabic, "badge.unsaved") => "غير محفوظ",
+        (UiLocale::Spanish, "badge.unsaved") => "Sin guardar",
+        (UiLocale::Turkish, "badge.unsaved") => "Kaydedilmedi",
+        (UiLocale::French, "badge.unsaved") => "Non enregistré",
+        (_, "badge.unsaved") => "Unsaved",
+
+        (UiLocale::Urdu, "dlg.unsaved.title") => "غیر محفوظ تبدیلیاں",
+        (UiLocale::Arabic, "dlg.unsaved.title") => "تغييرات غير محفوظة",
+        (UiLocale::Spanish, "dlg.unsaved.title") => "Cambios sin guardar",
+        (UiLocale::Turkish, "dlg.unsaved.title") => "Kaydedilmemiş Değişiklikler",
+        (UiLocale::French, "dlg.unsaved.title") => "Modifications non enregistrées",
+        (_, "dlg.unsaved.title") => "Unsaved Changes",
+
+        (UiLocale::Urdu, "status.shortcuts") => "شارٹ کٹس",
+        (UiLocale::Arabic, "status.shortcuts") => "الاختصارات",
+        (UiLocale::Spanish, "status.shortcuts") => "Atajos",
+        (UiLocale::Turkish, "status.shortcuts") => "Kısayollar",
+        (UiLocale::French, "status.shortcuts") => "Raccourcis",
+        (_, "status.shortcuts") => "Shortcuts",
+
+        (UiLocale::Urdu, "status.tour") => "رہنمائی",
+        (UiLocale::Arabic, "status.tour") => "جولة",
+        (UiLocale::Spanish, "status.tour") => "Guía",
+        (UiLocale::Turkish, "status.tour") => "Tur",
+        (UiLocale::French, "status.tour") => "Visite",
+        (_, "status.tour") => "Tour",
+
+        (UiLocale::Urdu, "hdr.settings") => "اسٹوڈیو سیٹنگز",
+        (UiLocale::Arabic, "hdr.settings") => "إعدادات الاستوديو",
+        (UiLocale::Spanish, "hdr.settings") => "Ajustes de Studio",
+        (UiLocale::Turkish, "hdr.settings") => "Stüdyo Ayarları",
+        (UiLocale::French, "hdr.settings") => "Paramètres du Studio",
+        (_, "hdr.settings") => "Studio Settings",
+
         _ => key,
+    }
+}
+
+pub fn page_title(locale: UiLocale, page: crate::state::NavPage) -> &'static str {
+    use crate::state::NavPage;
+    match page {
+        NavPage::Dashboard => t(locale, "nav.dashboard"),
+        NavPage::Studio => t(locale, "nav.studio"),
+        NavPage::BatchQueue => t(locale, "nav.batch"),
+        NavPage::AssaDesigner => t(locale, "nav.assa"),
+        NavPage::ExportBurn => t(locale, "nav.export"),
+        NavPage::SyncTiming => t(locale, "nav.sync"),
+        NavPage::EditQc => t(locale, "nav.qc"),
+        NavPage::CompareMerge => t(locale, "nav.compare"),
+        NavPage::Translator => t(locale, "nav.translator"),
+        NavPage::Glossaries => t(locale, "nav.glossaries"),
+        NavPage::Downloads => t(locale, "nav.downloads"),
+        NavPage::Settings => t(locale, "nav.settings"),
     }
 }

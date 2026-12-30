@@ -43,15 +43,23 @@ pub fn resolve_entities_with_grounding(
 
     let mut provider = prepare_provider(cfg)?;
 
+    let target_name = cfg.target.display_name();
+    let target_code = cfg.target.code();
+    let target_col_rule = if target_code == "ur" {
+        "TARGET: authentic Pakistani Urdu Nastaleeq spelling (proper ک/ی/ے, ZERO Devanagari, ZERO Latin)".to_string()
+    } else {
+        format!("TARGET: exact natural canonical spelling/transliteration in {target_name}")
+    };
+
     let system_prompt = format!(
         "You are a film & TV localization specialist for \"{series_name}\".\n\
-         Analyze candidate unknown names, places, forts, titles, or Whisper ASR misspellings from a new episode.\n\
+         Analyze candidate unknown names, places, titles, or Whisper ASR misspellings from a new episode.\n\
          For EACH candidate, output EXACTLY ONE pipe-delimited line (no headers, no markdown, no extra commentary):\n\
-         RAW|KIND|CANONICAL_TR|URDU|ENGLISH|GENDER|NOTE\n\
+         RAW|KIND|CANONICAL_SRC|TARGET|ENGLISH|GENDER|NOTE\n\
          Rules:\n\
          - KIND must be one of: Person, Place, Title, Term, AsrTypo\n\
-         - CANONICAL_TR: exact authentic original spelling (use any [Web Grounding] or Synopsis spelling; fix Whisper ASR typos!)\n\
-         - URDU: authentic Pakistani Urdu Nastaleeq spelling (proper ک/ی/ے, ZERO Devanagari, ZERO Latin)\n\
+         - CANONICAL_SRC: exact authentic original spelling (use any [Web Grounding] or Synopsis spelling; fix Whisper ASR typos!)\n\
+         - {target_col_rule}\n\
          - ENGLISH: clean standard English transliteration\n\
          - GENDER: M (male person), F (female person), or - (place/title/term)\n\
          - NOTE: 3–8 word context role (e.g. 'Lead detective', 'Coastal capital city', or 'Historical commander')\n\
@@ -98,7 +106,7 @@ pub fn resolve_entities_with_grounding(
         Some(&mut on_status),
     )?;
 
-    let mut results = parse_entity_scout_reply(&raw_reply, candidates);
+    let mut results = parse_entity_scout_reply_for_lang(&raw_reply, candidates, target_code);
     apply_grounding_confidence(&mut results, candidates, syn, &web_snippets);
 
     // Fallback: if LLM returned nothing parseable, still surface local heuristic candidates cleanly
@@ -117,6 +125,7 @@ pub fn resolve_entities_with_grounding(
                 },
                 urdu: String::new(),
                 english: c.raw_term.clone(),
+                translations: std::collections::BTreeMap::new(),
                 kind: c.likely_kind,
                 gender: String::new(),
                 note: c.sample_context.chars().take(64).collect(),
@@ -174,10 +183,20 @@ pub(crate) fn apply_grounding_confidence(
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn parse_entity_scout_reply(
     raw: &str,
     candidates: &[ScoutedCandidate],
 ) -> Vec<LearnedEntity> {
+    parse_entity_scout_reply_for_lang(raw, candidates, "ur")
+}
+
+pub(crate) fn parse_entity_scout_reply_for_lang(
+    raw: &str,
+    candidates: &[ScoutedCandidate],
+    target_code: &str,
+) -> Vec<LearnedEntity> {
+    let code = target_code.trim().to_ascii_lowercase();
     let mut out = Vec::new();
     for line in raw.lines() {
         let trimmed = line
@@ -198,8 +217,24 @@ pub(crate) fn parse_entity_scout_reply(
         if canon.is_empty() {
             continue;
         }
-        let urdu = normalize_urdu_subtitle(parts[3].trim_matches('"'));
+        let raw_target = parts[3].trim_matches('"');
         let english = parts[4].trim_matches('"').to_string();
+        let mut translations = std::collections::BTreeMap::new();
+        let urdu = if code == "ur" {
+            let norm = normalize_urdu_subtitle(raw_target);
+            if !norm.is_empty() {
+                translations.insert("ur".to_string(), norm.clone());
+            }
+            norm
+        } else {
+            if !raw_target.trim().is_empty() && !code.is_empty() {
+                translations.insert(code.clone(), raw_target.trim().to_string());
+            }
+            String::new()
+        };
+        if !english.trim().is_empty() {
+            translations.insert("en".to_string(), english.trim().to_string());
+        }
         let gender_raw = parts.get(5).copied().unwrap_or("").trim().to_ascii_uppercase();
         let gender = if gender_raw == "M" || gender_raw == "F" {
             gender_raw
@@ -227,6 +262,7 @@ pub(crate) fn parse_entity_scout_reply(
             aliases_tr,
             urdu,
             english,
+            translations,
             kind,
             gender,
             note,
@@ -287,5 +323,22 @@ RAW|KIND|CANONICAL_TR|URDU|ENGLISH|GENDER|NOTE
             "expected Arabic kaf/yeh to normalize to Urdu Nastaleeq: {}",
             parsed[1].urdu
         );
+    }
+
+    #[test]
+    fn test_parse_entity_scout_reply_multilang() {
+        let cands = vec![ScoutedCandidate {
+            raw_term: "Kurokawa".into(),
+            occurrences: 5,
+            sample_context: "Kurokawa arrived at dawn.".into(),
+            fuzzy_match_known: None,
+            likely_kind: EntityKind::Person,
+        }];
+        let reply = "Kurokawa|Person|Kurokawa|黒川|Kurokawa|M|Lead detective";
+        let parsed = parse_entity_scout_reply_for_lang(reply, &cands, "ja");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].target_spelling("ja"), "黒川");
+        assert_eq!(parsed[0].target_spelling("en"), "Kurokawa");
+        assert_eq!(parsed[0].translations.get("ja").map(|s| s.as_str()), Some("黒川"));
     }
 }

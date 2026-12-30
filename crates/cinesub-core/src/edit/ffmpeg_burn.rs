@@ -189,7 +189,7 @@ pub fn remux_soft_subtitles_to_path(
             "-c",
             "copy",
             "-metadata:s:s:0",
-            "language=tur",
+            "language=und",
             "-disposition:s:0",
             "default",
         ])
@@ -204,6 +204,101 @@ pub fn remux_soft_subtitles_to_path(
         bail!("FFmpeg soft-sub MKV remux failed");
     }
     Ok(out_mkv.to_path_buf())
+}
+
+/// Losslessly muxes Original (+ Translated if present) subtitle tracks into a universal `.mp4`
+/// container using `mov_text` soft subtitles (zero video re-encoding; selectable in QuickTime,
+/// VLC, Apple TV, iOS, Android, and browsers).
+pub fn remux_multitrack_mp4(
+    media_path: &Path,
+    segments: &[TranscriptSegment],
+    out_mp4: &Path,
+    max_wrap_chars: usize,
+    target_lang_code: &str,
+) -> Result<PathBuf> {
+    if !media_path.exists() {
+        bail!("Media file not found: {}", media_path.display());
+    }
+    if segments.is_empty() {
+        bail!("No subtitles loaded to mux.");
+    }
+    let orig_guard = crate::storage::scratch_file("mp4mux_orig", "srt");
+    crate::subtitle::write_srt(segments, orig_guard.path(), max_wrap_chars)?;
+
+    let has_tr = segments
+        .iter()
+        .any(|s| s.translation.as_deref().is_some_and(|t| !t.trim().is_empty()));
+    let tr_guard = if has_tr {
+        let g = crate::storage::scratch_file("mp4mux_tr", "srt");
+        let tr_only: Vec<TranscriptSegment> = segments
+            .iter()
+            .map(|s| {
+                let mut c = s.clone();
+                if let Some(ref t) = s.translation {
+                    if !t.trim().is_empty() {
+                        c.text = t.clone();
+                    }
+                }
+                c
+            })
+            .collect();
+        crate::subtitle::write_srt(&tr_only, g.path(), max_wrap_chars)?;
+        Some(g)
+    } else {
+        None
+    };
+
+    let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(media_path)
+        .arg("-i")
+        .arg(orig_guard.path());
+    if let Some(ref tg) = tr_guard {
+        cmd.arg("-i").arg(tg.path());
+    }
+    cmd.args(["-map", "0:v?", "-map", "0:a?", "-map", "1:0"]);
+    if tr_guard.is_some() {
+        cmd.args(["-map", "2:0"]);
+    }
+    cmd.args([
+        "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "-movflags", "+faststart",
+        "-metadata:s:s:0", "title=Original",
+    ]);
+    if tr_guard.is_some() {
+        let iso3 = match target_lang_code {
+            "en" => "eng",
+            "es" => "spa",
+            "fr" => "fra",
+            "de" => "deu",
+            "ar" => "ara",
+            "ur" => "urd",
+            "hi" => "hin",
+            "tr" => "tur",
+            "ja" => "jpn",
+            "ko" => "kor",
+            "zh" => "zho",
+            _ => "und",
+        };
+        cmd.args([
+            "-metadata:s:s:1",
+            &format!("language={iso3}"),
+            "-metadata:s:s:1",
+            "title=Translated",
+            "-disposition:s:1",
+            "default",
+        ]);
+    } else {
+        cmd.args(["-disposition:s:0", "default"]);
+    }
+    cmd.arg(out_mp4);
+
+    let status = cmd
+        .status()
+        .context("Failed to execute ffmpeg for multi-track soft-sub MP4 muxing")?;
+    if !status.success() {
+        bail!("FFmpeg soft-sub MP4 remux failed (ensure input codecs are MP4-compatible).");
+    }
+    Ok(out_mp4.to_path_buf())
 }
 
 fn prepare_burn_ass_file(

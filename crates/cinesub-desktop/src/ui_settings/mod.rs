@@ -37,9 +37,14 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
                 .on_press(|s: &mut State| s.reset_settings()),
         )
         .child(if s.settings_dirty {
-            ui::button_sm(p, "btn-discard-settings", "Discard", BtnVariant::Ghost)
-                .help("Discard unsaved settings and reload saved config")
-                .on_press(|s: &mut State| s.discard_unsaved_settings())
+            ui::button_sm(
+                p,
+                "btn-discard-settings",
+                crate::i18n::t(s.settings.ui_locale, "btn.discard"),
+                BtnVariant::Ghost,
+            )
+            .help("Discard unsaved settings and reload saved config")
+            .on_press(|s: &mut State| s.discard_unsaved_settings())
         } else {
             el().w(0.0)
         })
@@ -47,7 +52,11 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
             ui::button(
                 p,
                 "btn-save-settings",
-                if s.settings_dirty { "Save Changes •" } else { "Save Changes" },
+                if s.settings_dirty {
+                    format!("{} •", crate::i18n::t(s.settings.ui_locale, "btn.save_changes"))
+                } else {
+                    crate::i18n::t(s.settings.ui_locale, "btn.save_changes").to_string()
+                },
                 BtnVariant::Primary,
             )
             .on_press(|s: &mut State| s.save_settings()),
@@ -130,8 +139,8 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
         .gap(12.0)
         .child(ui::page_header(
             p,
-            "Studio Settings",
-            "Customize appearance, Vulkan GPU engine, Silero VAD, Whisper, AI translation, and portable profiles.",
+            crate::i18n::t(s.settings.ui_locale, "hdr.settings"),
+            "Customize appearance, Vulkan GPU engine, Silero VAD, Whisper, AI translation, storage retention, and portable profiles.",
             Some(actions),
         ))
         .child(search_bar)

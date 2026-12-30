@@ -398,4 +398,36 @@ impl State {
         self.mark_project_unsaved();
         self.toast = Some(format!("Adopted all {n} compare diff(s) (Ctrl+Z to undo)."));
     }
+
+    /// Bulk-applies `(M)` or `(F)` gender tag to all multi-selected cues in Studio.
+    pub fn bulk_tag_gender_selected(&mut self, gender: char) {
+        if self.selected_indices.is_empty() {
+            return;
+        }
+        self.push_undo(&format!("Bulk Tag ({gender})"));
+        let suffix = format!("({gender})");
+        let mut count = 0usize;
+        for seg in &mut self.segments {
+            if !self.selected_indices.contains(&seg.index) {
+                continue;
+            }
+            let base = seg
+                .actor
+                .as_deref()
+                .unwrap_or("")
+                .trim()
+                .trim_end_matches("(M)")
+                .trim_end_matches("(F)")
+                .trim()
+                .to_string();
+            seg.actor = Some(if base.is_empty() {
+                suffix.clone()
+            } else {
+                format!("{base} {suffix}")
+            });
+            count += 1;
+        }
+        self.mark_project_unsaved();
+        self.toast = Some(format!("Tagged {count} selected cue(s) as {suffix}."));
+    }
 }

@@ -485,7 +485,14 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     .grow(0.85)
                     .help("Render a 10-second sample MP4 around the playhead in ~3 seconds to verify subtitles & logo!")
                     .on_press(|s: &mut State| s.render_10s_test_clip()),
-                ),
+                )
+                .child(if s.has_ephemeral_test_clip() {
+                    ui::button_sm(p, "eb-save-clip-as", "Save Clip As…", BtnVariant::Outline)
+                        .help("Save this temporary 10s test clip permanently before auto-cleanup")
+                        .on_press(|s: &mut State| s.save_last_test_clip_as())
+                } else {
+                    el().w(0.0)
+                }),
         )
         .child(
             row()
@@ -495,18 +502,29 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     ui::button_sm(
                         p,
                         "eb-remux-mkv",
-                        "Lossless Soft-Sub MKV",
+                        "Soft-Sub MKV",
                         if can_burn { BtnVariant::Outline } else { BtnVariant::Disabled },
                     )
                     .grow(1.0)
-                    .help("Choose a filename and folder for the soft-subtitle MKV")
+                    .help("Lossless soft-subtitle .MKV container (zero re-encoding)")
                     .on_press(|s: &mut State| s.start_remux_mkv()),
                 )
                 .child(
                     ui::button_sm(
                         p,
+                        "eb-remux-mp4",
+                        "Soft-Sub MP4",
+                        if can_burn { BtnVariant::Outline } else { BtnVariant::Disabled },
+                    )
+                    .grow(1.0)
+                    .help("Lossless multi-track soft-subtitle .MP4 (mov_text: Original + Translated)")
+                    .on_press(|s: &mut State| s.start_remux_mp4()),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
                         "eb-extract",
-                        "Extract Embedded Subs",
+                        "Extract Subs",
                         if has_media && !s.is_running() {
                             BtnVariant::Outline
                         } else {

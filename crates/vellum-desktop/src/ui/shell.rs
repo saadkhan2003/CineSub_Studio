@@ -177,16 +177,6 @@ fn top_header(s: &State, p: &Palette) -> El {
         NavPage::Settings | NavPage::Downloads | NavPage::Dashboard
     );
     let show_pipeline_chips = matches!(s.page, NavPage::Studio | NavPage::BatchQueue);
-    let show_save_actions = matches!(
-        s.page,
-        NavPage::Studio
-            | NavPage::SyncTiming
-            | NavPage::EditQc
-            | NavPage::CompareMerge
-            | NavPage::Translator
-            | NavPage::AssaDesigner
-            | NavPage::ExportBurn
-    ) && (!s.segments.is_empty() || s.dirty);
     let show_transcribe_cta = matches!(s.page, NavPage::Studio | NavPage::BatchQueue);
 
     let file_chip = row()
@@ -230,15 +220,6 @@ fn top_header(s: &State, p: &Palette) -> El {
         );
 
     let loc = s.settings.ui_locale;
-    let unsaved = s.has_unsaved_changes();
-    let save_word = crate::i18n::t(loc, "btn.save");
-    let save_label = if unsaved {
-        format!("{save_word} •")
-    } else {
-        save_word.to_string()
-    };
-    let show_global_save =
-        unsaved || show_save_actions || !matches!(s.page, NavPage::Dashboard | NavPage::Downloads);
     let start_label = if running {
         "Working..."
     } else if !ready {
@@ -338,55 +319,6 @@ fn top_header(s: &State, p: &Palette) -> El {
     }
 
     bar = bar.child(spacer());
-
-    if unsaved {
-        bar = bar.child(ui::badge(
-            p,
-            crate::i18n::t(loc, "badge.unsaved"),
-            BadgeVariant::Warning,
-        ));
-    }
-
-    if show_global_save {
-        let is_sub_page = matches!(
-            s.page,
-            NavPage::Studio | NavPage::SyncTiming | NavPage::EditQc | NavPage::CompareMerge
-        );
-        let has_segs = !s.segments.is_empty();
-        let page_title = s.page.title();
-        bar = bar.child(
-            ui::button_sm_icon(
-                p,
-                "hdr-save-tr",
-                Icon::Save,
-                save_label,
-                if unsaved {
-                    BtnVariant::Primary
-                } else {
-                    BtnVariant::Outline
-                },
-            )
-            .help("Save changes permanently (Ctrl+S)")
-            .on_press(move |s: &mut State| {
-                if is_sub_page && has_segs {
-                    s.export_current(s.settings.output_format);
-                } else {
-                    s.save_all_changes(page_title);
-                }
-            }),
-        );
-        if show_save_actions && s.has_translations() {
-            bar = bar.child(
-                ui::button_sm(
-                    p,
-                    "hdr-save-lang",
-                    format!("Save {}", s.settings.target_lang.code().to_uppercase()),
-                    BtnVariant::AccentSoft,
-                )
-                .on_press(|s: &mut State| s.export_translated_srt()),
-            );
-        }
-    }
 
     if s.ai_running {
         bar = bar.child(

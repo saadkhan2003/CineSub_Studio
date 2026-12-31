@@ -114,7 +114,19 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                 .help("Toggle inline Find & Replace bar inside Studio")
                 .on_press(|s: &mut State| s.studio_find_open = !s.studio_find_open),
             );
-        out = out.child(toolbar).child(ui::separator(p));
+        out = out
+            .child(toolbar)
+            .child(ui::separator(p))
+            .child(
+                row()
+                    .key("studio-save-row")
+                    .w_full()
+                    .px(10.0)
+                    .py(5.0)
+                    .child(spacer())
+                    .child(studio_save_button(s, p)),
+            )
+            .child(ui::separator(p));
 
         if s.studio_find_open {
             let match_n = s.find_match_indices().len();
@@ -330,6 +342,19 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                 );
             out = out.child(bulk_bar).child(ui::separator(p));
         }
+    }
+    if !s.settings.show_studio_toolbar {
+        out = out
+            .child(
+                row()
+                    .key("studio-save-row")
+                    .w_full()
+                    .px(10.0)
+                    .py(5.0)
+                    .child(spacer())
+                    .child(studio_save_button(s, p)),
+            )
+            .child(ui::separator(p));
     }
 
     if let Some(setup_b) = setup_missing_banner(s, p) {
@@ -745,6 +770,28 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
     }
 
     out.child(tbl_hdr).child(ui::separator(p)).child(rows_col)
+}
+
+fn studio_save_button(s: &State, p: &Palette) -> El {
+    let unsaved = s.has_unsaved_changes();
+    ui::button_sm(
+        p,
+        "studio-save-project",
+        if unsaved { "Save •" } else { "Save" },
+        if unsaved {
+            BtnVariant::Primary
+        } else {
+            BtnVariant::Outline
+        },
+    )
+    .help("Save subtitles and Studio settings permanently (Ctrl+S)")
+    .on_press(|s: &mut State| {
+        if !s.segments.is_empty() {
+            s.export_current(s.settings.output_format);
+        } else {
+            s.save_all_changes("Studio");
+        }
+    })
 }
 
 /// Premiere Pro / CapCut-style full-width transcript cue row used in Side-by-Side Split mode.

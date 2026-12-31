@@ -153,8 +153,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(unsaved_close_confirm_overlay(s, &p));
     }
 
-    if let Some(target) = s.pending_navigation {
-        root = root.child(unsaved_settings_navigation_overlay(s, &p, target));
+    if let Some(target) = s.pending_page_navigation {
+        root = root.child(unsaved_navigation_overlay(s, &p, target));
     }
 
     if let Some((scrim, popover)) = notifications_overlay(s, &p) {
@@ -787,9 +787,15 @@ fn unsaved_close_confirm_overlay(s: &State, p: &Palette) -> El {
         .child(card)
 }
 
-fn unsaved_settings_navigation_overlay(_s: &State, p: &Palette, target: NavPage) -> El {
+fn unsaved_navigation_overlay(s: &State, p: &Palette, target: NavPage) -> El {
+    let change_scope = match (s.dirty, s.settings_dirty) {
+        (true, true) => "project and settings",
+        (true, false) => "project",
+        (false, true) => "settings",
+        (false, false) => "workspace",
+    };
     let card = col()
-        .key("settings-navigation-confirm-card")
+        .key("navigation-confirm-card")
         .w(p.sz(420.0))
         .padding(22.0)
         .gap(14.0)
@@ -808,11 +814,11 @@ fn unsaved_settings_navigation_overlay(_s: &State, p: &Palette, target: NavPage)
                 .center_y()
                 .gap(10.0)
                 .child(icon_el(Icon::Save, p.sz(20.0), p.warning))
-                .child(text("Unsaved settings").font(p.font_h2()).color(p.fg)),
+                .child(text("Unsaved changes").font(p.font_h2()).color(p.fg)),
         )
         .child(
             text(format!(
-                "Save your changes before opening {}?",
+                "You have unsaved {change_scope} changes. Save or discard them before opening {}?",
                 target.title()
             ))
             .font(p.font_body())
@@ -827,31 +833,21 @@ fn unsaved_settings_navigation_overlay(_s: &State, p: &Palette, target: NavPage)
                 .gap(8.0)
                 .center_y()
                 .child(
-                    ui::button_sm(
-                        p,
-                        "settings-nav-discard",
-                        "Discard",
-                        BtnVariant::Destructive,
-                    )
-                    .on_press(|s: &mut State| s.resolve_settings_navigation(false)),
+                    ui::button_sm(p, "page-nav-discard", "Discard", BtnVariant::Destructive)
+                        .on_press(|s: &mut State| s.resolve_page_navigation(false)),
                 )
                 .child(spacer())
                 .child(
-                    ui::button_sm(p, "settings-nav-stay", "Stay", BtnVariant::Outline)
-                        .on_press(|s: &mut State| s.cancel_settings_navigation()),
+                    ui::button_sm(p, "page-nav-stay", "Stay", BtnVariant::Outline)
+                        .on_press(|s: &mut State| s.cancel_page_navigation()),
                 )
                 .child(
-                    ui::button_sm(
-                        p,
-                        "settings-nav-save",
-                        "Save & Continue",
-                        BtnVariant::Primary,
-                    )
-                    .on_press(|s: &mut State| s.resolve_settings_navigation(true)),
+                    ui::button_sm(p, "page-nav-save", "Save & Continue", BtnVariant::Primary)
+                        .on_press(|s: &mut State| s.resolve_page_navigation(true)),
                 ),
         );
 
-    el().key("settings-navigation-confirm-backdrop")
+    el().key("navigation-confirm-backdrop")
         .w_full()
         .h_full()
         .center()
@@ -861,7 +857,7 @@ fn unsaved_settings_navigation_overlay(_s: &State, p: &Palette, target: NavPage)
             b: 0.0,
             a: 0.58,
         })
-        .on_press(|s: &mut State| s.cancel_settings_navigation())
+        .on_press(|s: &mut State| s.cancel_page_navigation())
         .child(card)
 }
 

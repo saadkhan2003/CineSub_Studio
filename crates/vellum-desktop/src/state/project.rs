@@ -198,6 +198,31 @@ impl State {
         self.toast = Some("Discarded unsaved settings changes.".to_string());
     }
 
+    /// Discards unsaved settings and restores the active media from its saved project.
+    pub fn discard_unsaved_changes(&mut self) {
+        let active_media = self
+            .dirty
+            .then(|| self.input_path.text.trim().to_string())
+            .filter(|path| !path.is_empty());
+
+        if self.settings_dirty {
+            self.discard_unsaved_settings();
+        }
+
+        if let Some(media) = active_media {
+            let path = Path::new(&media);
+            let _ = std::fs::remove_file(video_draft_file_path(path));
+            if path.is_file() {
+                self.open_media_workspace(path);
+            } else {
+                self.dirty = false;
+            }
+        } else {
+            self.dirty = false;
+        }
+        self.toast = Some("Discarded unsaved changes.".to_string());
+    }
+
     pub fn refresh_storage_report(&mut self) {
         self.storage_report =
             vellum_core::storage::inspect_storage_usage(Some(&self.project_root.join("models")));
@@ -810,8 +835,8 @@ impl State {
         if target == self.page {
             return;
         }
-        if self.page == NavPage::Settings && self.settings_dirty {
-            self.pending_navigation = Some(target);
+        if self.has_unsaved_changes() {
+            self.pending_page_navigation = Some(target);
             return;
         }
         self.navigate_to_page(target);
@@ -828,24 +853,24 @@ impl State {
         }
     }
 
-    pub fn resolve_settings_navigation(&mut self, save: bool) {
-        let Some(target) = self.pending_navigation else {
+    pub fn resolve_page_navigation(&mut self, save: bool) {
+        let Some(target) = self.pending_page_navigation else {
             return;
         };
         if save {
-            self.save_settings();
-            if self.settings_dirty {
+            self.save_all_changes("workspace");
+            if self.has_unsaved_changes() {
                 return;
             }
         } else {
-            self.discard_unsaved_settings();
+            self.discard_unsaved_changes();
         }
-        self.pending_navigation = None;
+        self.pending_page_navigation = None;
         self.navigate_to_page(target);
     }
 
-    pub fn cancel_settings_navigation(&mut self) {
-        self.pending_navigation = None;
+    pub fn cancel_page_navigation(&mut self) {
+        self.pending_page_navigation = None;
     }
 
     pub fn can_auto_discover_models(&self) -> bool {

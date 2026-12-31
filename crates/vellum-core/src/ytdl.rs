@@ -1,4 +1,5 @@
 use crate::downloads::{DownloadProgress, DownloadableId};
+use crate::format_eta;
 use anyhow::{Context, Result, bail};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -348,11 +349,30 @@ pub fn parse_ytdlp_progress_line(line: &str) -> Option<UrlDownloadProgress> {
     let re = Regex::new(r"(\d+(?:\.\d+)?)%").ok()?;
     let caps = re.captures(line)?;
     let pct = caps.get(1)?.as_str().parse::<f32>().ok()?;
-    let detail = line.trim_start_matches("[download]").trim().to_string();
+    let detail = line.trim_start_matches("[download]").trim();
+    let detail = format_ytdlp_eta(detail).unwrap_or_else(|| detail.to_owned());
     Some(UrlDownloadProgress {
         percent: (pct / 100.0).clamp(0.0, 1.0),
         detail,
     })
+}
+
+fn format_ytdlp_eta(detail: &str) -> Option<String> {
+    let (before, tail) = detail.rsplit_once(" ETA ")?;
+    let tail = tail.trim_start();
+    let end = tail.find(char::is_whitespace).unwrap_or(tail.len());
+    let mut parts = tail[..end].split(':').rev();
+    let seconds = parts.next()?.parse::<u64>().ok()?;
+    let minutes = parts.next()?.parse::<u64>().ok()?;
+    let hours = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    if seconds >= 60 || minutes >= 60 || parts.next().is_some() {
+        return None;
+    }
+    let total_seconds = hours
+        .checked_mul(3600)?
+        .checked_add(minutes * 60 + seconds)?;
+    let eta = format_eta(total_seconds as f64);
+    Some(format!("{before} ETA {eta}{}", &tail[end..]))
 }
 
 /// Downloads a video or audio file from YouTube / TRT1 / direct media URL using `yt-dlp`,
@@ -729,6 +749,16 @@ mod tests {
                 .expect("should parse yt-dlp percentage");
         assert!((p.percent - 0.425).abs() < 0.001);
         assert!(p.detail.contains("42.5%"));
+        assert!(p.detail.ends_with("ETA 18s"));
+
+        let fragments =
+            parse_ytdlp_progress_line("[download] 42.5% at 5.10MiB/s ETA 01:12:09 (frag 5/12)")
+                .unwrap();
+        assert!(fragments.detail.ends_with("ETA 1h 12m 9s (frag 5/12)"));
+
+        let unknown =
+            parse_ytdlp_progress_line("[download] 42.5% at 5.10MiB/s ETA Unknown").unwrap();
+        assert!(unknown.detail.ends_with("ETA Unknown"));
         assert!(parse_ytdlp_progress_line("[youtube] Extracting URL").is_none());
     }
 }

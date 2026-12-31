@@ -476,13 +476,14 @@ fn scene_page_export_burn(s: &mut State) {
     s.page = NavPage::ExportBurn;
     s.settings.burn_track_mode = BurnTrackMode::TranslatedOnly;
     s.burn_running = true;
+    let eta_s = 4329.0;
     s.burn_progress = Some(vellum_core::edit::BurnProgress {
         percent: 0.64,
         out_time_s: 49.1,
         total_s: 76.7,
         fps: 58.4,
         speed: "2.41x".to_string(),
-        eta_s: 11.4,
+        eta_s,
         size_kb: 14_540,
         output_path: PathBuf::from(
             "/home/saad/Downloads/Mehmed-Fetihler-Sultani-96_translated.mp4",
@@ -491,7 +492,10 @@ fn scene_page_export_burn(s: &mut State) {
     s.status = JobStatus::Running {
         stage: "Rendering MP4 · 64%".to_string(),
         progress: 0.64,
-        detail: "49.1s / 76.7s · 2.41x · 58 fps · 14.2 MB · ETA 11s".to_string(),
+        detail: format!(
+            "49.1s / 76.7s · 2.41x · 58 fps · 14.2 MB · ETA {}",
+            vellum_core::format_eta(eta_s)
+        ),
     };
     s.saved_files = vec![
         PathBuf::from("/home/saad/Downloads/Mehmed-Fetihler-Sultani-96.ur.srt"),
@@ -528,6 +532,7 @@ fn scene_page_downloads(s: &mut State) {
     scene_studio(s);
     s.page = NavPage::Downloads;
     s.download_running = true;
+    let eta_s = 411.0;
     s.download_progress = Some(vellum_core::downloads::DownloadProgress {
         id: vellum_core::downloads::DownloadableId::WhisperLargeV3,
         label: "Whisper Large-v3 Ultra (Q5_0)".to_string(),
@@ -535,13 +540,16 @@ fn scene_page_downloads(s: &mut State) {
         total_bytes: 1054 * 1024 * 1024,
         percent: 0.47,
         speed_mbps: 18.6,
-        eta_s: 30.2,
+        eta_s,
         status_text: "Downloading...".to_string(),
     });
     s.status = JobStatus::Running {
         stage: "Downloading Whisper Large-v3 Ultra (Q5_0) · 47%".to_string(),
         progress: 0.47,
-        detail: "492.0 / 1054.0 MB · 18.6 MB/s · ETA 30s".to_string(),
+        detail: format!(
+            "492.0 / 1054.0 MB · 18.6 MB/s · ETA {}",
+            vellum_core::format_eta(eta_s)
+        ),
     };
 }
 

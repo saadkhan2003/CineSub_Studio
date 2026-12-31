@@ -188,6 +188,19 @@ impl SystemInfo {
     }
 }
 
+/// Formats an estimate in whole seconds with minutes and hours as needed.
+pub fn format_eta(seconds: f64) -> String {
+    if !seconds.is_finite() || seconds < 0.0 {
+        return "—".into();
+    }
+    let seconds = seconds.round() as u64;
+    match (seconds / 3600, (seconds / 60) % 60, seconds % 60) {
+        (0, 0, seconds) => format!("{seconds}s"),
+        (0, minutes, seconds) => format!("{minutes}m {seconds}s"),
+        (hours, minutes, seconds) => format!("{hours}h {minutes}m {seconds}s"),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum ProgressEvent {
     Stage(String),
@@ -586,4 +599,28 @@ where
     };
 
     Ok(result)
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::format_eta;
+
+    #[test]
+    fn eta_switches_units_after_rounding() {
+        for (seconds, expected) in [
+            (0.0, "0s"),
+            (18.4, "18s"),
+            (59.4, "59s"),
+            (59.6, "1m 0s"),
+            (411.0, "6m 51s"),
+            (3599.6, "1h 0m 0s"),
+            (4329.0, "1h 12m 9s"),
+            (90000.0, "25h 0m 0s"),
+            (f64::INFINITY, "—"),
+            (f64::NAN, "—"),
+            (-1.0, "—"),
+        ] {
+            assert_eq!(format_eta(seconds), expected);
+        }
+    }
 }

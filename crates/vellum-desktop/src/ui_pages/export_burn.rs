@@ -6,6 +6,7 @@ use crate::ui::video_scrubber_bar;
 use crate::ui_tools::kv_line;
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
 use vellum_core::edit::ExportPlatformPreset;
+use vellum_core::format_eta;
 use vellum_core::subtitle::{BurnTrackMode, OutputFormat, format_short_ts};
 
 // ─── Page C: Dedicated Render, Burn-In & 9-Format Export Studio ──────────────
@@ -766,8 +767,11 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
             (
                 bp.percent.clamp(0.01, 1.0),
                 format!(
-                    "{cur} / {tot} · {} · {:.0} fps · {:.1} MB · ETA {:.0}s",
-                    bp.speed, bp.fps, mb, bp.eta_s
+                    "{cur} / {tot} · {} · {:.0} fps · {:.1} MB · ETA {}",
+                    bp.speed,
+                    bp.fps,
+                    mb,
+                    format_eta(bp.eta_s)
                 ),
                 name,
             )

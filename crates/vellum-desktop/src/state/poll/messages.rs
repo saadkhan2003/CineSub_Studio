@@ -1,8 +1,8 @@
 use super::super::{BgMessage, JobStatus, NavPage, NotifLevel, QueueItemStatus, State};
-use vellum_core::ProgressEvent;
 use vellum_core::edit::append_subtitle_file;
 use vellum_core::subtitle::{BurnTrackMode, parse_any_subtitle};
 use vellum_core::translate::ProofreadScope;
+use vellum_core::{ProgressEvent, format_eta};
 
 /// Handles a single background channel message and returns `true` when the active
 /// job channel has completed and should be cleared.
@@ -277,8 +277,13 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             let mb = prog.size_kb as f64 / 1024.0;
             let detail = if prog.total_s > 0.1 {
                 format!(
-                    "{:.1}s / {:.1}s · {} · {:.0} fps · {:.1} MB · ETA {:.0}s",
-                    prog.out_time_s, prog.total_s, prog.speed, prog.fps, mb, prog.eta_s
+                    "{:.1}s / {:.1}s · {} · {:.0} fps · {:.1} MB · ETA {}",
+                    prog.out_time_s,
+                    prog.total_s,
+                    prog.speed,
+                    prog.fps,
+                    mb,
+                    format_eta(prog.eta_s)
                 )
             } else {
                 format!(
@@ -357,11 +362,11 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             let pct_i = (prog.percent * 100.0).round() as i32;
             let detail = if prog.total_bytes > 0 {
                 format!(
-                    "{:.1} / {:.1} MB · {:.1} MB/s · ETA {:.0}s",
+                    "{:.1} / {:.1} MB · {:.1} MB/s · ETA {}",
                     prog.downloaded_bytes as f64 / (1024.0 * 1024.0),
                     prog.total_bytes as f64 / (1024.0 * 1024.0),
                     prog.speed_mbps,
-                    prog.eta_s
+                    format_eta(prog.eta_s)
                 )
             } else if prog.downloaded_bytes > 0 {
                 format!(
@@ -1015,7 +1020,10 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 s.status = JobStatus::Running {
                     stage: "Stage 1/2 · Kim_Vocal_2 (Fast 6-Core)".to_string(),
                     progress: 0.05 + frac * 0.50,
-                    detail: format!("Chunk {done}/{total} · {elapsed_s:.0}s · ETA {eta_s:.0}s"),
+                    detail: format!(
+                        "Chunk {done}/{total} · {elapsed_s:.0}s · ETA {}",
+                        format_eta(eta_s)
+                    ),
                 };
             }
             ProgressEvent::VadReady {
@@ -1066,7 +1074,8 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                     ),
                     progress: base + frac * (cap - base),
                     detail: format!(
-                        "Chunk {done}/{total} · {elapsed_s:.0}s elapsed · ETA {eta_s:.0}s"
+                        "Chunk {done}/{total} · {elapsed_s:.0}s elapsed · ETA {}",
+                        format_eta(eta_s)
                     ),
                 };
             }

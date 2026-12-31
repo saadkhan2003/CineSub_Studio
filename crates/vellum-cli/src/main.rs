@@ -10,7 +10,7 @@ use vellum_core::translate::{
     ProviderPreset, TargetLanguage, TranslateConfig, proofread_original_segments,
     translate_segments,
 };
-use vellum_core::{PipelineRequest, ProgressEvent, SystemInfo, run_pipeline};
+use vellum_core::{PipelineRequest, ProgressEvent, SystemInfo, format_eta, run_pipeline};
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
 enum CliLang {
@@ -377,8 +377,12 @@ fn main() -> Result<()> {
                 } => {
                     let pct = (done * 100) / total.max(1);
                     eprint!(
-                        "\rVocal Separation: {:3}% ({}/{}) | {:5.1}s | ETA {:5.1}s   ",
-                        pct, done, total, elapsed_s, eta_s
+                        "\rVocal Separation: {:3}% ({}/{}) | {:5.1}s | ETA {:<12}   ",
+                        pct,
+                        done,
+                        total,
+                        elapsed_s,
+                        format_eta(eta_s)
                     );
                     let _ = std::io::stderr().flush();
                 }
@@ -400,8 +404,12 @@ fn main() -> Result<()> {
                 } => {
                     let pct = (done * 100) / total.max(1);
                     eprint!(
-                        "\rTranscribing:     {:3}% ({}/{}) | {:5.1}s | ETA {:5.1}s   ",
-                        pct, done, total, elapsed_s, eta_s
+                        "\rTranscribing:     {:3}% ({}/{}) | {:5.1}s | ETA {:<12}   ",
+                        pct,
+                        done,
+                        total,
+                        elapsed_s,
+                        format_eta(eta_s)
                     );
                     let _ = std::io::stderr().flush();
                 }

@@ -501,6 +501,30 @@ pub(super) fn clear_recovery_session() {
     let _ = std::fs::remove_file(recovery_session_path());
 }
 
+pub(super) fn is_project_source(path: &Path) -> bool {
+    is_subtitle_file(path)
+        || vellum_core::edit::is_audio_only_path(path)
+        || path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "mp4"
+                        | "mkv"
+                        | "webm"
+                        | "mov"
+                        | "avi"
+                        | "m4v"
+                        | "mpeg"
+                        | "mpg"
+                        | "ts"
+                        | "mts"
+                        | "m2ts"
+                )
+            })
+}
+
 pub(super) fn is_subtitle_file(path: &Path) -> bool {
     let extension = path
         .extension()
@@ -804,8 +828,8 @@ pub(super) fn run_native_file_dialog(kind: DialogKind) -> Vec<PathBuf> {
             "Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
         ),
         DialogKind::MediaSingle => (
-            "Select Episode Video or Audio",
-            "Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
+            "Choose video, audio, or subtitles",
+            "Project media | *.mp4 *.mkv *.webm *.mov *.avi *.m4v *.mpeg *.mpg *.ts *.mts *.m2ts *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus *.srt *.vtt *.ass *.ssa",
         ),
     };
     vellum_core::platform::pick_files(title, multi, &[filter])

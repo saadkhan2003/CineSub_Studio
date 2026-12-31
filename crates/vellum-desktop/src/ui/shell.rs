@@ -24,6 +24,9 @@ use vellum_core::glossary::SeriesPreset;
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let win_size = cx.window_size();
     let mut p = Palette::from_settings(&s.settings);
+    if let Some(page) = s.launcher_page() {
+        return super::launcher::view(s, &p, page);
+    }
     p.studio_controls = s.page == NavPage::Studio;
     p.reveal_shortcuts = s.shortcut_hints_held
         && !s.shortcuts_modal_open
@@ -163,7 +166,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 // ─── Top Header ───────────────────────────────────────────────────────────────
 
-fn local_media_setup(s: &State, p: &Palette) -> El {
+pub(super) fn local_media_setup(s: &State, p: &Palette) -> El {
     let Some(path) = &s.local_media_choice else {
         return el();
     };
@@ -732,7 +735,7 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
         .child(zoom_ctrl)
 }
 
-fn drop_overlay(p: &Palette) -> El {
+pub(super) fn drop_overlay(p: &Palette) -> El {
     el().key("drop-overlay")
         .w_full()
         .h_full()
@@ -759,7 +762,7 @@ fn drop_overlay(p: &Palette) -> El {
         )
 }
 
-fn unsaved_navigation_overlay(s: &State, p: &Palette, target: &WorkspaceAction) -> El {
+pub(super) fn unsaved_navigation_overlay(s: &State, p: &Palette, target: &WorkspaceAction) -> El {
     let change_scope = match (s.has_unsaved_project(), s.has_unsaved_settings()) {
         (true, true) => "project and settings",
         (true, false) => "project",

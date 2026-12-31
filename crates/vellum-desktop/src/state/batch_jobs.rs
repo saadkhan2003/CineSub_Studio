@@ -68,6 +68,17 @@ impl State {
             return;
         }
         use super::WorkspaceAction;
+        if self.launcher_page().is_some() {
+            match paths {
+                [path] if super::types::is_project_source(path) => {
+                    self.request_workspace_action(WorkspaceAction::OpenMedia(path.clone()));
+                }
+                _ => self.project_open_failed(
+                    "Drop one video, audio, or subtitle file to start a project.".into(),
+                ),
+            }
+            return;
+        }
         let action = if let [first] = paths {
             let ext = first
                 .extension()

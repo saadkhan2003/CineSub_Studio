@@ -66,8 +66,16 @@ impl State {
         if self.pending_workspace_action.is_some() {
             return false;
         }
+        if action == WorkspaceAction::Close && self.launcher_page().is_some() && self.is_running() {
+            self.project_open_failed(
+                "Finish or cancel the current task before closing Vellum.".into(),
+            );
+            return false;
+        }
         if action.replaces_content() && self.is_running() {
-            self.toast = Some("Wait for the current job before replacing the workspace.".into());
+            self.project_open_failed(
+                "Wait for the current job before replacing the workspace.".into(),
+            );
             return false;
         }
         self.sync_selected_editor_to_cue();
@@ -115,6 +123,7 @@ impl State {
 
     fn run_workspace_action(&mut self, action: WorkspaceAction) -> bool {
         if action.replaces_content() {
+            self.launcher_issue = None;
             self.local_media_choice = None;
             self.local_media_error = None;
         }
@@ -122,8 +131,10 @@ impl State {
             WorkspaceAction::Page(page) => self.navigate_to_page(page),
             WorkspaceAction::OpenMedia(path) => self.select_local_media(path),
             WorkspaceAction::OpenSubtitles(path) => {
-                if self.load_existing_srt(&path) {
-                    self.navigate_to_page(NavPage::Studio);
+                if self.launcher_page().is_some() {
+                    self.enter_imported_project(&path, false);
+                } else if self.load_existing_srt(&path) {
+                    self.show_ready_project();
                 }
             }
             WorkspaceAction::OpenLogo(path) => {
@@ -149,7 +160,7 @@ impl State {
             WorkspaceAction::RecoverDraft(path) => {
                 if self.open_media_workspace(&path, true) {
                     self.recovery_prompt = None;
-                    self.navigate_to_page(NavPage::Studio);
+                    self.show_ready_project();
                 }
             }
             WorkspaceAction::Transcribe { full_auto } => {

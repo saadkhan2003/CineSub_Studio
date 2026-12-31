@@ -422,7 +422,14 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
         }
         BgMessage::UrlDownloadDone(path) => {
             s.url_downloading = false;
-            s.url_cancel = None;
+            if s.url_cancel
+                .take()
+                .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+            {
+                s.status = JobStatus::Idle;
+                s.toast = Some("Import cancelled. The finished download is in Downloads.".into());
+                return true;
+            }
             s.url_input.replace_text(String::new());
             s.status = JobStatus::Done {
                 summary: format!("Downloaded {}", path.display()),

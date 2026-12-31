@@ -80,12 +80,22 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         } else {
             "Manage local models, subtitle fonts, and media tools.".to_string()
         };
-    page = page.child(ui::page_header(
-        p,
-        "Downloads & Setup",
-        &header_subtitle,
-        Some(header_actions),
-    ));
+    page = if s.launcher_page().is_some() {
+        page.child(ui::page_header(
+            p,
+            "Downloads & Setup",
+            &header_subtitle,
+            None,
+        ))
+        .child(header_actions)
+    } else {
+        page.child(ui::page_header(
+            p,
+            "Downloads & Setup",
+            &header_subtitle,
+            Some(header_actions),
+        ))
+    };
 
     if !s.download_running {
         if let JobStatus::DownloadError { id, detail } = &s.status {
@@ -418,6 +428,14 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             &d.ffprobe,
         ))
         .child(sys_tool_row(p, "mpv (External Cinema Playback)", &d.mpv));
+
+    if s.launcher_page().is_some() {
+        return page
+            .child(system_card)
+            .child(models_card)
+            .child(fonts_card)
+            .child(agents_card);
+    }
 
     page.child(
         row()

@@ -7,7 +7,7 @@ use vellum_core::edit::is_audio_only_path;
 impl State {
     pub(super) fn select_local_media(&mut self, path: PathBuf) {
         if !path.is_file() {
-            self.toast = Some(format!("File is unavailable: {}", path.display()));
+            self.project_open_failed(format!("File is unavailable: {}", path.display()));
             return;
         }
         if is_audio_only_path(&path)
@@ -35,7 +35,6 @@ impl State {
         }
         self.local_media_choice = None;
         self.local_media_error = None;
-        self.page = NavPage::Studio;
         if new_project {
             if from_url
                 && self.synopsis_input.text.trim().is_empty()
@@ -51,6 +50,7 @@ impl State {
                 ));
             }
         }
+        self.show_ready_project();
         true
     }
 
@@ -64,6 +64,7 @@ impl State {
 
     pub fn cancel_local_media_choice(&mut self) {
         if !self.extracting_local_audio {
+            self.launcher_issue = None;
             self.local_media_choice = None;
             self.local_media_error = None;
             self.page = NavPage::Dashboard;

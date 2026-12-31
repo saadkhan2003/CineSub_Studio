@@ -24,11 +24,11 @@ When upgrading from CineSub Studio, Vellum looks for settings, glossaries, saved
 
 ## Open or create a project
 
-In development builds with the Projects screen, Vellum starts in **Projects**. Search for a saved project, use **Recover draft** to reopen newer work, or select **New Project** to choose a local file.
+Vellum starts in a compact **Projects** window. Search for a saved project and open it, use **Recover draft** to reopen newer work, or select **New Project** to choose a local video, audio, or subtitle file. The same window expands into Studio when the project opens. **Downloads & Setup** is available from the startup window.
 
-For a new local video, Studio first asks whether to **Use Original Video** or **Extract Audio Only**. Extraction creates a separate FLAC file in Vellum’s app data folder and keeps the original video intact. Local audio files and saved projects open directly in Studio.
+For a new local video, the startup window first asks whether to **Use Original Video** or **Extract Audio Only**. Extraction creates a separate FLAC file in Vellum’s app data folder and keeps the original video intact. Local audio files and saved projects open directly in Studio.
 
-To import a link you have permission to use, paste it into **Import from YouTube or a URL** in Projects. Select **Audio only** or a **Video with audio** quality before choosing **Download & Open**. The importer uses yt-dlp, a JavaScript runtime for YouTube, and FFmpeg for audio extraction or merging. Completed downloads go to your Downloads folder.
+To import a link you have permission to use, choose **Import from Link** in Projects and paste it there. Select **Audio only** or a **Video with audio** quality before choosing **Download & Open**. The importer uses yt-dlp, a JavaScript runtime for YouTube, and FFmpeg for audio extraction or merging. Completed downloads go to your Downloads folder.
 
 ## Verify a download
 

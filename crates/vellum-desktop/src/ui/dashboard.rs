@@ -1,21 +1,17 @@
 use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
-use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{El, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
 use vellum_core::ytdl::{UrlQuality, detect_js_runtime, resolve_ytdlp_bin};
 
 // ─── Projects ────────────────────────────────────────────────────────
 
-pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
+pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
     let rq = s.recent_search.text.trim().to_lowercase();
     let filtered_recent: Vec<_> = s
         .recent_projects
         .iter()
-        .filter(|pr| {
-            rq.is_empty()
-                || pr.filename.to_lowercase().contains(&rq)
-                || short_preset_name(pr.series).to_lowercase().contains(&rq)
-        })
+        .filter(|project| matches_project(project, &rq))
         .collect();
     let mut recent_list = col().w_full();
     if filtered_recent.is_empty() {
@@ -43,6 +39,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
     } else {
         for (idx, proj) in filtered_recent.iter().enumerate() {
             let p_open = proj.media_path.clone();
+            let p_double = proj.media_path.clone();
             let p_pin = proj.media_path.clone();
             let p_recover = proj.media_path.clone();
             let p_del = proj.media_path.clone();
@@ -97,10 +94,23 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                                 .grow(1.0)
                                 .min_w(0.0)
                                 .gap(2.0)
+                                .help(proj.media_path.display().to_string())
+                                .on_press(move |s: &mut State, tx: &mut Tx| {
+                                    if tx.press_clicks() == 2 && exists {
+                                        s.open_library_project(p_double.clone(), !saved_perm);
+                                    }
+                                })
                                 .child(
-                                    text(truncate_middle(&proj.filename, 50))
-                                        .font(p.font_label())
-                                        .color(if exists { p.fg } else { p.fg_muted }),
+                                    text(truncate_middle(
+                                        &proj.filename,
+                                        if compact { 38 } else { 50 },
+                                    ))
+                                    .font(p.font_label())
+                                    .color(if exists {
+                                        p.fg
+                                    } else {
+                                        p.fg_muted
+                                    }),
                                 )
                                 .child(
                                     row()
@@ -122,12 +132,12 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                                         }),
                                 ),
                         )
-                        .child(ui::badge(
-                            p,
-                            short_preset_name(proj.series),
-                            BadgeVariant::Secondary,
-                        ))
-                        .child(if !saved_perm {
+                        .child(if compact {
+                            el().w(0.0)
+                        } else {
+                            ui::badge(p, short_preset_name(proj.series), BadgeVariant::Secondary)
+                        })
+                        .child(if !saved_perm && !compact {
                             ui::button_sm(
                                 p,
                                 format!("dash-proj-pin-{idx}"),
@@ -157,13 +167,8 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                                 },
                             )
                             .on_press(move |s: &mut State| {
-                                if p_open.exists() {
-                                    let action = if saved_perm {
-                                        crate::state::WorkspaceAction::OpenMedia(p_open.clone())
-                                    } else {
-                                        crate::state::WorkspaceAction::RecoverDraft(p_open.clone())
-                                    };
-                                    s.request_workspace_action(action);
+                                if exists {
+                                    s.open_library_project(p_open.clone(), !saved_perm);
                                 }
                             }),
                         )
@@ -175,14 +180,14 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                                 BtnVariant::Outline,
                             )
                             .on_press(move |s: &mut State| {
-                                s.request_workspace_action(
-                                    crate::state::WorkspaceAction::RecoverDraft(p_recover.clone()),
-                                );
+                                s.open_library_project(p_recover.clone(), true);
                             })
                         } else {
                             el().w(0.0)
                         })
-                        .child(
+                        .child(if compact {
+                            el().w(0.0)
+                        } else {
                             ui::button_sm(
                                 p,
                                 format!("dash-proj-del-{idx}"),
@@ -190,14 +195,14 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                                 BtnVariant::Ghost,
                             )
                             .help("Remove project and draft from the library (keeps source media)")
-                            .on_press(move |s: &mut State| s.delete_recent_project(&p_del)),
-                        ),
+                            .on_press(move |s: &mut State| s.delete_recent_project(&p_del))
+                        }),
                 )
                 .child(ui::separator(p));
         }
     }
 
-    let recent_card = ui::card_padded(p, "dash-recent-projects", 16.0)
+    ui::card_padded(p, "dash-recent-projects", 16.0)
         .w_full()
         .gap(10.0)
         .child(
@@ -208,12 +213,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                 .child(
                     col()
                         .gap(2.0)
-                        .child(text("Your projects").font(p.font_h2()).color(p.fg))
-                        .child(
-                            text("Saved projects and recoverable drafts.")
-                                .font(p.font_small())
-                                .color(p.fg_muted),
-                        ),
+                        .child(text("Your projects").font(p.font_h2()).color(p.fg)),
                 )
                 .child(spacer())
                 .child(
@@ -230,7 +230,18 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                         .fill(p.input_bg)
                         .border(1.0, p.border)
                         .focus_border(p.ring)
-                        .on_edit(|s: &mut State| &mut s.recent_search),
+                        .on_edit(|s: &mut State| &mut s.recent_search)
+                        .on_submit(move |s: &mut State, _| {
+                            let query = s.recent_search.text.trim().to_lowercase();
+                            if let Some(project) = s.recent_projects.iter().find(|project| {
+                                project.exists_on_disk && matches_project(project, &query)
+                            }) {
+                                s.open_library_project(
+                                    project.media_path.clone(),
+                                    !project.is_saved_permanently,
+                                );
+                            }
+                        }),
                 )
                 .child(ui::badge(
                     p,
@@ -239,8 +250,18 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                 )),
         )
         .child(ui::separator(p))
-        .child(recent_list);
+        .child(recent_list)
+}
 
+fn matches_project(project: &crate::state::RecentProjectSummary, query: &str) -> bool {
+    query.is_empty()
+        || project.filename.to_lowercase().contains(query)
+        || short_preset_name(project.series)
+            .to_lowercase()
+            .contains(query)
+}
+
+pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
     let has_ytdlp = resolve_ytdlp_bin().is_some();
     let js_rt = detect_js_runtime().map(|(name, _)| name);
     let mut url_q_row = row().gap(4.0).center_y();
@@ -311,7 +332,8 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                         .fill(p.input_bg)
                         .border(1.0, p.border)
                         .focus_border(p.ring)
-                        .on_edit(|s: &mut State| &mut s.url_input),
+                        .on_edit(|s: &mut State| &mut s.url_input)
+                        .on_submit(|s: &mut State, _| s.start_url_download()),
                 )
                 .child(if s.url_downloading {
                     ui::button(p, "dash-url-stop", "Cancel", BtnVariant::Destructive)
@@ -379,6 +401,23 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
         );
     }
 
+    if let Some(error) = &s.url_import_error {
+        url_card = url_card.child(
+            text(error)
+                .font(p.font_small())
+                .color(p.destructive)
+                .w_full()
+                .wrap(),
+        );
+    } else if s.url_downloading
+        && let Some(banner) = job_status_banner(s, p)
+    {
+        url_card = url_card.child(banner);
+    }
+    url_card
+}
+
+pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
     let mut content = col()
         .key("page-dashboard")
         .w_full()
@@ -437,22 +476,9 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
         );
     }
 
-    content = content.child(url_card);
-    if let Some(error) = &s.url_import_error {
-        content = content.child(
-            text(error)
-                .font(p.font_small())
-                .color(p.destructive)
-                .w_full()
-                .wrap(),
-        );
-    } else if s.url_downloading {
-        if let Some(banner) = job_status_banner(s, p) {
-            content = content.child(banner);
-        }
-    }
-
-    content.child(recent_card)
+    content
+        .child(url_import_card(s, p))
+        .child(project_library(s, p, false))
 }
 
 pub(super) fn setup_missing_banner(s: &State, p: &Palette) -> Option<El> {

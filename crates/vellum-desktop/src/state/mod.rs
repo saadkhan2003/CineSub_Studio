@@ -6,6 +6,7 @@ mod edit_tools;
 mod global_ops;
 mod glossary_ops;
 mod jobs;
+mod launcher;
 mod media_import;
 mod media_ops;
 mod overlays;
@@ -18,6 +19,7 @@ mod types;
 mod video_export;
 mod workspace_actions;
 
+pub use launcher::{LAUNCHER_SIZE, LauncherPage, STUDIO_SIZE};
 pub use poll::poll;
 pub use types::{
     ActiveSplitter, AssaBgMode, AssaDesignTab, BgMessage, CompareFilter, CueDragMode,
@@ -113,6 +115,9 @@ pub struct State {
 
     // SaaS Navigation
     pub page: NavPage,
+    pub launcher: Option<LauncherPage>,
+    pub launcher_issue: Option<String>,
+    expand_studio_window: bool,
     pub studio_dock: StudioDockTab,
     pub tools_sub_tab: ToolsSubTab,
     pub style_sub_tab: StyleSubTab,
@@ -573,6 +578,9 @@ impl State {
             settings,
             settings_dirty: false,
             page: NavPage::Dashboard,
+            launcher: None,
+            launcher_issue: None,
+            expand_studio_window: false,
             studio_dock: StudioDockTab::Cue,
             tools_sub_tab: ToolsSubTab::Edit,
             style_sub_tab: StyleSubTab::Logo,

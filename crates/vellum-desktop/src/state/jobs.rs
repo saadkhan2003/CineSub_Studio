@@ -438,7 +438,7 @@ impl State {
     }
 
     pub fn start_file_picker(&mut self, pick_srt: bool, multi: bool) {
-        if self.is_running() {
+        if self.is_running() || self.rx.is_some() {
             return;
         }
         let (tx, rx) = mpsc::channel();

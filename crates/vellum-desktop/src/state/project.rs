@@ -498,14 +498,14 @@ impl State {
     /// Opens a media file in its own completely isolated per-video project workspace:
     pub(super) fn open_media_workspace(&mut self, path: &Path, recover: bool) -> bool {
         if !path.is_file() {
-            self.toast = Some(format!("Media file is unavailable: {}", path.display()));
+            self.project_open_failed(format!("Media file is unavailable: {}", path.display()));
             return false;
         }
         let draft = if recover {
             let Some(draft) = read_newer_draft(path) else {
                 self.recovery_prompt = None;
                 clear_recovery_for(path);
-                self.toast = Some("There is no newer draft to recover.".into());
+                self.project_open_failed("There is no newer draft to recover.".into());
                 return false;
             };
             Some(draft)
@@ -523,7 +523,7 @@ impl State {
             match vellum_core::subtitle::parse_any_subtitle(path) {
                 Ok(cues) => Some(cues),
                 Err(error) => {
-                    self.toast = Some(format!("Could not open subtitles: {error}"));
+                    self.project_open_failed(format!("Could not open subtitles: {error}"));
                     return false;
                 }
             }

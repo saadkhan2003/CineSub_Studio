@@ -17,8 +17,8 @@ mod ui_tools;
 use rune::AppSpec;
 use settings::{AccentColor, AppSettings, StudioLayout, ThemeMode};
 use state::{
-    JobStatus, NavPage, QueueItem, QueueItemStatus, SettingsTab, State, StudioDockTab, StyleSubTab,
-    ToolsSubTab, load_pixels_from_path, poll,
+    JobStatus, LAUNCHER_SIZE, LauncherPage, NavPage, QueueItem, QueueItemStatus, SettingsTab,
+    State, StudioDockTab, StyleSubTab, ToolsSubTab, load_pixels_from_path, poll,
 };
 use std::path::PathBuf;
 use ui::view;
@@ -140,6 +140,7 @@ fn seed_queue() -> Vec<QueueItem> {
 }
 
 fn scene_dashboard(s: &mut State) {
+    s.launcher = None;
     s.settings.theme = ThemeMode::ZincDark;
     s.settings.accent = AccentColor::Indigo;
     s.settings.text_scale = 1.0;
@@ -228,9 +229,18 @@ fn scene_studio_empty(s: &mut State) {
     s.status = JobStatus::Idle;
 }
 
+fn scene_launcher_link(s: &mut State) {
+    s.launcher = Some(LauncherPage::ImportLink);
+}
+
+fn scene_launcher_setup(s: &mut State) {
+    s.launcher = Some(LauncherPage::Setup);
+}
+
 fn scene_studio_media_setup(s: &mut State) {
     scene_studio_empty(s);
     s.onboarding_open = false;
+    s.launcher = Some(LauncherPage::Projects);
     s.local_media_choice = Some(std::path::PathBuf::from("/example/Episode 01.mp4"));
 }
 
@@ -781,6 +791,8 @@ fn main() {
     rune::App::new(AppSpec::<State> {
         scenes: &[
             ("default", |_| {}),
+            ("launcher_link", scene_launcher_link),
+            ("launcher_setup", scene_launcher_setup),
             ("dashboard", scene_dashboard),
             ("studio", scene_studio),
             ("studio_source", scene_studio_source),
@@ -844,9 +856,9 @@ fn main() {
             }
         }),
         poll: Some(poll),
-        ..AppSpec::new("Vellum", (1380.0, 840.0), State::new, view)
+        ..AppSpec::new("Vellum", LAUNCHER_SIZE, State::new_launcher, view)
     })
-    .maximized(true)
+    .on_ready(|window| window.center())
     .on_close_request(|s, _tx| {
         if s.request_workspace_action(state::WorkspaceAction::Close) {
             rune::CloseResponse::Close

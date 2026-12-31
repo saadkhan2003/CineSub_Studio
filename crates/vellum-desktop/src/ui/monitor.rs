@@ -324,17 +324,27 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
     // Live Logo Watermark rendered directly inside video_frame.
 
     // 1:1 Pixel-Exact Free-Drag Logo Overlay INSIDE video_frame (never in black pillarbox!)
-    if s.settings.logo.enabled && s.settings.logo.visible_at(s.player_time_s) {
+    let primary_logo_op = s.settings.logo.opacity_at(s.player_time_s, dur_s);
+    if s.settings.logo.enabled
+        && s.settings.logo.visible_at(s.player_time_s)
+        && primary_logo_op > 0.01
+    {
         if let Some(ref lpx) = s.logo_pixels {
             let (lx, ly, lw, lh) = s.settings.logo.resolve_rect(vw, vh, s.logo_aspect);
             let left_f = (lx as f32 / vw_f).clamp(0.0, 0.98);
             let top_f = (ly as f32 / vh_f).clamp(0.0, 0.98);
             let right_inset = (1.0 - ((lx + lw as i32) as f32 / vw_f)).clamp(0.0, 0.98);
             let bottom_inset = (1.0 - ((ly + lh as i32) as f32 / vh_f)).clamp(0.0, 0.98);
-            let alpha = (s.settings.logo.opacity_pct as f32 / 100.0).clamp(0.05, 1.0);
+            let alpha = s.settings.logo.base_opacity();
+            let logo_fade = s.settings.logo.fade_multiplier_at(s.player_time_s, dur_s);
             let rot_rad = s.settings.logo.rotation_deg.to_radians();
             let style_open = s.studio_dock == StudioDockTab::Style;
 
+            let backing = s
+                .settings
+                .logo
+                .resolved_backing_rgb()
+                .map(|(r, g, b)| ui::rgb(r, g, b));
             let mut logo_el = el()
                 .key("stage-logo-overlay")
                 .pin_frac(
@@ -344,10 +354,21 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                     Some(bottom_inset),
                 )
                 .cursor(Cursor::Grab)
-                .layer_opacity(alpha)
-                .rotate(rot_rad)
-                .pixels_fit(lpx, SurfaceFit::Fill)
-                .on_drag(
+                .rotate(rot_rad);
+            if let Some(color) = backing {
+                logo_el = logo_el.layer_opacity(logo_fade).fill(color).child(
+                    el().w_full()
+                        .h_full()
+                        .layer_opacity(alpha)
+                        .pixels_fit(lpx, SurfaceFit::Fill),
+                );
+            } else {
+                logo_el = logo_el
+                    .layer_opacity(primary_logo_op)
+                    .pixels_fit(lpx, SurfaceFit::Fill);
+            }
+            logo_el =
+                logo_el.on_drag(
                     move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
                         Phase::Down => {
                             let (cx, cy, _, _) = s.settings.logo.resolve_rect(
@@ -401,18 +422,33 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
             });
         if let Some((lpx, asp)) = px_pair {
             let (lx, ly, lw, lh) = ex.resolve_rect(vw, vh, asp);
-            video_frame = video_frame.child(
-                el().key(format!("stage-extra-logo-{ei}"))
-                    .pin_frac(
-                        Some((lx as f32 / vw_f).clamp(0.0, 0.985)),
-                        Some((ly as f32 / vh_f).clamp(0.0, 0.985)),
-                        Some((1.0 - ((lx + lw as i32) as f32 / vw_f)).clamp(0.0, 0.985)),
-                        Some((1.0 - ((ly + lh as i32) as f32 / vh_f)).clamp(0.0, 0.985)),
-                    )
-                    .layer_opacity(ex_op.clamp(0.05, 1.0))
-                    .rotate(ex.rotation_deg.to_radians())
-                    .pixels_fit(lpx, SurfaceFit::Fill),
+            let mut layer = el().key(format!("stage-extra-logo-{ei}")).pin_frac(
+                Some((lx as f32 / vw_f).clamp(0.0, 0.985)),
+                Some((ly as f32 / vh_f).clamp(0.0, 0.985)),
+                Some((1.0 - ((lx + lw as i32) as f32 / vw_f)).clamp(0.0, 0.985)),
+                Some((1.0 - ((ly + lh as i32) as f32 / vh_f)).clamp(0.0, 0.985)),
             );
+            if let Some((r, g, b)) = ex.resolved_backing_rgb() {
+                layer = layer
+                    .layer_opacity(ex.fade_multiplier_at(s.player_time_s, dur_s))
+                    .fill(ui::rgb(r, g, b))
+                    .rotate(ex.rotation_deg.to_radians())
+                    .child(
+                        el().w_full()
+                            .h_full()
+                            .layer_opacity(ex.base_opacity())
+                            .pixels_fit(lpx, SurfaceFit::Fill),
+                    );
+            } else {
+                layer = layer.child(
+                    el().w_full()
+                        .h_full()
+                        .layer_opacity(ex_op.clamp(0.05, 1.0))
+                        .rotate(ex.rotation_deg.to_radians())
+                        .pixels_fit(lpx, SurfaceFit::Fill),
+                );
+            }
+            video_frame = video_frame.child(layer);
         }
     }
 

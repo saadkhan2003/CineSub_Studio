@@ -81,6 +81,11 @@ impl LogoPosition {
     }
 }
 
+/// Default solid charcoal backing plate color for covering an existing logo.
+pub const LOGO_BACKING_CHARCOAL: &str = "#1E1E22";
+/// Alternate solid crimson backing plate color for covering an existing logo.
+pub const LOGO_BACKING_CRIMSON: &str = "#B91C1C";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LogoOverlayConfig {
@@ -115,6 +120,10 @@ pub struct LogoOverlayConfig {
     pub fade_in_ms: u32,
     #[serde(default)]
     pub fade_out_ms: u32,
+    /// Draw an opaque solid color plate filling the logo box to cover an existing watermark.
+    pub backing_enabled: bool,
+    /// `#RRGGBB` color of the backing plate (charcoal or crimson presets by default).
+    pub backing_color_hex: String,
 }
 
 impl Default for LogoOverlayConfig {
@@ -142,14 +151,39 @@ impl Default for LogoOverlayConfig {
             end_sec: None,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            backing_enabled: false,
+            backing_color_hex: LOGO_BACKING_CHARCOAL.to_string(),
         }
     }
 }
 
 impl LogoOverlayConfig {
-    /// Effective opacity multiplier `(0.0..=1.0)` at playback time `t_s`, honoring `fade_in_ms` / `fade_out_ms`.
-    pub fn opacity_at(&self, t_s: f64, total_dur_s: f64) -> f32 {
-        let base = (self.opacity_pct.clamp(10, 100) as f32) / 100.0;
+    /// Returns the opaque backing plate RGB when enabled, falling back to charcoal if invalid.
+    pub fn resolved_backing_rgb(&self) -> Option<(u8, u8, u8)> {
+        if !self.backing_enabled {
+            return None;
+        }
+        let hex = self.backing_color_hex.trim().trim_start_matches('#');
+        if hex.len() == 6
+            && let (Ok(r), Ok(g), Ok(b)) = (
+                u8::from_str_radix(&hex[0..2], 16),
+                u8::from_str_radix(&hex[2..4], 16),
+                u8::from_str_radix(&hex[4..6], 16),
+            )
+        {
+            return Some((r, g, b));
+        }
+        Some((30, 30, 34))
+    }
+
+    /// Base opacity multiplier from `opacity_pct` alone `(0.10..=1.0)`.
+    pub fn base_opacity(&self) -> f32 {
+        (self.opacity_pct.clamp(10, 100) as f32) / 100.0
+    }
+
+    /// Timing/fade multiplier `(0.0..=1.0)` at playback time `t_s`,
+    /// honoring the visible time range plus `fade_in_ms` / `fade_out_ms`.
+    pub fn fade_multiplier_at(&self, t_s: f64, total_dur_s: f64) -> f32 {
         let st = self.start_sec.unwrap_or(0.0).max(0.0);
         let en = self.end_sec.unwrap_or(total_dur_s.max(st + 0.1));
         if t_s < st || (self.end_sec.is_some() && t_s > en) {
@@ -168,7 +202,12 @@ impl LogoOverlayConfig {
                 mul *= ((en - t_s) / fo).clamp(0.0, 1.0) as f32;
             }
         }
-        (base * mul).clamp(0.0, 1.0)
+        mul.clamp(0.0, 1.0)
+    }
+
+    /// Effective opacity multiplier `(0.0..=1.0)` at playback time `t_s`, honoring `fade_in_ms` / `fade_out_ms`.
+    pub fn opacity_at(&self, t_s: f64, total_dur_s: f64) -> f32 {
+        (self.base_opacity() * self.fade_multiplier_at(t_s, total_dur_s)).clamp(0.0, 1.0)
     }
 
     /// Single source of truth for exact `(x, y, w, h)` on a `(video_w, video_h)` frame.
@@ -1034,4 +1073,30 @@ pub fn decode_image_rgba(path: &Path, max_dim: u32) -> Result<(u32, u32, Vec<u8>
         );
     }
     Ok((w, h, out.stdout))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logo_backing_defaults_and_hex_fallback() {
+        let mut cfg = LogoOverlayConfig::default();
+        assert!(!cfg.backing_enabled);
+        assert_eq!(cfg.resolved_backing_rgb(), None);
+        cfg.backing_enabled = true;
+        assert_eq!(cfg.resolved_backing_rgb(), Some((30, 30, 34)));
+        cfg.backing_color_hex = LOGO_BACKING_CRIMSON.to_string();
+        assert_eq!(cfg.resolved_backing_rgb(), Some((185, 28, 28)));
+        cfg.backing_color_hex = "not-a-color".to_string();
+        assert_eq!(cfg.resolved_backing_rgb(), Some((30, 30, 34)));
+    }
+
+    #[test]
+    fn logo_backing_fields_serde_default_for_old_projects() {
+        let json = r#"{"enabled":true,"logo_path":"logo.png"}"#;
+        let cfg: LogoOverlayConfig = serde_json::from_str(json).unwrap();
+        assert!(!cfg.backing_enabled);
+        assert_eq!(cfg.backing_color_hex, LOGO_BACKING_CHARCOAL);
+    }
 }

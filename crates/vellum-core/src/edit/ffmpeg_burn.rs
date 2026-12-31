@@ -15,6 +15,45 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+/// Builds the filtergraph fragments that scale and optionally rotate/fade a logo,
+/// placing an opaque backing plate behind it when enabled so the plate stays fully solid.
+fn build_logo_layer_filters(
+    input_spec: &str,
+    out_tag: &str,
+    logo: &LogoOverlayConfig,
+    w: u32,
+    h: u32,
+    rot_filter: &str,
+    fade_filter: &str,
+) -> Vec<String> {
+    let alpha = (logo.opacity_pct.clamp(10, 100) as f32) / 100.0;
+    if let Some((r, g, b)) = logo.resolved_backing_rgb() {
+        let raw = format!("[{out_tag}_raw]");
+        let plate = format!("[{out_tag}_plate]");
+        vec![
+            format!("{input_spec}format=rgba,scale={w}:{h},colorchannelmixer=aa={alpha:.2}{raw}"),
+            format!("color=c=0x{r:02X}{g:02X}{b:02X}:s={w}x{h},format=rgba{plate}"),
+            format!(
+                "{plate}{raw}overlay=0:0:format=auto,format=rgba{rot_filter}{fade_filter}[{out_tag}]"
+            ),
+        ]
+    } else {
+        vec![format!(
+            "{input_spec}format=rgba,scale={w}:{h},colorchannelmixer=aa={alpha:.2}{rot_filter}{fade_filter}[{out_tag}]"
+        )]
+    }
+}
+
+fn logo_rotation_filter(logo: &LogoOverlayConfig) -> String {
+    let rot = logo.rotation_deg.clamp(-180.0, 180.0);
+    if rot.abs() > 0.5 {
+        let rad = rot.to_radians();
+        format!(",rotate={rad:.5}:c=none:ow=rotw({rad:.5}):oh=roth({rad:.5})")
+    } else {
+        String::new()
+    }
+}
+
 // ─── FFmpeg Shot-Change Detection, Waveform, Remux, Extract & Burn-In ────────
 
 /// Detects video scene cuts (`shot changes`) in milliseconds via FFmpeg `select='gt(scene,th)'`.
@@ -1253,14 +1292,7 @@ where
         .enumerate()
     {
         let (x, y, w, h) = lg.resolve_rect(vw, vh, *lasp);
-        let alpha = (lg.opacity_pct.clamp(10, 100) as f32) / 100.0;
-        let rot = lg.rotation_deg.clamp(-180.0, 180.0);
-        let rot_filter = if rot.abs() > 0.5 {
-            let rad = rot.to_radians();
-            format!(",rotate={rad:.5}:c=none:ow=rotw({rad:.5}):oh=roth({rad:.5})")
-        } else {
-            String::new()
-        };
+        let rot_filter = logo_rotation_filter(lg);
         let mut fade_filter = String::new();
         let has_fade = lg.fade_in_ms > 0 || lg.fade_out_ms > 0;
         if lg.fade_in_ms > 0 {
@@ -1280,11 +1312,22 @@ where
             (None, Some(en)) if en > 0.0 => format!(":enable='lte(t,{en:.3})'"),
             _ => String::new(),
         };
-        let shortest_flag = if has_fade { ":shortest=1" } else { "" };
-        let lg_pad = format!("[lg{li}]");
+        let shortest_flag = if has_fade || lg.resolved_backing_rgb().is_some() {
+            ":shortest=1"
+        } else {
+            ""
+        };
+        let lg_tag = format!("lg{li}");
+        let lg_pad = format!("[{lg_tag}]");
         let next_v = format!("[vlg{li}]");
-        fc_parts.push(format!(
-            "[{in_idx}:v]format=rgba,scale={w}:{h},colorchannelmixer=aa={alpha:.2}{rot_filter}{fade_filter}{lg_pad}"
+        fc_parts.extend(build_logo_layer_filters(
+            &format!("[{in_idx}:v]"),
+            &lg_tag,
+            lg,
+            w,
+            h,
+            &rot_filter,
+            &fade_filter,
         ));
         fc_parts.push(format!(
             "{cur_v}{lg_pad}overlay=x={x}:y={y}{shortest_flag}{enable_expr}{next_v}"
@@ -1594,22 +1637,21 @@ pub fn render_exact_burn_preview_frame(
     let (mut fc_parts, cur_v) = build_blur_masks_filtergraph(video_in, blur_masks, vw, vh);
     if use_logo {
         let (x, y, w, h) = logo.resolve_rect(vw, vh, logo_aspect);
-        let alpha = (logo.opacity_pct.clamp(10, 100) as f32) / 100.0;
-        let rot = logo.rotation_deg.clamp(-180.0, 180.0);
-        let rot_filter = if rot.abs() > 0.5 {
-            let rad = rot.to_radians();
-            format!(",rotate={rad:.5}:c=none:ow=rotw({rad:.5}):oh=roth({rad:.5})")
-        } else {
-            String::new()
-        };
+        let rot_filter = logo_rotation_filter(logo);
         let enable_expr = match (logo.start_sec, logo.end_sec) {
             (Some(st), Some(en)) if en > st => format!(":enable='between(t,{st:.3},{en:.3})'"),
             (Some(st), None) if st > 0.0 => format!(":enable='gte(t,{st:.3})'"),
             (None, Some(en)) if en > 0.0 => format!(":enable='lte(t,{en:.3})'"),
             _ => String::new(),
         };
-        fc_parts.push(format!(
-            "[{logo_idx}:v]format=rgba,scale={w}:{h},colorchannelmixer=aa={alpha:.2}{rot_filter}[lg]"
+        fc_parts.extend(build_logo_layer_filters(
+            &format!("[{logo_idx}:v]"),
+            "lg",
+            logo,
+            w,
+            h,
+            &rot_filter,
+            "",
         ));
         fc_parts.push(format!(
             "{cur_v}[lg]overlay=x={x}:y={y}{enable_expr},ass={ass_escaped},scale=960:-2[vout]"
@@ -1640,4 +1682,32 @@ pub fn render_exact_burn_preview_frame(
     let (w, h, rgba) = decode_image_rgba(&tmp_png, 960)?;
     let _ = std::fs::remove_file(&tmp_png);
     Ok((rgba, w, h))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logo_backing_plate_filters_stay_opaque() {
+        let mut logo = LogoOverlayConfig::default();
+        logo.backing_enabled = true;
+        logo.backing_color_hex = "#1E1E22".to_string();
+        logo.opacity_pct = 60;
+        let parts = build_logo_layer_filters("[1:v]", "lg0", &logo, 240, 120, "", "");
+        let joined = parts.join(";");
+        assert!(joined.contains("color=c=0x1E1E22:s=240x120"));
+        assert!(joined.contains("colorchannelmixer=aa=0.60[lg0_raw]"));
+        assert!(joined.contains("[lg0_plate][lg0_raw]overlay=0:0"));
+        assert!(joined.ends_with("[lg0]"));
+
+        logo.backing_color_hex = "#B91C1C".to_string();
+        let crimson = build_logo_layer_filters("[1:v]", "lg", &logo, 100, 50, "", "").join(";");
+        assert!(crimson.contains("color=c=0xB91C1C:s=100x50"));
+
+        logo.backing_enabled = false;
+        let plain = build_logo_layer_filters("[1:v]", "lg", &logo, 100, 50, "", "").join(";");
+        assert!(!plain.contains("color=c="));
+        assert!(plain.contains("colorchannelmixer=aa=0.60"));
+    }
 }

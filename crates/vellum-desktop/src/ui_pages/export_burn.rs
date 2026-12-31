@@ -64,8 +64,14 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
     let (rx, ry, rw, rh) = s.settings.logo.resolve_rect(vw, vh, s.logo_aspect);
     let logo_summary = if s.settings.logo.enabled && !s.settings.logo.logo_path.trim().is_empty() {
         format!(
-            "ON · ({rx},{ry}) · {rw}×{rh}px · {}% · {:.0}°",
-            s.settings.logo.opacity_pct, s.settings.logo.rotation_deg
+            "ON · ({rx},{ry}) · {rw}×{rh}px · {}% · {:.0}°{}",
+            s.settings.logo.opacity_pct,
+            s.settings.logo.rotation_deg,
+            if s.settings.logo.backing_enabled {
+                " · opaque backing"
+            } else {
+                ""
+            }
         )
     } else {
         "OFF (enable to watermark MP4)".to_string()

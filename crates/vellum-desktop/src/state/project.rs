@@ -836,6 +836,7 @@ impl State {
             return;
         }
         if self.has_unsaved_changes() {
+            self.sidebar_notifs_open = false;
             self.pending_page_navigation = Some(target);
             return;
         }

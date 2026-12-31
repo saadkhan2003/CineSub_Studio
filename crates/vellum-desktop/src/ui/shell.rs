@@ -153,12 +153,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(unsaved_close_confirm_overlay(s, &p));
     }
 
-    if let Some(target) = s.pending_page_navigation {
-        root = root.child(unsaved_navigation_overlay(s, &p, target));
-    }
-
     if let Some((scrim, popover)) = notifications_overlay(s, &p) {
         root = root.child(scrim).child(popover);
+    }
+
+    if let Some(target) = s.pending_page_navigation {
+        root = root.child(unsaved_navigation_overlay(s, &p, target));
     }
 
     root

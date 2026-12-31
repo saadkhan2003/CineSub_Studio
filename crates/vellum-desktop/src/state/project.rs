@@ -858,6 +858,10 @@ impl State {
         if target == self.page {
             return;
         }
+        // Commit active text editors before deciding whether navigation needs
+        // confirmation; a click can arrive before the next background poll.
+        self.sync_selected_editor_to_cue();
+        self.sync_text_settings();
         if self.has_unsaved_changes() {
             self.sidebar_notifs_open = false;
             self.pending_page_navigation = Some(target);

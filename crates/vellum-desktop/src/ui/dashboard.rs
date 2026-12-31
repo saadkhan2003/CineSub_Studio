@@ -1,3 +1,4 @@
+use super::dropdown::{DropdownKind, select_trigger};
 use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, ProjectFilter, RecentProjectSummary, State};
@@ -358,25 +359,20 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
         .w_full()
         .gap(10.0)
         .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .child(
-                    col()
-                        .gap(2.0)
-                        .child(
-                            text("Import from YouTube or a URL")
-                                .font(p.font_h2())
-                                .color(p.fg),
-                        )
-                        .child(
-                            text("Choose audio only or video with audio before downloading.")
-                                .font(p.font_small())
-                                .color(p.fg_muted),
-                        ),
-                )
-
+            row().w_full().center_y().gap(8.0).child(
+                col()
+                    .gap(2.0)
+                    .child(
+                        text("Import from YouTube or a URL")
+                            .font(p.font_h2())
+                            .color(p.fg),
+                    )
+                    .child(
+                        text("Choose audio only or video with audio before downloading.")
+                            .font(p.font_small())
+                            .color(p.fg_muted),
+                    ),
+            ),
         )
         .child(
             row()
@@ -387,10 +383,7 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                     text_input(&s.url_input, p.font_body())
                         .key("dash-url-in")
                         .label("Media URL")
-                        .placeholder(
-                            "Paste a YouTube or media URL",
-                            p.fg_muted,
-                        )
+                        .placeholder("Paste a YouTube or media URL", p.fg_muted)
                         .color(p.fg)
                         .grow(1.0)
                         .h(p.sz(32.0))
@@ -431,20 +424,31 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                         .gap(6.0)
                         .center_y()
                         .child(
-                            ui::switch_pill(p, "dash-url-ff", s.url_use_firefox_cookies).help("Optional: use your Firefox session for links that require sign-in")
-                            .on_press(
-                                |s: &mut State| {
-                                    if !s.url_downloading {
-                                        s.url_use_firefox_cookies = !s.url_use_firefox_cookies;
-                                    }
-                                },
-                            ),
-                        )
-                        .child(
-                            text("Use Firefox cookies")
+                            text("YouTube cookies")
                                 .font(p.font_small())
                                 .color(p.fg_secondary),
-                        ),
+                        )
+                        .child({
+                            let browser = s
+                                .url_cookie_browser
+                                .map_or("Off", |browser| browser.label());
+                            if s.url_downloading {
+                                text(browser).font(p.font_label()).color(p.fg_muted)
+                            } else {
+                                el().w(p.sz(226.0)).child(
+                                    select_trigger(
+                                        p,
+                                        "dash-url-cookie-browser",
+                                        None,
+                                        browser,
+                                        None,
+                                        DropdownKind::YouTubeCookies,
+                                        s.open_dropdown == Some(DropdownKind::YouTubeCookies),
+                                    )
+                                    .help("Choose a browser where you are signed in to YouTube"),
+                                )
+                            }
+                        }),
                 )
                 .child(spacer())
                 .child(

@@ -50,7 +50,7 @@ use vellum_core::edit::{BurnProgress, LogoOverlayConfig};
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{BurnTrackMode, SourceViewFormat, TranscriptSegment};
 use vellum_core::translate::ProviderPreset;
-use vellum_core::ytdl::UrlQuality;
+use vellum_core::ytdl::{CookieBrowser, UrlQuality, installed_cookie_browsers};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AssCanvasTool {
@@ -296,7 +296,8 @@ pub struct State {
     pub last_autosave_label: Option<String>,
     pub url_input: TextEdit,
     pub url_quality: UrlQuality,
-    pub url_use_firefox_cookies: bool,
+    pub url_cookie_browser: Option<CookieBrowser>,
+    pub url_installed_browsers: Vec<CookieBrowser>,
     pub url_downloading: bool,
     pub url_import_error: Option<String>,
     pub local_media_choice: Option<PathBuf>,
@@ -740,7 +741,8 @@ impl State {
             last_autosave_label: None,
             url_input: TextEdit::default(),
             url_quality: UrlQuality::Best1080p,
-            url_use_firefox_cookies: false,
+            url_cookie_browser: None,
+            url_installed_browsers: installed_cookie_browsers(),
             url_downloading: false,
             url_import_error: None,
             local_media_choice: None,

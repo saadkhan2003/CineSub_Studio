@@ -191,6 +191,15 @@ impl State {
             self.open_dropdown_rect = None;
             self.dropdown_hover_idx = 0;
         } else {
+            if kind == crate::ui::dropdown::DropdownKind::YouTubeCookies {
+                if self.url_downloading {
+                    return;
+                }
+                self.url_installed_browsers = vellum_core::ytdl::installed_cookie_browsers();
+                self.url_cookie_browser = self
+                    .url_cookie_browser
+                    .filter(|browser| self.url_installed_browsers.contains(browser));
+            }
             self.open_dropdown = Some(kind);
             self.open_dropdown_anchor = Some(anchor_key);
             self.open_dropdown_rect = None;

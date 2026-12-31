@@ -1,11 +1,12 @@
 use super::dashboard::{project_library, url_import_card};
+use super::dropdown::{dropdown_handle_nav_key, dropdown_overlay};
 use super::shell::{drop_overlay, local_media_setup, unsaved_navigation_overlay};
 use crate::shadcn::{self as ui, BtnVariant, Palette};
 use crate::state::{LauncherPage, ProjectFilter, State};
 use crate::ui_pages::page_downloads;
 use rune::{El, Key, KeyEvent, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
 
-pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
+pub(super) fn view(s: &State, p: &Palette, page: LauncherPage, win_size: (f32, f32)) -> El {
     let choosing_media = s.local_media_choice.is_some();
     let failed_to_save = s.launcher_save_error.as_deref();
     let mut header = row().w_full().px(20.0).py(12.0).gap(10.0).center_y();
@@ -142,6 +143,8 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
     }
     if let Some(action) = &s.pending_workspace_action {
         root = root.child(unsaved_navigation_overlay(s, p, action));
+    } else if let Some((scrim, menu)) = dropdown_overlay(s, p, win_size) {
+        root = root.child(scrim).child(menu);
     }
     root
 }
@@ -307,6 +310,9 @@ fn begin_new_project(s: &mut State, tx: &mut Tx) {
 }
 
 fn launcher_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.open_dropdown.is_some() {
+        return dropdown_handle_nav_key(s, event, tx);
+    }
     if event.key == Key::Escape {
         if s.pending_workspace_action.is_some() {
             s.cancel_workspace_action();

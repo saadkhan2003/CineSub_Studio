@@ -237,6 +237,14 @@ fn scene_launcher_link(s: &mut State) {
     s.launcher = Some(LauncherPage::ImportLink);
 }
 
+fn scene_launcher_browser_cookies(s: &mut State) {
+    scene_launcher_link(s);
+    s.toggle_dropdown(
+        crate::ui::dropdown::DropdownKind::YouTubeCookies,
+        "dash-url-cookie-browser".into(),
+    );
+}
+
 fn scene_launcher_setup(s: &mut State) {
     s.launcher = Some(LauncherPage::Setup);
 }
@@ -819,6 +827,7 @@ fn main() {
             ("default", |_| {}),
             ("launcher_new", scene_launcher_new),
             ("launcher_link", scene_launcher_link),
+            ("launcher_browser_cookies", scene_launcher_browser_cookies),
             ("launcher_setup", scene_launcher_setup),
             ("dashboard", scene_dashboard),
             ("studio", scene_studio),

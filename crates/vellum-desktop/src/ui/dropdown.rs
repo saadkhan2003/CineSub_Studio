@@ -28,6 +28,7 @@ pub enum DropdownKind {
     CueAiProvider,
     RetentionDays,
     WhisperModel,
+    YouTubeCookies,
 }
 
 struct DropdownItem {
@@ -887,6 +888,34 @@ fn build_dropdown_items(s: &State, kind: DropdownKind, query: &str) -> Vec<Dropd
                 });
             }
         }
+        DropdownKind::YouTubeCookies => {
+            for browser in
+                std::iter::once(None).chain(s.url_installed_browsers.iter().copied().map(Some))
+            {
+                let title = browser.map_or("Off", |browser| browser.label());
+                let desc = match browser {
+                    None if s.url_installed_browsers.is_empty() => "No supported browsers detected",
+                    None => "Use a signed-out session",
+                    Some(_) => "Use this browser’s YouTube session",
+                };
+                if matches_q(query, &[title, desc]) {
+                    let id = browser.map_or("off", |browser| browser.id());
+                    out.push(DropdownItem {
+                        key: format!("dd-youtube-cookies-{id}"),
+                        title: title.into(),
+                        desc: desc.into(),
+                        badge: None,
+                        active: s.url_cookie_browser == browser,
+                        group_header: None,
+                        action: Box::new(move |s| {
+                            s.url_cookie_browser = browser;
+                            s.url_import_error = None;
+                            s.close_dropdown();
+                        }),
+                    });
+                }
+            }
+        }
         DropdownKind::WhisperModel => {
             use vellum_core::downloads::DownloadableId;
             let active_id = DownloadableId::active_whisper_id(&s.settings.whisper_model_path);
@@ -1037,6 +1066,51 @@ mod tests {
     use super::*;
     use crate::state::NavPage;
     use rune::{Env, KeyEvent, Runtime};
+
+    #[test]
+    fn youtube_cookie_picker_offers_only_installed_browsers() {
+        use vellum_core::ytdl::CookieBrowser;
+
+        let mut state = State::new();
+        state.url_installed_browsers = vec![CookieBrowser::Firefox, CookieBrowser::Chrome];
+        let options = build_dropdown_items(&state, DropdownKind::YouTubeCookies, "");
+        assert_eq!(
+            options
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
+            ["Off", "Firefox", "Google Chrome"],
+        );
+        assert!(options[0].active);
+        (options[2].action)(&mut state);
+        assert_eq!(state.url_cookie_browser, Some(CookieBrowser::Chrome));
+        (options[0].action)(&mut state);
+        assert_eq!(state.url_cookie_browser, None);
+    }
+
+    #[test]
+    fn youtube_cookie_picker_opens_and_closes_in_compact_launcher() {
+        use crate::state::{LAUNCHER_SIZE, LauncherPage};
+
+        let mut init = State::new_launcher();
+        init.show_launcher_page(LauncherPage::ImportLink);
+        let mut rt = Runtime::new(
+            init,
+            crate::ui::shell::view,
+            LAUNCHER_SIZE,
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+
+        rt.click("dash-url-cookie-browser");
+        rt.frame(0.016);
+        assert_eq!(rt.state.open_dropdown, Some(DropdownKind::YouTubeCookies));
+        assert_eq!(rt.state.url_cookie_browser, None);
+        rt.key(KeyEvent::from(Key::Escape));
+        rt.frame(0.016);
+        assert_eq!(rt.state.open_dropdown, None);
+        assert_eq!(rt.state.launcher_page(), Some(LauncherPage::ImportLink));
+    }
 
     #[test]
     fn dropdown_keyboard_up_down_search_and_enter_work_in_runtime() {

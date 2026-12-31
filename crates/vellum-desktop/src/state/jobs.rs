@@ -274,7 +274,7 @@ impl State {
     }
 
     /// Downloads a video or audio clip from YouTube / TRT1 / direct URL via `yt-dlp`
-    /// with auto-detected JS runtime (`node`/`deno`/`bun`) + `ejs:github` solver + optional Firefox cookies.
+    /// with a compatible JavaScript runtime and an optional YouTube browser session.
     pub fn start_url_download(&mut self) {
         if self.is_running() || self.url_downloading || self.rx.is_some() {
             self.toast = Some("Wait for the current task to finish first.".to_string());
@@ -289,7 +289,7 @@ impl State {
         self.url_import_error = None;
         let out_dir = vellum_core::platform::home_dir().join("Downloads");
         let quality = self.url_quality;
-        let use_ff = self.url_use_firefox_cookies;
+        let cookie_browser = self.url_cookie_browser;
 
         let cancel = Arc::new(AtomicBool::new(false));
         self.url_cancel = Some(Arc::clone(&cancel));
@@ -314,11 +314,11 @@ impl State {
                 }
             };
             let tx_p = tx.clone();
-            let res = vellum_core::ytdl::download_media_from_url_with_progress(
+            let res = vellum_core::ytdl::download_media_from_url_with_cookie_browser(
                 &url,
                 &out_dir,
                 quality,
-                use_ff,
+                cookie_browser,
                 Some(cancel.as_ref()),
                 |prog| {
                     let _ = tx_p.send(BgMessage::UrlDownloadProgress(prog));

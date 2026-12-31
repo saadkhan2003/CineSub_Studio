@@ -1,3 +1,7 @@
+mod browser_cookies;
+
+pub use browser_cookies::{CookieBrowser, installed_cookie_browsers};
+
 use crate::downloads::{DownloadProgress, DownloadableId};
 use crate::format_eta;
 use anyhow::{Context, Result, bail};
@@ -292,21 +296,36 @@ where
     crate::downloads::download_verified_ytdlp(&url, &sha256, &dest, cancel, on_progress)
 }
 
-fn friendly_import_failure(tail: &str, youtube: bool, using_cookies: bool) -> String {
+fn friendly_import_failure(tail: &str, youtube: bool, browser: Option<CookieBrowser>) -> String {
     let low = tail.to_ascii_lowercase();
     if low.contains("ffmpeg") || low.contains("ffprobe") {
         return format!(
             "Import failed because FFmpeg or FFprobe is unavailable. Check Downloads & Setup. yt-dlp said: {tail}"
         );
     }
-    if low.contains("sign in") || low.contains("not a bot") || low.contains("confirm you") {
-        return if using_cookies {
+    if let Some(browser) = browser
+        && (low.contains("cookie database")
+            || low.contains("cookies database")
+            || low.contains("cookie file")
+            || low.contains("cookies.binarycookies")
+            || low.contains("failed to decrypt"))
+    {
+        let browser = browser.label();
+        return format!(
+            "Could not read {browser} cookies. Open {browser} and sign in to YouTube, then close the browser and retry. You can also choose another browser or turn cookies off. yt-dlp said: {tail}"
+        );
+    }
+    if youtube
+        && (low.contains("sign in") || low.contains("not a bot") || low.contains("confirm you"))
+    {
+        return if let Some(browser) = browser {
+            let browser = browser.label();
             format!(
-                "YouTube rejected the Firefox session for this link. Sign in again in Firefox or try another link. yt-dlp said: {tail}"
+                "YouTube rejected the {browser} session for this link. Check that you are signed in to YouTube in {browser}, choose another browser, or try another link. yt-dlp said: {tail}"
             )
         } else {
             format!(
-                "YouTube requested sign-in or bot verification. Try a public link, enable Firefox cookies if you are signed in there, update yt-dlp, or retry later. yt-dlp said: {tail}"
+                "YouTube requested sign-in or verification. Choose a browser under YouTube cookies if you are signed in there, try another public link, or update yt-dlp. yt-dlp said: {tail}"
             )
         };
     }
@@ -375,14 +394,50 @@ fn format_ytdlp_eta(detail: &str) -> Option<String> {
     Some(format!("{before} ETA {eta}{}", &tail[end..]))
 }
 
-/// Downloads a video or audio file from YouTube / TRT1 / direct media URL using `yt-dlp`,
-/// auto-configuring a supported Node.js or Deno runtime, the EJS solver, and optional
-/// Firefox cookies, streaming live progress, and returning the final downloaded file path.
+/// Downloads a video or audio file, with optional Firefox cookies for YouTube.
 pub fn download_media_from_url_with_progress<F>(
     url: &str,
     output_dir: &Path,
     quality: UrlQuality,
     use_firefox_cookies: bool,
+    cancel: Option<&AtomicBool>,
+    on_progress: F,
+) -> Result<PathBuf>
+where
+    F: FnMut(UrlDownloadProgress),
+{
+    download_media_from_url_with_cookie_browser(
+        url,
+        output_dir,
+        quality,
+        use_firefox_cookies.then_some(CookieBrowser::Firefox),
+        cancel,
+        on_progress,
+    )
+}
+
+fn add_browser_cookie_option(
+    cmd: &mut Command,
+    youtube: bool,
+    selected: Option<CookieBrowser>,
+) -> Option<CookieBrowser> {
+    cmd.arg("--no-cookies");
+    if let Some(browser) = selected.filter(|_| youtube) {
+        cmd.arg("--cookies-from-browser")
+            .arg(browser.ytdlp_argument());
+        Some(browser)
+    } else {
+        cmd.arg("--no-cookies-from-browser");
+        None
+    }
+}
+
+/// Downloads a media URL, using the selected browser's session for YouTube only.
+pub fn download_media_from_url_with_cookie_browser<F>(
+    url: &str,
+    output_dir: &Path,
+    quality: UrlQuality,
+    selected_browser: Option<CookieBrowser>,
     cancel: Option<&AtomicBool>,
     mut on_progress: F,
 ) -> Result<PathBuf>
@@ -421,8 +476,6 @@ where
     cmd.args([
         "--ignore-config",
         "--no-plugin-dirs",
-        "--no-cookies",
-        "--no-cookies-from-browser",
         "--no-js-runtimes",
         "--newline",
         "--progress",
@@ -448,9 +501,7 @@ where
             "ejs:github",
         ]);
     }
-    if use_firefox_cookies {
-        cmd.args(["--cookies-from-browser", "firefox"]);
-    }
+    let cookie_browser = add_browser_cookie_option(&mut cmd, youtube, selected_browser);
 
     match quality {
         UrlQuality::Best1080p => {
@@ -557,10 +608,7 @@ where
             .find(|line| !line.trim().is_empty())
             .map(str::trim)
             .unwrap_or("yt-dlp failed");
-        bail!(
-            "{}",
-            friendly_import_failure(tail, youtube, use_firefox_cookies)
-        );
+        bail!("{}", friendly_import_failure(tail, youtube, cookie_browser));
     }
     let path = final_path.filter(|path| path.is_file()).context(
         "yt-dlp finished but did not report an existing output file. Update yt-dlp and retry.",
@@ -720,7 +768,7 @@ mod tests {
         let challenge = friendly_import_failure(
             "ERROR: [youtube] abc: Unable to extract player response",
             true,
-            false,
+            None,
         );
         assert!(challenge.contains("YouTube may have changed"));
         assert!(challenge.contains("Update verified yt-dlp"));
@@ -728,18 +776,65 @@ mod tests {
         let bot = friendly_import_failure(
             "ERROR: [youtube] abc: Sign in to confirm you're not a bot",
             true,
-            false,
+            None,
         );
-        assert!(bot.contains("enable Firefox cookies"));
+        assert!(bot.contains("Choose a browser under YouTube cookies"));
         assert!(bot.contains("Sign in to confirm"));
+        let locked = friendly_import_failure(
+            "ERROR: Could not copy Chrome cookie database",
+            true,
+            Some(CookieBrowser::Edge),
+        );
+        assert!(locked.contains("Could not read Microsoft Edge cookies"));
+        let rejected = friendly_import_failure(
+            "ERROR: Sign in to confirm your account",
+            true,
+            Some(CookieBrowser::Brave),
+        );
+        assert!(rejected.contains("YouTube rejected the Brave session"));
         assert!(
-            friendly_import_failure("ERROR: Unsupported URL: https://example.com", false, false)
+            friendly_import_failure("ERROR: Unsupported URL: https://example.com", false, None)
                 .contains("not supported")
         );
         assert!(
-            friendly_import_failure("ERROR: HTTP Error 429: Too Many Requests", false, false)
+            friendly_import_failure("ERROR: HTTP Error 429: Too Many Requests", false, None)
                 .contains("rate-limited")
         );
+    }
+
+    #[test]
+    fn only_youtube_uses_the_explicit_browser_selection() {
+        for (youtube, selected, expected) in [
+            (true, None, None),
+            (false, Some(CookieBrowser::Brave), None),
+            (
+                true,
+                Some(CookieBrowser::Firefox),
+                Some(CookieBrowser::Firefox),
+            ),
+            (
+                true,
+                Some(CookieBrowser::Vivaldi),
+                Some(CookieBrowser::Vivaldi),
+            ),
+        ] {
+            let mut cmd = Command::new("yt-dlp");
+            assert_eq!(
+                add_browser_cookie_option(&mut cmd, youtube, selected),
+                expected
+            );
+            let args: Vec<_> = cmd.get_args().collect();
+            assert_eq!(args.first().unwrap().to_str(), Some("--no-cookies"));
+            if let Some(browser) = expected {
+                assert_eq!(args[1], "--cookies-from-browser");
+                assert_eq!(
+                    args[2].to_string_lossy().split(':').next(),
+                    Some(browser.id())
+                );
+            } else {
+                assert_eq!(args, ["--no-cookies", "--no-cookies-from-browser"]);
+            }
+        }
     }
 
     #[test]

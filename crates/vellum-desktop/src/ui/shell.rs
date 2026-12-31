@@ -25,7 +25,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let win_size = cx.window_size();
     let mut p = Palette::from_settings(&s.settings);
     if let Some(page) = s.launcher_page() {
-        return super::launcher::view(s, &p, page);
+        return super::launcher::view(s, &p, page, win_size);
     }
     p.studio_controls = s.page == NavPage::Studio;
     p.reveal_shortcuts = s.shortcut_hints_held

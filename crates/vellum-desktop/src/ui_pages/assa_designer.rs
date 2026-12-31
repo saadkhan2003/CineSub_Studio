@@ -843,7 +843,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                     p,
                     "as-fsz",
                     "Font Size (1080p)",
-                    "Drag the slider or type a value",
+                    "Drag the number to adjust or click to type",
                     style_control!(s, p, style, "as-fsz-st", "Font Size", "px", font_size, FONT_SIZE, 2.0),
                 ))
                 .child(

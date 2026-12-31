@@ -167,7 +167,7 @@ fn number_control_with_draft(
     let decimals = step_decimals(step);
     let def_txt = fmt_opt_num(default_value, decimals);
     let hint = format!(
-        "{label} · {}–{} · Default: {def_txt} · ↶ previous step · ↺ reset to default",
+        "{label} · {}–{} · Default: {def_txt} · Drag to adjust · Shift faster · Alt finer",
         range.start(),
         range.end(),
     );
@@ -194,7 +194,6 @@ fn number_control_with_draft(
         .allow_empty(allow_empty)
         .alternate_decimal_separator(',')
         .select_all_on_focus(true)
-        .scrub(true)
         .label(label)
         .description(&hint)
         .on_edit(move |s: &mut State| {
@@ -234,6 +233,28 @@ fn number_control_with_draft(
             },
         )
         .focus_border(p.ring);
+    let make_scrub_handle = |target| {
+        let apply_scrub = apply.clone();
+        super::number_scrub::scrub_handle(
+            target,
+            key,
+            label.to_string(),
+            wire.spec(),
+            value,
+            move |s, value| {
+                apply_scrub(s, value);
+            },
+        )
+    };
+    let mut number = el().w(p.sz(42.0)).h(height).child(wire.bind_input(input));
+    if !wire.display_edit().focused {
+        number = number.child(make_scrub_handle(
+            el().key("scrub-number")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .help(&hint),
+        ));
+    }
+
     let scrub = el()
         .key("drag-value")
         .h(height)
@@ -265,8 +286,8 @@ fn number_control_with_draft(
                     .px(0.0),
             ),
         )
-        .child(wire.bind_input(input))
-        .child(wire.bind_scrub(scrub))
+        .child(number)
+        .child(make_scrub_handle(scrub))
         .child(
             wire.bind_increment(
                 ui::button_sm(p, "plus", "+", inc)
@@ -312,7 +333,7 @@ fn number_control_with_draft(
         );
     }
 
-    let field = wire.bind_scrub_observer(val_row);
+    let field = val_row;
     if !show_slider {
         return field.key(key);
     }
@@ -419,4 +440,81 @@ pub(crate) fn stepper(
                 .child(text(val).font(p.font_mono_sm()).color(p.fg)),
         )
         .child(ui::button_sm(p, format!("{key}-p"), "+", BtnVariant::Outline).on_press(on_inc))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Cx, Env, Key, KeyEvent, Runtime};
+    use rune_headless::NumberFieldState;
+
+    const CONTROL: &str = "test-logo-angle";
+
+    fn view(s: &State, _: &mut Cx<State>) -> El {
+        let p = Palette::from_settings(&s.settings);
+        number_control(
+            s,
+            &p,
+            CONTROL,
+            ("Angle", "°"),
+            f64::from(s.settings.logo.rotation_deg),
+            0.0,
+            -180.0..=180.0,
+            1.0,
+            |s, value| s.settings.logo.rotation_deg = value as f32,
+        )
+    }
+
+    #[test]
+    fn dragging_the_number_updates_live_and_undoes_as_one_edit() {
+        let mut state = State::new();
+        state.settings.logo.rotation_deg = 0.0;
+        let mut runtime = Runtime::new(state, view, (300.0, 120.0), Env::new(true, 1.0));
+        runtime.frame(0.0);
+
+        let (x, y) = runtime.find("scrub-number").expect("numeric drag target");
+        runtime.pointer_down(x, y);
+        runtime.pointer_move(x + 40.0, y);
+        runtime.frame(0.016);
+        assert_eq!(runtime.state.settings.logo.rotation_deg, 10.0);
+        assert!(runtime.state.design_undo_stack.is_empty());
+
+        runtime.pointer_move(x + 80.0, y);
+        runtime.pointer_up(x + 80.0, y);
+        runtime.frame(0.032);
+        assert_eq!(runtime.state.settings.logo.rotation_deg, 20.0);
+        assert_eq!(runtime.state.design_undo_stack.len(), 1);
+        assert!(runtime.state.undo_design());
+        assert_eq!(runtime.state.settings.logo.rotation_deg, 0.0);
+    }
+
+    #[test]
+    fn escape_restores_the_value_and_clicking_enters_text_edit() {
+        let mut state = State::new();
+        state.settings.logo.rotation_deg = 0.0;
+        let mut runtime = Runtime::new(state, view, (300.0, 120.0), Env::new(true, 1.0));
+        runtime.frame(0.0);
+
+        let (x, y) = runtime.find("scrub-number").expect("numeric drag target");
+        runtime.pointer_down(x, y);
+        runtime.pointer_move(x + 40.0, y);
+        runtime.frame(0.016);
+        assert_eq!(runtime.state.settings.logo.rotation_deg, 10.0);
+        runtime.key(KeyEvent::from(Key::Escape));
+        runtime.frame(0.032);
+        runtime.pointer_up(x + 40.0, y);
+        assert_eq!(runtime.state.settings.logo.rotation_deg, 0.0);
+        assert!(runtime.state.design_undo_stack.is_empty());
+
+        runtime.click("scrub-number");
+        runtime.frame(0.048);
+        assert!(
+            runtime
+                .state
+                .ass_number_drafts
+                .get(CONTROL)
+                .is_some_and(NumberFieldState::is_focused)
+        );
+        assert!(runtime.find("scrub-number").is_none());
+    }
 }

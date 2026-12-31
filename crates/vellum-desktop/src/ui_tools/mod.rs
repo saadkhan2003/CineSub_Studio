@@ -1,6 +1,7 @@
 mod controls;
 mod edit_cards;
 mod logo_panel;
+pub(crate) mod number_scrub;
 mod plate_panel;
 mod qc_cards;
 mod sync_cards;

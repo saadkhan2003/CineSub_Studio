@@ -827,7 +827,7 @@ fn main() {
     vellum_core::storage::install_crash_log_hook(env!("CARGO_PKG_VERSION"));
     rune::set_app_id("vellum");
     let _ = rune::set_app_icon(include_bytes!("../../../assets/vellum-256.png").to_vec());
-    rune::App::new(AppSpec::<State> {
+    let app = rune::App::new(AppSpec::<State> {
         scenes: &[
             ("default", |_| {}),
             ("launcher_new", scene_launcher_new),
@@ -903,8 +903,13 @@ fn main() {
         }),
         poll: Some(poll),
         ..AppSpec::new("Vellum", LAUNCHER_SIZE, State::new_launcher, view)
+    });
+    let handle = app.handle();
+    app.on_ready(move |window| {
+        window.center();
+        let window = window.clone();
+        handle.update(move |s, _| s.main_window = Some(window));
     })
-    .on_ready(|window| window.center())
     .on_close_request(|s, _tx| {
         if s.request_workspace_action(state::WorkspaceAction::Close) {
             rune::CloseResponse::Close

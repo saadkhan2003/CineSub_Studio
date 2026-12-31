@@ -105,6 +105,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let mut root = el()
         .key("root")
+        .on_layout(|s: &mut State, [_, _, width, height]| {
+            s.number_scrub_viewport = (width, height);
+        })
         .w_full()
         .h_full()
         .fill(p.bg)

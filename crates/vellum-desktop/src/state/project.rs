@@ -807,6 +807,17 @@ impl State {
     }
 
     pub fn open_page(&mut self, target: NavPage) {
+        if target == self.page {
+            return;
+        }
+        if self.page == NavPage::Settings && self.settings_dirty {
+            self.pending_navigation = Some(target);
+            return;
+        }
+        self.navigate_to_page(target);
+    }
+
+    fn navigate_to_page(&mut self, target: NavPage) {
         self.page = target;
         if target == NavPage::Translator
             && self.discovered_models.is_empty()
@@ -815,6 +826,26 @@ impl State {
         {
             self.fetch_provider_models();
         }
+    }
+
+    pub fn resolve_settings_navigation(&mut self, save: bool) {
+        let Some(target) = self.pending_navigation else {
+            return;
+        };
+        if save {
+            self.save_settings();
+            if self.settings_dirty {
+                return;
+            }
+        } else {
+            self.discard_unsaved_settings();
+        }
+        self.pending_navigation = None;
+        self.navigate_to_page(target);
+    }
+
+    pub fn cancel_settings_navigation(&mut self) {
+        self.pending_navigation = None;
     }
 
     pub fn can_auto_discover_models(&self) -> bool {

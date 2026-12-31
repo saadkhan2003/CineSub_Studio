@@ -153,6 +153,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(unsaved_close_confirm_overlay(s, &p));
     }
 
+    if let Some(target) = s.pending_navigation {
+        root = root.child(unsaved_settings_navigation_overlay(s, &p, target));
+    }
+
     if let Some((scrim, popover)) = notifications_overlay(s, &p) {
         root = root.child(scrim).child(popover);
     }
@@ -205,7 +209,7 @@ fn top_header(s: &State, p: &Palette) -> El {
             if s.input_path.text.trim().is_empty() {
                 s.start_file_picker(false, false);
             } else {
-                s.page = NavPage::Studio;
+                s.open_page(NavPage::Studio);
             }
         })
         .child(icon_el(
@@ -328,7 +332,7 @@ fn top_header(s: &State, p: &Palette) -> El {
                     BtnVariant::Outline,
                 )
                 .on_press(|s: &mut State| {
-                    s.page = NavPage::Glossaries;
+                    s.open_page(NavPage::Glossaries);
                 }),
             );
     }
@@ -848,6 +852,84 @@ fn unsaved_close_confirm_overlay(s: &State, p: &Palette) -> El {
         .on_press(|s: &mut State| {
             s.close_confirm_open = false;
         })
+        .child(card)
+}
+
+fn unsaved_settings_navigation_overlay(_s: &State, p: &Palette, target: NavPage) -> El {
+    let card = col()
+        .key("settings-navigation-confirm-card")
+        .w(p.sz(420.0))
+        .padding(22.0)
+        .gap(14.0)
+        .radius(18.0)
+        .fill(p.popover)
+        .border(1.0, p.border)
+        .shadow(
+            10.0,
+            28.0,
+            ui::rgba(0, 0, 0, if p.is_light { 0.22 } else { 0.62 }),
+        )
+        .on_press(|_s: &mut State| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(10.0)
+                .child(icon_el(Icon::Save, p.sz(20.0), p.warning))
+                .child(text("Unsaved settings").font(p.font_h2()).color(p.fg)),
+        )
+        .child(
+            text(format!(
+                "Save your changes before opening {}?",
+                target.title()
+            ))
+            .font(p.font_body())
+            .color(p.fg_secondary)
+            .w_full()
+            .wrap(),
+        )
+        .child(
+            row()
+                .w_full()
+                .pt(4.0)
+                .gap(8.0)
+                .center_y()
+                .child(
+                    ui::button_sm(
+                        p,
+                        "settings-nav-discard",
+                        "Discard",
+                        BtnVariant::Destructive,
+                    )
+                    .on_press(|s: &mut State| s.resolve_settings_navigation(false)),
+                )
+                .child(spacer())
+                .child(
+                    ui::button_sm(p, "settings-nav-stay", "Stay", BtnVariant::Outline)
+                        .on_press(|s: &mut State| s.cancel_settings_navigation()),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "settings-nav-save",
+                        "Save & Continue",
+                        BtnVariant::Primary,
+                    )
+                    .on_press(|s: &mut State| s.resolve_settings_navigation(true)),
+                ),
+        );
+
+    el().key("settings-navigation-confirm-backdrop")
+        .w_full()
+        .h_full()
+        .center()
+        .fill(Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.58,
+        })
+        .on_press(|s: &mut State| s.cancel_settings_navigation())
         .child(card)
 }
 

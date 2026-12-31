@@ -434,7 +434,7 @@ pub fn page_compare_merge(s: &State, p: &Palette) -> El {
                                             if let Some(i) = left_idx {
                                                 s.select_cue(i);
                                             }
-                                            s.page = NavPage::Studio;
+                                            s.open_page(NavPage::Studio);
                                         },
                                     ),
                                 )

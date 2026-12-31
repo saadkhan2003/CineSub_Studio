@@ -290,6 +290,10 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
     // ── 0. Escape & Modals ───────────────────────────────────────────────────
     if ev.key == Key::Escape {
+        if s.pending_navigation.is_some() {
+            s.cancel_settings_navigation();
+            return true;
+        }
         if s.shortcut_capturing_action.is_some() {
             s.shortcut_capturing_action = None;
             s.toast = Some("Shortcut capture cancelled.".to_string());

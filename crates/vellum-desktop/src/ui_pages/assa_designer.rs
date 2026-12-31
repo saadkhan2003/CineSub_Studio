@@ -1360,7 +1360,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                         .child(
                             ui::button_sm(p, "as-go-burn", "Burn to Video →", BtnVariant::Primary)
                                 .grow(1.0)
-                                .on_press(|s: &mut State| s.page = NavPage::ExportBurn),
+                                .on_press(|s: &mut State| s.open_page(NavPage::ExportBurn)),
                         ),
                 ),
         )
@@ -1402,7 +1402,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                 .child(
                     ui::button_sm(p, "lg-pg-burn", "Burn to Video →", BtnVariant::Primary)
                         .grow(1.0)
-                        .on_press(|s: &mut State| s.page = NavPage::ExportBurn),
+                        .on_press(|s: &mut State| s.open_page(NavPage::ExportBurn)),
                 ),
         );
 

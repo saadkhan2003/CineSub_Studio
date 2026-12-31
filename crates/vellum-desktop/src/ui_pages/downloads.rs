@@ -73,77 +73,30 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             .on_press(|s: &mut State| s.start_download_all_missing()),
         );
     }
+    let header_subtitle =
+        if let Some(dp) = s.download_progress.as_ref().filter(|_| s.download_running) {
+            let pct = (dp.percent * 100.0).round() as i32;
+            format!("Downloading · {pct}% · {:.1} MB/s", dp.speed_mbps)
+        } else {
+            "Manage local models, subtitle fonts, and media tools.".to_string()
+        };
     page = page.child(ui::page_header(
         p,
         "Downloads & Setup",
-        "Manage local models, subtitle fonts, and media tools.",
+        &header_subtitle,
         Some(header_actions),
     ));
 
-    // Live Download Progress Monitor Banner
-    if s.download_running {
-        let (title, pct, detail) = if let Some(ref dp) = s.download_progress {
-            let det = if dp.total_bytes > 0 {
-                format!(
-                    "{:.1} MB / {:.1} MB · {:.1} MB/s · ETA {:.0}s · {}",
-                    dp.downloaded_bytes as f64 / (1024.0 * 1024.0),
-                    dp.total_bytes as f64 / (1024.0 * 1024.0),
-                    dp.speed_mbps,
-                    dp.eta_s,
-                    dp.status_text
-                )
-            } else {
-                dp.status_text.clone()
-            };
-            (dp.label.clone(), dp.percent.clamp(0.01, 1.0), det)
+    if !s.download_running {
+        if let JobStatus::DownloadError { id, detail } = &s.status {
+            page = page.child(download_error_banner(p, *id, detail));
         } else {
-            (
-                "Preparing download...".to_string(),
-                0.03,
-                "Connecting...".to_string(),
-            )
-        };
-        let pct_i = (pct * 100.0).round() as i32;
-        page = page.child(
-            ui::card_padded(p, "dl-live-monitor", 16.0)
-                .w_full()
-                .gap(9.0)
-                .border(1.5, p.accent)
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(8.0)
-                        .child(ui::badge(p, "DOWNLOADING", BadgeVariant::Accent))
-                        .child(
-                            el().grow(1.0)
-                                .min_w(0.0)
-                                .clip_x()
-                                .child(text(title).font(p.font_label()).color(p.fg)),
-                        )
-                        .child(text(format!("{pct_i}%")).font(p.font_h2()).color(p.accent))
-                        .child(
-                            ui::button_sm(p, "dl-cancel-btn", "Cancel", BtnVariant::Destructive)
-                                .on_press(|s: &mut State| s.cancel_download()),
-                        ),
-                )
-                .child(ui::progress_bar(p, pct, p.accent, 8.0))
-                .child(
-                    text(detail)
-                        .font(p.font_mono_sm())
-                        .color(p.fg_secondary)
-                        .w_full()
-                        .wrap(),
-                ),
-        );
-    } else if let JobStatus::DownloadError { id, detail } = &s.status {
-        page = page.child(download_error_banner(p, *id, detail));
-    } else {
-        if let Some(issue) = setup_issue {
-            page = page.child(setup_issue_banner(s, p, issue));
-        }
-        if let JobStatus::Error(err) = &s.status {
-            page = page.child(job_error_banner(p, err));
+            if let Some(issue) = setup_issue {
+                page = page.child(setup_issue_banner(s, p, issue));
+            }
+            if let JobStatus::Error(err) = &s.status {
+                page = page.child(job_error_banner(p, err));
+            }
         }
     }
 

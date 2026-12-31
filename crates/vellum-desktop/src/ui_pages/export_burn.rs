@@ -214,7 +214,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                 s.settings.ass_style.border_style.label()
             ),
             ui::button_sm(p, "eb-edit-ass", "Customize .ASS →", BtnVariant::Outline)
-                .on_press(|s: &mut State| s.page = NavPage::AssaDesigner),
+                .on_press(|s: &mut State| s.open_page(NavPage::AssaDesigner)),
         ))
         .child(ui::inspector_row(
             p,
@@ -236,7 +236,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                     ui::button_sm(p, "eb-edit-lg", "Position →", BtnVariant::Outline)
                         .on_press(|s: &mut State| {
                             s.assa_tab = AssaDesignTab::LogoWatermark;
-                            s.page = NavPage::AssaDesigner;
+                            s.open_page(NavPage::AssaDesigner);
                         }),
                 ),
         ))

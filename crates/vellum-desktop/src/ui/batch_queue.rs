@@ -565,7 +565,7 @@ fn batch_queue_row(p: &Palette, item: &QueueItem) -> El {
                         .px(5.0)
                         .on_press(move |s: &mut State| {
                             s.open_media_workspace(&item_path);
-                            s.page = NavPage::Studio;
+                            s.open_page(NavPage::Studio);
                         })
                 } else {
                     ui::button_sm(p, format!("bq-up-{id}"), "↑", BtnVariant::Ghost)

@@ -41,7 +41,7 @@ pub(crate) fn setup_issue_banner(s: &State, p: &Palette, issue: SetupIssue) -> E
                         {
                             s.activate_whisper_model(path);
                         }
-                        s.page = NavPage::Downloads;
+                        s.open_page(NavPage::Downloads);
                         s.start_download_item(id);
                     }
                 })
@@ -110,7 +110,7 @@ pub(crate) fn setup_issue_banner(s: &State, p: &Palette, issue: SetupIssue) -> E
                     },
                 )
                 .on_press(|s: &mut State| {
-                    s.page = NavPage::Downloads;
+                    s.open_page(NavPage::Downloads);
                     s.start_download_item(DownloadableId::FfmpegSuite);
                 }),
             );
@@ -133,7 +133,7 @@ pub(crate) fn setup_issue_banner(s: &State, p: &Palette, issue: SetupIssue) -> E
 
 fn model_settings_button(p: &Palette, variant: BtnVariant) -> El {
     ui::button_sm(p, "setup-model-paths", "Model paths", variant).on_press(|s: &mut State| {
-        s.page = NavPage::Settings;
+        s.open_page(NavPage::Settings);
         s.settings_tab = SettingsTab::Paths;
     })
 }
@@ -169,7 +169,7 @@ pub(crate) fn download_error_banner(p: &Palette, id: DownloadableId, detail: &st
             .child(
                 ui::button_sm(p, "download-retry", "Retry download", BtnVariant::Primary).on_press(
                     move |s: &mut State| {
-                        s.page = NavPage::Downloads;
+                        s.open_page(NavPage::Downloads);
                         s.start_download_item(id);
                     },
                 ),

@@ -160,12 +160,12 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                 .child(
                     ui::button(p, "dash-go-studio", "Studio", BtnVariant::Outline)
                         .grow(0.85)
-                        .on_press(|s: &mut State| s.page = NavPage::Studio),
+                        .on_press(|s: &mut State| s.open_page(NavPage::Studio)),
                 )
                 .child(
                     ui::button(p, "dash-go-queue", "Batch", BtnVariant::Outline)
                         .grow(0.85)
-                        .on_press(|s: &mut State| s.page = NavPage::BatchQueue),
+                        .on_press(|s: &mut State| s.open_page(NavPage::BatchQueue)),
                 ),
         );
 
@@ -241,7 +241,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                         BtnVariant::Outline,
                     )
                     .grow(1.0)
-                    .on_press(|s: &mut State| s.page = NavPage::Settings),
+                    .on_press(|s: &mut State| s.open_page(NavPage::Settings)),
                 )
                 .child(
                     ui::button_sm(p, "dash-open-tr", "AI Translator", BtnVariant::Outline)
@@ -435,7 +435,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                             .on_press(move |s: &mut State| {
                                 if p_open.exists() {
                                     s.open_media_workspace(&p_open);
-                                    s.page = NavPage::Studio;
+                                    s.open_page(NavPage::Studio);
                                 }
                             }),
                         )
@@ -647,7 +647,7 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                     )
                     .child(
                         ui::button_sm(p, "dash-hdr-studio", "Open Studio →", BtnVariant::AccentSoft)
-                            .on_press(|s: &mut State| s.page = NavPage::Studio),
+                            .on_press(|s: &mut State| s.open_page(NavPage::Studio)),
                     ),
             ),
         ));
@@ -760,13 +760,13 @@ pub(super) fn setup_missing_banner(s: &State, p: &Palette) -> Option<El> {
                     BtnVariant::Primary,
                 )
                 .on_press(|s: &mut State| {
-                    s.page = NavPage::Downloads;
+                    s.open_page(NavPage::Downloads);
                     s.start_download_all_missing();
                 }),
             )
             .child(
                 ui::button_sm(p, "setup-banner-open", "Setup →", BtnVariant::Outline)
-                    .on_press(|s: &mut State| s.page = NavPage::Downloads),
+                    .on_press(|s: &mut State| s.open_page(NavPage::Downloads)),
             ),
     )
 }

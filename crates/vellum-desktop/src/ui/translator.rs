@@ -1003,7 +1003,7 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                                     .on_press(
                                         move |s: &mut State| {
                                             s.select_cue(seg_idx);
-                                            s.page = NavPage::Studio;
+                                            s.open_page(NavPage::Studio);
                                         },
                                     ),
                                 )

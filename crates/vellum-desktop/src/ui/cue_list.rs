@@ -631,7 +631,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
         .fill(p.bg)
         .border(1.0, p.border)
         .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State| s.page = NavPage::AssaDesigner)
+        .on_press(|s: &mut State| s.open_page(NavPage::AssaDesigner))
         .child(
             text(if s.settings.max_words_per_cue == 0 {
                 format!("{}w/L", s.settings.max_words_per_line)

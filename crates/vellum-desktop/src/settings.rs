@@ -19,13 +19,13 @@ fn default_max_words_per_cue() -> usize {
     vellum_core::subtitle::DEFAULT_MAX_WORDS_PER_CUE
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NamedAssPreset {
     pub name: String,
     pub style: AssStyleConfig,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NamedLogoPreset {
     pub name: String,
     pub logo: LogoOverlayConfig,
@@ -221,7 +221,7 @@ impl StudioLayout {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     // A. Appearance, Typography & Studio UI Customization

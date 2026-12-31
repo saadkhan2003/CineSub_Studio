@@ -1,7 +1,7 @@
 use crate::subtitle::TranscriptSegment;
 use serde::{Deserialize, Serialize};
 
-#[derive(Copy, Clone, Debug, Serialize, Deserialize)]
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MusicDetectConfig {
     pub enable_music_tagging: bool,
     pub harm_threshold: f32,

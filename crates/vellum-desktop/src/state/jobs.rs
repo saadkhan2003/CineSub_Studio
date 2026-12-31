@@ -670,13 +670,8 @@ impl State {
         match write_outputs_with_wrap(&self.segments, &base, fmt, self.settings.max_wrap_chars) {
             Ok(files) => {
                 self.save_project_permanently();
-                if self.settings_dirty {
-                    let mut global = self.settings.clone();
-                    global.logo = vellum_core::edit::LogoOverlayConfig::default();
-                    global.blur_masks.clear();
-                    if global.save().is_ok() {
-                        self.settings_dirty = false;
-                    }
+                if self.has_unsaved_settings() {
+                    let _ = self.persist_settings();
                 }
                 if let Some(first) = files.first() {
                     self.toast = Some(format!(

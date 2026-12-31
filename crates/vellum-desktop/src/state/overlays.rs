@@ -32,14 +32,14 @@ impl State {
             self.settings
                 .logo
                 .start_sec
-                .map(|v| format!("{v:.1}"))
+                .map(|v| v.to_string())
                 .unwrap_or_default(),
         );
         self.logo_end_input.replace_text(
             self.settings
                 .logo
                 .end_sec
-                .map(|v| format!("{v:.1}"))
+                .map(|v| v.to_string())
                 .unwrap_or_default(),
         );
     }
@@ -290,8 +290,10 @@ impl State {
             });
         }
         self.ass_preset_name_input.replace_text("");
-        self.settings_dirty = false;
-        let _ = self.settings.save();
+        if let Err(error) = self.persist_settings() {
+            self.toast = Some(error);
+            return;
+        }
         self.toast = Some(format!("Saved custom .ASS style \"{final_name}\"."));
     }
 
@@ -307,7 +309,10 @@ impl State {
     pub fn delete_custom_ass_preset(&mut self, idx: usize) {
         if idx < self.settings.saved_ass_presets.len() {
             let removed = self.settings.saved_ass_presets.remove(idx);
-            let _ = self.settings.save();
+            if let Err(error) = self.persist_settings() {
+                self.toast = Some(error);
+                return;
+            }
             self.toast = Some(format!("Deleted custom style \"{}\".", removed.name));
         }
     }

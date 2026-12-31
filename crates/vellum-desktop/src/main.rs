@@ -832,6 +832,8 @@ fn main() {
     })
     .maximized(true)
     .on_close_request(|s, _tx| {
+        s.sync_selected_editor_to_cue();
+        s.sync_text_settings();
         if s.has_unsaved_changes() {
             s.close_confirm_open = true;
             rune::CloseResponse::Defer

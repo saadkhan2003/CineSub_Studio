@@ -670,10 +670,10 @@ fn drop_overlay(p: &Palette) -> El {
 
 fn unsaved_close_confirm_overlay(s: &State, p: &Palette) -> El {
     let mut summary_parts = Vec::new();
-    if s.dirty {
+    if s.has_unsaved_project() {
         summary_parts.push("active project / subtitles");
     }
-    if s.settings_dirty {
+    if s.has_unsaved_settings() {
         summary_parts.push("studio settings");
     }
     let what = if summary_parts.is_empty() {
@@ -778,7 +778,7 @@ fn unsaved_close_confirm_overlay(s: &State, p: &Palette) -> El {
 }
 
 fn unsaved_navigation_overlay(s: &State, p: &Palette, target: NavPage) -> El {
-    let change_scope = match (s.dirty, s.settings_dirty) {
+    let change_scope = match (s.has_unsaved_project(), s.has_unsaved_settings()) {
         (true, true) => "project and settings",
         (true, false) => "project",
         (false, true) => "settings",

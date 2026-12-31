@@ -12,7 +12,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if s.dirty && !s.segments.is_empty() && !s.input_path.text.trim().is_empty() {
         if s.last_autosave_now <= 0.0 {
             s.last_autosave_now = now;
-        } else if now - s.last_autosave_now >= 30.0 {
+        } else if now - s.last_autosave_now >= 30.0 && s.has_unsaved_project() {
             s.save_crash_draft();
             s.last_autosave_now = now;
             s.last_autosave_label = Some("Unsaved draft".to_string());

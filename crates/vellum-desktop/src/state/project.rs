@@ -21,7 +21,64 @@ impl State {
     }
 
     pub fn has_unsaved_changes(&self) -> bool {
-        self.dirty || self.settings_dirty
+        self.has_unsaved_settings() || self.has_unsaved_project()
+    }
+
+    pub fn has_unsaved_settings(&self) -> bool {
+        if !self.settings_dirty {
+            return false;
+        }
+        if self.input_path.text.trim().is_empty() {
+            return self.settings != self.saved_settings;
+        }
+        // With media open, these fields are compared against the project baseline.
+        let mut baseline = self.saved_settings.clone();
+        copy_project_settings(&self.settings, &mut baseline);
+        self.settings != baseline
+    }
+
+    pub fn has_unsaved_project(&self) -> bool {
+        let Some(saved) = &self.saved_project_snapshot else {
+            // A recovered draft has no saved baseline.
+            return self.dirty;
+        };
+        if self.episode_notes.text != saved.episode_notes {
+            return true;
+        }
+        (self.dirty || self.settings_dirty)
+            && (self.input_path.text.trim() != saved.media_path
+                || self.series != saved.series
+                || self.settings.target_lang != saved.target_lang
+                || self.settings.logo != saved.logo
+                || self.settings.extra_logos != saved.extra_logos
+                || self.settings.blur_masks != saved.blur_masks
+                || self.settings.ass_style != saved.ass_style
+                || self.settings.burn_track_mode != saved.burn_track_mode
+                || self.settings.burn_external_sub_path != saved.burn_external_sub_path
+                || self.last_rendered_video.as_deref()
+                    != saved.rendered_mp4.as_deref().map(Path::new)
+                || self.segments != saved.segments)
+    }
+
+    fn project_snapshot(&self) -> VideoProjectState {
+        VideoProjectState {
+            media_path: self.input_path.text.trim().to_string(),
+            series: self.series,
+            target_lang: self.settings.target_lang,
+            logo: self.settings.logo.clone(),
+            extra_logos: self.settings.extra_logos.clone(),
+            blur_masks: self.settings.blur_masks.clone(),
+            ass_style: self.settings.ass_style.clone(),
+            burn_track_mode: self.settings.burn_track_mode,
+            burn_external_sub_path: self.settings.burn_external_sub_path.clone(),
+            episode_notes: self.episode_notes.text.clone(),
+            segments: self.segments.clone(),
+            rendered_mp4: self
+                .last_rendered_video
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned()),
+            qc_pass_pct: 0,
+        }
     }
 
     fn build_active_project_snapshot(&self) -> Option<(PathBuf, VideoProjectState)> {
@@ -40,43 +97,21 @@ impl State {
             let clean = self.segments.len().saturating_sub(qc.cue_issues.len());
             ((clean * 100) / self.segments.len().max(1)).min(100) as u8
         };
-        let rendered_mp4 = self
+        let mut snapshot = self.project_snapshot();
+        snapshot.qc_pass_pct = qc_pass_pct;
+        if !self
             .last_rendered_video
             .as_ref()
-            .filter(|p| p.exists())
-            .map(|p| p.to_string_lossy().to_string());
-        Some((
-            media_path.to_path_buf(),
-            VideoProjectState {
-                media_path: raw.to_string(),
-                series: self.series,
-                target_lang: self.settings.target_lang,
-                logo: self.settings.logo.clone(),
-                extra_logos: self.settings.extra_logos.clone(),
-                blur_masks: self.settings.blur_masks.clone(),
-                ass_style: self.settings.ass_style.clone(),
-                burn_track_mode: self.settings.burn_track_mode,
-                burn_external_sub_path: self.settings.burn_external_sub_path.clone(),
-                episode_notes: self.episode_notes.text.clone(),
-                segments: self.segments.clone(),
-                qc_pass_pct,
-                rendered_mp4,
-            },
-        ))
+            .is_some_and(|p| p.exists())
+        {
+            snapshot.rendered_mp4 = None;
+        }
+        Some((media_path.to_path_buf(), snapshot))
     }
 
-    fn active_project_fingerprint(&self) -> Option<String> {
-        let (_, snapshot) = self.build_active_project_snapshot()?;
-        serde_json::to_string(&snapshot).ok()
-    }
-
-    /// Re-check project content after undo/redo so restoring the saved snapshot
-    /// clears the navigation guard instead of leaving a stale dirty flag set.
-    pub fn refresh_project_dirty_from_snapshot(&mut self) {
-        let Some(saved) = self.saved_project_snapshot.as_ref() else {
-            return;
-        };
-        self.dirty = self.active_project_fingerprint().as_ref() != Some(saved);
+    pub(super) fn record_project_baseline(&mut self) {
+        self.saved_project_snapshot = Some(self.project_snapshot());
+        self.dirty = false;
     }
 
     /// Writes a disposable Tier 3 crash-recovery draft (`~/.cache/vellum/drafts/`).
@@ -123,8 +158,7 @@ impl State {
                 // Remove disposable draft now that the project is permanently saved
                 let _ = std::fs::remove_file(video_draft_file_path(&media_path));
                 self.project_saved_permanently = true;
-                self.dirty = false;
-                self.saved_project_snapshot = serde_json::to_string(&proj).ok();
+                self.record_project_baseline();
                 let translated = self
                     .segments
                     .iter()
@@ -162,13 +196,15 @@ impl State {
         vellum_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
 
         let saved_proj = self.save_project_permanently();
-        let mut global = self.settings.clone();
-        global.logo = LogoOverlayConfig::default();
-        global.blur_masks.clear();
-        match global.save() {
+        match self.persist_settings() {
             Ok(()) => {
-                self.settings_dirty = false;
-                self.dirty = false;
+                if self.input_path.text.trim().is_empty() {
+                    self.record_project_baseline();
+                } else if !saved_proj && self.has_unsaved_project() {
+                    self.toast =
+                        Some("Saved settings, but the active project could not be saved.".into());
+                    return;
+                }
                 self.last_autosave_label = Some("Saved".to_string());
                 self.refresh_storage_report();
                 self.toast = Some(if saved_proj {
@@ -183,16 +219,40 @@ impl State {
         }
     }
 
-    /// Discards unsaved settings changes by reloading `settings.json` from disk.
+    pub(super) fn persist_settings(&mut self) -> Result<(), String> {
+        // Some per-project inputs use the settings edit flag. Preserve their dirty
+        // state when saving settings alone, such as when saving a named preset.
+        let project_changed = self.has_unsaved_project();
+        let mut global = self.settings.clone();
+        global.logo = LogoOverlayConfig::default();
+        global.blur_masks.clear();
+        if let Err(error) = global.save() {
+            self.settings_dirty = true;
+            return Err(error);
+        }
+        self.saved_settings = self.settings.clone();
+        self.settings_dirty = false;
+        self.dirty = project_changed;
+        Ok(())
+    }
+
+    /// Restores the settings currently on record as saved.
     pub fn discard_unsaved_settings(&mut self) {
-        let current_logo = self.settings.logo.clone();
-        let current_extra = self.settings.extra_logos.clone();
-        let current_blur = self.settings.blur_masks.clone();
-        self.settings = AppSettings::load();
-        self.settings.logo = current_logo;
-        self.settings.extra_logos = current_extra;
-        self.settings.blur_masks = current_blur;
-        self.series = self.settings.default_series;
+        let mut saved = self.saved_settings.clone();
+        self.dirty = self.has_unsaved_project();
+        if self.input_path.text.trim().is_empty() {
+            self.series = saved.default_series;
+        } else {
+            copy_project_settings(&self.settings, &mut saved);
+        }
+        self.settings = saved;
+        self.sync_settings_editors();
+        self.refresh_sys_info();
+        self.settings_dirty = false;
+        self.toast = Some("Discarded unsaved settings changes.".to_string());
+    }
+
+    pub(super) fn sync_settings_editors(&mut self) {
         self.api_endpoint
             .replace_text(self.settings.api_endpoint.clone());
         self.api_model.replace_text(self.settings.api_model.clone());
@@ -208,32 +268,35 @@ impl State {
         self.update_manifest_input
             .replace_text(self.settings.update_manifest_url.clone());
         self.sync_ass_inputs_from_settings();
-        self.refresh_sys_info();
-        self.settings_dirty = false;
-        self.toast = Some("Discarded unsaved settings changes.".to_string());
+        self.sync_logo_inputs_from_settings();
     }
 
-    /// Discards unsaved settings and restores the active media from its saved project.
+    /// Restores the project and settings values used by the navigation guard.
     pub fn discard_unsaved_changes(&mut self) {
-        let active_media = self
-            .dirty
-            .then(|| self.input_path.text.trim().to_string())
-            .filter(|path| !path.is_empty());
-
-        if self.settings_dirty {
+        let project_changed = self.has_unsaved_project();
+        if self.has_unsaved_settings() {
             self.discard_unsaved_settings();
         }
-
-        if let Some(media) = active_media {
-            let path = Path::new(&media);
-            let _ = std::fs::remove_file(video_draft_file_path(path));
-            if path.is_file() {
-                self.open_media_workspace(path);
+        if project_changed {
+            let media = PathBuf::from(self.input_path.text.trim());
+            if !media.as_os_str().is_empty() {
+                let _ = std::fs::remove_file(video_draft_file_path(&media));
+            }
+            if let Some(saved) = self.saved_project_snapshot.clone() {
+                self.restore_project_content(saved);
+                self.undo_stack.clear();
+                self.redo_stack.clear();
+                self.design_undo_stack.clear();
+                self.design_redo_stack.clear();
+                self.selected_indices.clear();
+                self.ass_number_drafts.clear();
+                self.number_prev_values.clear();
+                self.record_project_baseline();
+            } else if media.is_file() {
+                self.open_media_workspace(&media);
             } else {
                 self.dirty = false;
             }
-        } else {
-            self.dirty = false;
         }
         self.toast = Some("Discarded unsaved changes.".to_string());
     }
@@ -407,40 +470,20 @@ impl State {
             (None, false)
         };
         let restored = if let Some(proj) = loaded_proj {
-            self.series = proj.series;
-            self.settings.target_lang = proj.target_lang;
-            self.settings.logo = proj.logo;
-            self.settings.extra_logos = proj.extra_logos;
-            self.settings.blur_masks = proj.blur_masks;
-            self.settings.ass_style = proj.ass_style;
-            self.settings.burn_track_mode = proj.burn_track_mode;
-            self.settings.burn_external_sub_path = proj.burn_external_sub_path;
-            self.episode_notes.replace_text(proj.episode_notes);
-            self.segments = proj.segments;
+            self.restore_project_content(proj);
             self.project_saved_permanently = from_saved;
             self.dirty = !from_saved;
-            if !self.settings.logo.logo_path.trim().is_empty()
-                && Path::new(self.settings.logo.logo_path.trim()).exists()
-            {
-                if let Some((px, asp)) =
-                    load_pixels_from_path(Path::new(self.settings.logo.logo_path.trim()), 256)
-                {
-                    self.logo_pixels = Some(px);
-                    self.logo_aspect = asp;
-                }
-            }
-            if let Some(first) = self.segments.first().map(|s| s.index) {
-                self.select_cue(first);
-            }
             true
         } else {
             false
         };
 
-        self.sync_logo_inputs_from_settings();
-        self.cache_all_extra_logo_pixels();
-        self.reload_series_memory();
-        self.sync_ass_inputs_from_settings();
+        if !restored {
+            self.sync_logo_inputs_from_settings();
+            self.cache_all_extra_logo_pixels();
+            self.reload_series_memory();
+            self.sync_ass_inputs_from_settings();
+        }
         self.refresh_recent_projects();
         self.load_media_player(path);
         let all_recent: Vec<PathBuf> = self
@@ -455,7 +498,7 @@ impl State {
         // a clean baseline so undoing all edits returns to a non-dirty state;
         // recovered drafts intentionally remain dirty until permanently saved.
         if self.project_saved_permanently || !restored {
-            self.saved_project_snapshot = self.active_project_fingerprint();
+            self.record_project_baseline();
         }
 
         let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("media");
@@ -479,6 +522,40 @@ impl State {
         } else {
             format!("Opened fresh workspace for {fname}")
         });
+    }
+
+    fn restore_project_content(&mut self, proj: VideoProjectState) {
+        self.series = proj.series;
+        self.settings.target_lang = proj.target_lang;
+        self.settings.logo = proj.logo;
+        self.settings.extra_logos = proj.extra_logos;
+        self.settings.blur_masks = proj.blur_masks;
+        self.settings.ass_style = proj.ass_style;
+        self.settings.burn_track_mode = proj.burn_track_mode;
+        self.settings.burn_external_sub_path = proj.burn_external_sub_path;
+        self.episode_notes.replace_text(proj.episode_notes);
+        self.segments = proj.segments;
+        self.last_rendered_video = proj.rendered_mp4.map(PathBuf::from);
+        self.logo_pixels = None;
+        self.logo_aspect = 1.0;
+        if let Some((px, aspect)) =
+            load_pixels_from_path(Path::new(&self.settings.logo.logo_path), 256)
+        {
+            self.logo_pixels = Some(px);
+            self.logo_aspect = aspect;
+        }
+        if let Some(first) = self.segments.first().map(|s| s.index) {
+            self.select_cue(first);
+        } else {
+            self.selected_index = None;
+            self.cue_editor.replace_text("");
+            self.translation_editor.replace_text("");
+            self.actor_editor.replace_text("");
+        }
+        self.sync_logo_inputs_from_settings();
+        self.sync_ass_inputs_from_settings();
+        self.cache_all_extra_logo_pixels();
+        self.reload_series_memory();
     }
 
     // ─── Dynamic Zoom & Theme Helpers ──────────────────────────────────────────
@@ -523,6 +600,18 @@ impl State {
     /// so the Rune `poll()` can request a repaint/commit for immediate live preview updates.
     pub fn sync_text_settings(&mut self) -> bool {
         let mut changed = false;
+        let watch_folder = self.watch_folder_input.text.trim();
+        if self.settings.watch_config.folder_path != watch_folder {
+            self.settings.watch_config.folder_path = watch_folder.to_string();
+            self.settings_dirty = true;
+            changed = true;
+        }
+        let manifest = self.update_manifest_input.text.trim();
+        if self.settings.update_manifest_url != manifest {
+            self.settings.update_manifest_url = manifest.to_string();
+            self.settings_dirty = true;
+            changed = true;
+        }
         let ep = self.api_endpoint.text.trim().to_string();
         if self.settings.api_endpoint != ep {
             self.settings.api_endpoint = ep;
@@ -803,23 +892,15 @@ impl State {
         self.settings = AppSettings::default();
         vellum_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
         self.series = self.settings.default_series;
-        self.api_endpoint
-            .replace_text(self.settings.api_endpoint.clone());
-        self.api_model.replace_text(self.settings.api_model.clone());
-        self.api_key.replace_text(self.settings.api_key.clone());
-        self.whisper_model_input
-            .replace_text(self.settings.whisper_model_path.clone());
-        self.vad_model_input
-            .replace_text(self.settings.vad_model_path.clone());
-        self.vocal_model_input
-            .replace_text(self.settings.vocal_model_path.clone());
-        self.sync_ass_inputs_from_settings();
-        self.sync_logo_inputs_from_settings();
+        self.sync_settings_editors();
         self.logo_pixels = None;
         self.logo_aspect = 1.0;
         self.refresh_sys_info();
-        let _ = self.settings.save();
-        self.settings_dirty = false;
+        self.settings_dirty = true;
+        if let Err(error) = self.persist_settings() {
+            self.toast = Some(error);
+            return;
+        }
         self.toast = Some("Restored all A-to-Z settings to calibrated defaults.".to_string());
     }
 
@@ -1011,19 +1092,33 @@ impl State {
         let mut changed = false;
         if let Some(sel) = self.selected_index {
             if let Some(seg) = self.segments.iter_mut().find(|s| s.index == sel) {
-                let updated = self.cue_editor.text.replace('\n', " ");
-                if seg.text != updated {
+                let saved_cue = self
+                    .saved_project_snapshot
+                    .as_ref()
+                    .and_then(|project| project.segments.iter().find(|cue| cue.index == sel));
+                let updated = if saved_cue.is_some_and(|cue| cue.text == self.cue_editor.text) {
+                    self.cue_editor.text.clone()
+                } else {
+                    self.cue_editor.text.replace('\n', " ")
+                };
+                if seg.text != self.cue_editor.text && seg.text != updated {
                     seg.text = updated;
                     self.dirty = true;
                     changed = true;
                 }
                 let tr_raw = self.translation_editor.text.replace('\n', " ");
-                let tr_opt = if tr_raw.trim().is_empty() {
+                let tr_opt = if let Some(cue) = saved_cue.filter(|cue| {
+                    cue.translation.as_deref().unwrap_or_default() == self.translation_editor.text
+                }) {
+                    cue.translation.clone()
+                } else if tr_raw.trim().is_empty() {
                     None
                 } else {
                     Some(tr_raw)
                 };
-                if seg.translation != tr_opt {
+                if seg.translation.as_deref().unwrap_or_default() != self.translation_editor.text
+                    && seg.translation != tr_opt
+                {
                     seg.translation = tr_opt;
                     self.dirty = true;
                     changed = true;
@@ -1034,9 +1129,12 @@ impl State {
                 } else {
                     Some(act_raw)
                 };
-                if seg.actor != act_opt {
+                if seg.actor.as_deref().unwrap_or_default() != self.actor_editor.text
+                    && seg.actor != act_opt
+                {
                     seg.actor = act_opt;
                     self.dirty = true;
+                    changed = true;
                 }
             }
         }
@@ -1179,5 +1277,99 @@ impl State {
             self.select_cue(next_id);
         }
         self.toast = Some("Removed cue from timeline.".to_string());
+    }
+}
+
+/// Copies the settings whose active values belong to the opened media project.
+fn copy_project_settings(source: &AppSettings, target: &mut AppSettings) {
+    target.target_lang = source.target_lang;
+    target.logo.clone_from(&source.logo);
+    target.extra_logos.clone_from(&source.extra_logos);
+    target.blur_masks.clone_from(&source.blur_masks);
+    target.ass_style.clone_from(&source.ass_style);
+    target.burn_track_mode = source.burn_track_mode;
+    target
+        .burn_external_sub_path
+        .clone_from(&source.burn_external_sub_path);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Env, Runtime};
+
+    #[test]
+    fn sidebar_prompts_only_while_project_or_settings_differ() {
+        let mut state = State::new();
+        state.onboarding_open = false;
+        state.walkthrough_active = false;
+        state.settings.show_sidebar = true;
+        state.saved_settings = state.settings.clone();
+        state.input_path.replace_text("example.srt");
+        state.segments.push(TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 1500,
+            text: "Original cue".into(),
+            translation: None,
+            actor: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            words: Vec::new(),
+        });
+        state.select_cue_no_seek(1);
+        state.record_project_baseline();
+
+        let mut rt = Runtime::new(state, crate::ui::view, (1440.0, 900.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+
+        rt.state.push_undo("Edit cue");
+        rt.state.cue_editor.replace_text("Edited cue");
+        rt.click("nav-edit-qc");
+        rt.frame(0.016);
+        assert_eq!(rt.state.page, NavPage::Studio);
+        assert_eq!(rt.state.pending_page_navigation, Some(NavPage::EditQc));
+        rt.click("page-nav-stay");
+        assert_eq!(rt.state.pending_page_navigation, None);
+
+        rt.state.undo();
+        assert!(!rt.state.has_unsaved_changes());
+        rt.state.redo();
+        assert!(rt.state.has_unsaved_changes());
+        rt.state.cue_editor.replace_text("Original cue");
+        rt.frame(0.016);
+        rt.click("nav-edit-qc");
+        assert_eq!(rt.state.page, NavPage::EditQc);
+        assert_eq!(rt.state.pending_page_navigation, None);
+
+        rt.frame(0.016);
+        rt.click("nav-settings");
+        assert_eq!(rt.state.page, NavPage::Settings);
+        let original_theme = rt.state.settings.theme;
+        rt.state.toggle_theme();
+        rt.frame(0.016);
+        rt.click("nav-queue");
+        rt.frame(0.016);
+        assert_eq!(rt.state.pending_page_navigation, Some(NavPage::BatchQueue));
+        rt.click("page-nav-stay");
+        rt.state.mark_project_unsaved();
+        rt.state.episode_notes.replace_text("Unsaved note");
+        rt.state.set_theme(original_theme);
+        assert!(!rt.state.has_unsaved_settings());
+        assert!(rt.state.has_unsaved_project());
+
+        rt.state.episode_notes.replace_text("");
+        rt.frame(0.016);
+        rt.click("nav-queue");
+        assert_eq!(rt.state.page, NavPage::BatchQueue);
+        assert_eq!(rt.state.pending_page_navigation, None);
+
+        let original_path = rt.state.watch_folder_input.text.clone();
+        rt.state.watch_folder_input.replace_text("/example/inbox");
+        rt.state.sync_text_settings();
+        assert!(rt.state.has_unsaved_settings());
+        rt.state.watch_folder_input.replace_text(original_path);
+        rt.state.sync_text_settings();
+        assert!(!rt.state.has_unsaved_changes());
     }
 }

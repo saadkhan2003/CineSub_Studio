@@ -117,7 +117,7 @@ pub(super) fn left_sidebar(s: &State, p: &Palette) -> El {
         None
     };
 
-    let settings_badge = if s.settings_dirty {
+    let settings_badge = if s.has_unsaved_settings() {
         Some(SidebarBadge::UnsavedDot)
     } else {
         None

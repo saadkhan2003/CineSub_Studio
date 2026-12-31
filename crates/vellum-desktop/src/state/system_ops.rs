@@ -193,7 +193,11 @@ impl State {
         match crate::settings::AppSettings::import_profile_bundle(path) {
             Ok(bundle) => {
                 self.settings = bundle.settings;
-                let _ = self.settings.save();
+                self.settings_dirty = true;
+                if let Err(error) = self.persist_settings() {
+                    self.toast = Some(error);
+                    return;
+                }
                 if !bundle.custom_bibles.is_empty() {
                     self.custom_bibles = bundle.custom_bibles;
                     let _ = save_custom_bibles(&self.custom_bibles);
@@ -203,9 +207,7 @@ impl State {
                 }
                 self.reload_series_memory();
                 self.cache_all_extra_logo_pixels();
-                self.sync_ass_inputs_from_settings();
-                self.sync_logo_inputs_from_settings();
-                self.settings_dirty = false;
+                self.sync_settings_editors();
                 self.toast = Some(
                     "Imported full Studio Profile (Settings, Styles, Presets, Bibles & Series Memories) ✓"
                         .into(),

@@ -37,12 +37,12 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
             ui::button_sm(
                 p,
                 "bq-save-cfg",
-                if s.settings_dirty {
+                if s.has_unsaved_changes() {
                     "Save Settings •"
                 } else {
                     "Save Settings"
                 },
-                if s.settings_dirty {
+                if s.has_unsaved_changes() {
                     BtnVariant::Primary
                 } else {
                     BtnVariant::Outline

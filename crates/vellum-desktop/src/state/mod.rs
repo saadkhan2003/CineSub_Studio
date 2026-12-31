@@ -106,6 +106,7 @@ pub struct State {
     // Persistent A-to-Z settings
     pub settings: AppSettings,
     pub settings_dirty: bool,
+    saved_settings: AppSettings,
 
     // SaaS Navigation
     pub page: NavPage,
@@ -152,9 +153,7 @@ pub struct State {
     pub filter: SegmentFilter,
     pub saved_files: Vec<PathBuf>,
     pub dirty: bool,
-    /// Serialized active-project snapshot at the last known clean point.
-    /// Used to clear dirty state when undo restores the exact saved content.
-    pub saved_project_snapshot: Option<String>,
+    saved_project_snapshot: Option<types::VideoProjectState>,
     pub project_saved_permanently: bool,
     pub toast: Option<String>,
     pub storage_report: vellum_core::storage::StorageUsageReport,
@@ -493,11 +492,11 @@ impl State {
         logo_h_input.replace_text(settings.logo.height_px.to_string());
         let mut logo_start_input = TextEdit::default();
         if let Some(st) = settings.logo.start_sec {
-            logo_start_input.replace_text(format!("{st:.1}"));
+            logo_start_input.replace_text(st.to_string());
         }
         let mut logo_end_input = TextEdit::default();
         if let Some(en) = settings.logo.end_sec {
-            logo_end_input.replace_text(format!("{en:.1}"));
+            logo_end_input.replace_text(en.to_string());
         }
 
         let mut ass_font_input = TextEdit::default();
@@ -559,9 +558,10 @@ impl State {
         update_manifest_input.replace_text(settings.update_manifest_url.clone());
         let onboarding_open = !settings.onboarding_completed;
 
-        let state = Self {
+        let mut state = Self {
             project_root: root,
             sys_info,
+            saved_settings: settings.clone(),
             settings,
             settings_dirty: false,
             page: NavPage::Studio,
@@ -811,6 +811,7 @@ impl State {
             waker: Arc::new(Mutex::new(None)),
         };
 
+        state.record_project_baseline();
         vellum_core::subtitle::set_active_max_words_per_line(state.settings.max_words_per_line);
         state
     }

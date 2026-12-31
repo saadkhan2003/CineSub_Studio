@@ -67,7 +67,7 @@ pub struct WordTimestamp {
     pub text: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TranscriptSegment {
     pub index: usize,
     pub start_ms: i64,

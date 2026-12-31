@@ -205,7 +205,10 @@ impl State {
             });
         }
         self.logo_preset_name_input.replace_text(String::new());
-        let _ = self.settings.save();
+        if let Err(error) = self.persist_settings() {
+            self.toast = Some(error);
+            return;
+        }
         self.toast = Some(format!("Saved logo preset: {name}"));
     }
 
@@ -231,7 +234,10 @@ impl State {
     pub fn delete_named_logo_preset(&mut self, idx: usize) {
         if idx < self.settings.saved_logo_presets.len() {
             let removed = self.settings.saved_logo_presets.remove(idx);
-            let _ = self.settings.save();
+            if let Err(error) = self.persist_settings() {
+                self.toast = Some(error);
+                return;
+            }
             self.toast = Some(format!("Deleted logo preset: {}", removed.name));
         }
     }

@@ -210,8 +210,10 @@ impl State {
     pub fn complete_onboarding(&mut self) {
         self.onboarding_open = false;
         self.settings.onboarding_completed = true;
-        self.settings_dirty = false;
-        let _ = self.settings.save();
+        if let Err(error) = self.persist_settings() {
+            self.toast = Some(error);
+            return;
+        }
         self.toast = Some(format!(
             "Vellum configured: {} → {} ({})",
             self.settings.source_lang.label(),

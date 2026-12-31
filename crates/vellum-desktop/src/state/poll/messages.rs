@@ -253,7 +253,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             let count = segs.len();
             s.push_undo("Extract Embedded Subs");
             s.segments = segs;
-            s.dirty = false;
+            s.record_project_baseline();
             if let Some(first) = s.segments.first().map(|x| x.index) {
                 s.select_cue(first);
             }

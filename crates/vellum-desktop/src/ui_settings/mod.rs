@@ -19,6 +19,8 @@ use whisper_music::tab_whisper_music;
 pub fn page_settings(s: &State, p: &Palette) -> El {
     let tabs = settings_tab_bar(s, p, false);
 
+    let settings_unsaved = s.has_unsaved_settings();
+    let unsaved = settings_unsaved || s.has_unsaved_project();
     let actions = row()
         .gap(6.0)
         .center_y()
@@ -46,7 +48,7 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
             )
             .on_press(|s: &mut State| s.reset_settings()),
         )
-        .child(if s.settings_dirty {
+        .child(if settings_unsaved {
             ui::button_sm(
                 p,
                 "btn-discard-settings",
@@ -62,7 +64,7 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
             ui::button(
                 p,
                 "btn-save-settings",
-                if s.settings_dirty {
+                if unsaved {
                     format!(
                         "{} •",
                         crate::i18n::t(s.settings.ui_locale, "btn.save_changes")
@@ -70,7 +72,11 @@ pub fn page_settings(s: &State, p: &Palette) -> El {
                 } else {
                     crate::i18n::t(s.settings.ui_locale, "btn.save_changes").to_string()
                 },
-                BtnVariant::Primary,
+                if unsaved {
+                    BtnVariant::Primary
+                } else {
+                    BtnVariant::Outline
+                },
             )
             .on_press(|s: &mut State| s.save_settings()),
         );

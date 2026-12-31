@@ -155,7 +155,7 @@ impl State {
 
     pub fn toggle_watch_folder(&mut self) {
         let dir = self.effective_watch_folder();
-        self.settings.watch_config.folder_path = dir.to_string_lossy().into_owned();
+        self.settings.watch_config.folder_path = self.watch_folder_input.text.trim().to_string();
         self.settings.watch_config.enabled = !self.settings.watch_config.enabled;
         if self.settings.watch_config.enabled {
             let _ = std::fs::create_dir_all(&dir);

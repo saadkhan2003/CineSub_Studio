@@ -81,7 +81,7 @@ impl LogoPosition {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LogoOverlayConfig {
     pub enabled: bool,
@@ -466,7 +466,7 @@ pub struct MaskKeyframe {
 
 /// A single localized region filter on the video canvas (e.g. Adobe Premiere-style Mosaic
 /// pixelation, frosted glass, Gaussian blur, or solid cover over a logo or hardcoded subtitles).
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoBlurMask {
     pub id: u32,

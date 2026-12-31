@@ -106,7 +106,7 @@ impl State {
                         .replace_text(path.to_string_lossy().into_owned());
                 }
                 self.saved_files = vec![path.to_path_buf()];
-                self.dirty = false;
+                self.record_project_baseline();
                 self.status = JobStatus::Done {
                     summary: format!(
                         "Opened {} ({count} cues · {music} ♪ music)",

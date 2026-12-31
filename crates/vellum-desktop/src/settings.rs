@@ -221,6 +221,36 @@ impl StudioLayout {
     }
 }
 
+/// When the Studio monitor rasterizes the subtitle overlay shown over the video.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SubtitlePreviewMode {
+    /// Re-render after every edit, with a short settle delay.
+    #[default]
+    Live,
+    /// Render only when the user asks, so editing and playback stay light.
+    Manual,
+    /// Never rasterize subtitles over the video.
+    Off,
+}
+
+impl SubtitlePreviewMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Live => "Sub preview: Live",
+            Self::Manual => "Sub preview: Manual",
+            Self::Off => "Sub preview: Off",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Live => Self::Manual,
+            Self::Manual => Self::Off,
+            Self::Off => Self::Live,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -365,6 +395,7 @@ pub struct AppSettings {
     pub outro_clip_path: String,
     #[serde(default)]
     pub post_render_open_folder: bool,
+    pub subtitle_preview_mode: SubtitlePreviewMode,
     #[serde(default = "default_true_setting")]
     pub notify_on_complete: bool,
     #[serde(default)]
@@ -500,6 +531,7 @@ impl Default for AppSettings {
             intro_clip_path: String::new(),
             outro_clip_path: String::new(),
             post_render_open_folder: false,
+            subtitle_preview_mode: SubtitlePreviewMode::default(),
             notify_on_complete: true,
             series_replace_rules: BTreeMap::new(),
             watch_config: vellum_core::watch_folder::WatchConfig::default(),

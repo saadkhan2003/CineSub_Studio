@@ -1,9 +1,9 @@
 use super::canvas_edit::{logo_target, subtitle_arrange_target};
+use crate::settings::SubtitlePreviewMode;
 use crate::shadcn::{self as ui, BadgeVariant, Palette};
-use crate::state::State;
+use crate::state::{PreviewContent, State};
 use crate::ui::logo_preview;
-use rune::{Color, El, Pixels, SurfaceFit, col, el, row, spacer, text};
-use std::cell::RefCell;
+use rune::{Color, El, SurfaceFit, col, el, row, spacer, text};
 use vellum_core::subtitle::{
     AssAlignment, AssEffect, AssStyleConfig, BurnTrackMode, TranscriptSegment,
 };
@@ -266,56 +266,6 @@ fn build_ass_pill(
     pill
 }
 
-#[derive(PartialEq)]
-struct SubtitleBitmapKey {
-    start_ms: i64,
-    end_ms: i64,
-    main: String,
-    translation: Option<String>,
-    is_music: bool,
-    track: BurnTrackMode,
-    style: AssStyleConfig,
-    wrap: usize,
-    size: (i32, i32),
-    time: i64,
-    max_words_per_line: usize,
-}
-
-impl SubtitleBitmapKey {
-    fn matches(
-        &self,
-        cue: &PreviewCue,
-        end_ms: i64,
-        track: BurnTrackMode,
-        style: &AssStyleConfig,
-        wrap: usize,
-        size: (i32, i32),
-        time: i64,
-        max_words_per_line: usize,
-    ) -> bool {
-        self.start_ms == cue.start_ms
-            && self.end_ms == end_ms
-            && self.is_music == cue.is_music
-            && self.track == track
-            && self.wrap == wrap
-            && self.size == size
-            && self.time == time
-            && self.max_words_per_line == max_words_per_line
-            && self.main == cue.main
-            && self.translation == cue.translation
-            && self.style == *style
-    }
-}
-
-struct SubtitleBitmap {
-    key: SubtitleBitmapKey,
-    result: Option<(Pixels, [i32; 4])>,
-}
-
-thread_local! {
-    static SUBTITLE_BITMAP: RefCell<Option<SubtitleBitmap>> = const { RefCell::new(None) };
-}
-
 fn subtitle_bitmap_overlay(
     s: &State,
     cfg: &SubtitleOverlayCfg,
@@ -354,92 +304,57 @@ fn subtitle_bitmap_overlay(
     }
     let max_words_per_line = s.settings.max_words_per_line;
 
-    SUBTITLE_BITMAP.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if cache.as_ref().is_none_or(|cached| {
-            !cached.key.matches(
-                cue,
-                end_ms,
-                track,
-                style,
-                wrap,
-                size,
-                time,
-                max_words_per_line,
+    let mode = s.settings.subtitle_preview_mode;
+    if mode == SubtitlePreviewMode::Off {
+        return Ok(None);
+    }
+    let content = PreviewContent {
+        media: s.input_path.text.clone(),
+        cue: TranscriptSegment {
+            index: 1,
+            start_ms: cue.start_ms,
+            end_ms,
+            text: cue.main.clone(),
+            translation: cue.translation.clone(),
+            actor: None,
+            is_music: cue.is_music,
+            no_speech_prob: 0.0,
+            words: Vec::new(),
+        },
+        track,
+        style: style.clone(),
+        max_chars: wrap,
+        max_words: max_words_per_line,
+        size,
+    };
+    // Offscreen snapshots have no window to wake, so they rasterize synchronously.
+    let wake = (!crate::state::offscreen_snapshot()).then_some(&s.waker);
+    let bitmap = s.subtitle_preview.frame(content, time, mode, wake)?;
+    Ok(bitmap.map(|(bitmap, rect)| {
+        let [x, y, w, h] = rect.map(|n| n as f32);
+        let (frame_w, frame_h) = (size.0 as f32, size.1 as f32);
+        let bounds = [x / frame_w, y / frame_h, w / frame_w, h / frame_h];
+        let [left, top, width, height] = bounds;
+        let bitmap = el()
+            .key("subtitle-bitmap")
+            .w_full()
+            .h_full()
+            .pixels_fit(&bitmap, SurfaceFit::Fill);
+        let overlay = el()
+            .key(cfg.key)
+            .pin_frac(
+                Some(left),
+                Some(top),
+                Some(1.0 - left - width),
+                Some(1.0 - top - height),
             )
-        }) {
-            let segment = TranscriptSegment {
-                index: 1,
-                start_ms: cue.start_ms,
-                end_ms,
-                text: cue.main.clone(),
-                translation: cue.translation.clone(),
-                actor: None,
-                is_music: cue.is_music,
-                no_speech_prob: 0.0,
-                words: Vec::new(),
-            };
-            let result = vellum_core::subtitle::render_ass_overlay(
-                &[segment],
-                track,
-                wrap,
-                style,
-                size,
-                time,
-            )
-            .map_err(|_| ())?
-            .map(|(rgba, rect)| {
-                (
-                    Pixels::from_rgba(rect[2] as u32, rect[3] as u32, rgba),
-                    rect,
-                )
-            });
-            *cache = Some(SubtitleBitmap {
-                key: SubtitleBitmapKey {
-                    start_ms: cue.start_ms,
-                    end_ms,
-                    main: cue.main.clone(),
-                    translation: cue.translation.clone(),
-                    is_music: cue.is_music,
-                    track,
-                    style: style.clone(),
-                    wrap,
-                    size,
-                    time,
-                    max_words_per_line,
-                },
-                result,
-            });
+            .child(bitmap);
+        if let Some(accent) = cfg.canvas_accent {
+            subtitle_arrange_target(overlay, accent, s, bounds)
+        } else {
+            overlay
         }
-        Ok(cache
-            .as_ref()
-            .and_then(|cached| cached.result.as_ref())
-            .map(|(bitmap, rect)| {
-                let [x, y, w, h] = rect.map(|n| n as f32);
-                let (frame_w, frame_h) = (size.0 as f32, size.1 as f32);
-                let bounds = [x / frame_w, y / frame_h, w / frame_w, h / frame_h];
-                let [left, top, width, height] = bounds;
-                let bitmap = el()
-                    .key("subtitle-bitmap")
-                    .w_full()
-                    .h_full()
-                    .pixels_fit(bitmap, SurfaceFit::Fill);
-                let overlay = el()
-                    .key(cfg.key)
-                    .pin_frac(
-                        Some(left),
-                        Some(top),
-                        Some(1.0 - left - width),
-                        Some(1.0 - top - height),
-                    )
-                    .child(bitmap);
-                if let Some(accent) = cfg.canvas_accent {
-                    subtitle_arrange_target(overlay, accent, s, bounds)
-                } else {
-                    overlay
-                }
-            }))
-    })
+    }))
 }
 
 pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleOverlayOut {

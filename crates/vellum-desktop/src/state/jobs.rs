@@ -592,6 +592,7 @@ impl State {
             self.full_auto_stage = Some(1);
         }
         self.page = NavPage::Studio;
+        self.live_cue_count = 0;
         self.segments.clear();
         self.selected_index = None;
         self.cue_editor.replace_text("");

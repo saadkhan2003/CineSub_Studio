@@ -1,6 +1,7 @@
 use super::icons::Icon;
 use super::shell::truncate_middle;
 use super::studio_layouts::MonitorSizing;
+use crate::settings::SubtitlePreviewMode;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{OverlayCanvasAction, OverlayCanvasDrag, State, StudioDockTab};
 use crate::ui::logo_preview;
@@ -545,6 +546,33 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
             ui::button_sm(p, "tr-rate", format!("{rate:.1}×"), BtnVariant::Ghost)
                 .on_press(|s: &mut State| s.cycle_playback_rate()),
         )
+        .child(
+            ui::button_sm(
+                p,
+                "tr-sub-preview",
+                if compact_tr {
+                    s.settings.subtitle_preview_mode.label().replace("Sub preview: ", "Sub ")
+                } else {
+                    s.settings.subtitle_preview_mode.label().to_string()
+                },
+                BtnVariant::Ghost,
+            )
+            .help("Subtitle preview: Live re-renders after each edit, Manual renders only on request, Off hides rendered subtitles")
+            .on_press(|s: &mut State| s.cycle_subtitle_preview_mode()),
+        )
+        .child(if s.settings.subtitle_preview_mode == SubtitlePreviewMode::Manual {
+            ui::button_sm(p, "tr-sub-render", "Render Preview", BtnVariant::AccentSoft)
+                .on_press(|s: &mut State| s.render_subtitle_preview())
+        } else {
+            el()
+        })
+        .child(if compact_tr || s.subtitle_preview_status().is_empty() {
+            el()
+        } else {
+            text(s.subtitle_preview_status())
+                .font(p.font_mono_sm())
+                .color(p.fg_muted)
+        })
         .child(
             ui::button_sm_icon(
                 p,

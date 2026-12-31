@@ -72,6 +72,22 @@ pub(super) fn build_ass_script(
     max_chars: usize,
     style: &AssStyleConfig,
 ) -> Result<Vec<u8>> {
+    build_ass_script_with_words(
+        segments,
+        track,
+        max_chars,
+        active_max_words_per_line(),
+        style,
+    )
+}
+
+fn build_ass_script_with_words(
+    segments: &[TranscriptSegment],
+    track: BurnTrackMode,
+    max_chars: usize,
+    max_words: usize,
+    style: &AssStyleConfig,
+) -> Result<Vec<u8>> {
     let mut normalized = style.clone();
     normalized.clamp_numbers();
     let style = &normalized;
@@ -94,6 +110,7 @@ pub(super) fn build_ass_script(
         let (text, balanced) = ass_event_text(
             body,
             wrap,
+            max_words,
             seg.is_music && style.music_notes_wrap,
             style.single_line,
             style.text_transform,
@@ -117,6 +134,7 @@ pub(super) fn build_ass_script(
                 let (text, balanced) = ass_event_text(
                     tr,
                     (wrap + 4).min(100),
+                    max_words,
                     seg.is_music && style.music_notes_wrap,
                     style.single_line,
                     style.text_transform,
@@ -374,6 +392,7 @@ fn apply_text_transform_preserving_tags(input: &str, tf: AssTextTransform) -> St
 fn ass_event_text(
     body: &str,
     max_chars: usize,
+    max_words: usize,
     music: bool,
     single_line: bool,
     transform: AssTextTransform,
@@ -420,7 +439,6 @@ fn ass_event_text(
     };
     let lengths: Vec<usize> = words.iter().map(|word| display_width(word)).collect();
     let total: usize = lengths.iter().sum::<usize>() + words.len().saturating_sub(1);
-    let max_words = active_max_words_per_line();
     let mut left = 0usize;
     let split = (1..words.len())
         .map(|i| {
@@ -1089,6 +1107,20 @@ pub fn render_ass_overlay(
     time_ms: i64,
 ) -> Result<Option<(Vec<u8>, [i32; 4])>> {
     let script = build_ass_script(segments, track, max_chars, style)?;
+    ass_render::overlay(script, size, time_ms)
+}
+
+/// Captures the word limit explicitly for preview jobs queued on a background thread.
+pub fn render_ass_overlay_with_words(
+    segments: &[TranscriptSegment],
+    track: BurnTrackMode,
+    max_chars: usize,
+    max_words: usize,
+    style: &AssStyleConfig,
+    size: (i32, i32),
+    time_ms: i64,
+) -> Result<Option<(Vec<u8>, [i32; 4])>> {
+    let script = build_ass_script_with_words(segments, track, max_chars, max_words, style)?;
     ass_render::overlay(script, size, time_ms)
 }
 

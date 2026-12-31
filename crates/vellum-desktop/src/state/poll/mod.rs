@@ -41,6 +41,11 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
 
+    let preview_mode = s.settings.subtitle_preview_mode;
+    if s.subtitle_preview.poll(preview_mode) {
+        changed = true;
+    }
+
     // Sync embedded video/audio player playhead, natural resolution & cue-looping
     if let Some(ref p) = s.player {
         if let Some((nw, nh)) = p.natural_size() {

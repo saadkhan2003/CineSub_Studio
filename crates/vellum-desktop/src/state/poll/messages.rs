@@ -313,6 +313,27 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 s.saved_files.push(out.clone());
             }
             s.toast = Some(format!("Saved {}", out.display()));
+            let sidecars = vellum_core::edit::player_autoload_subtitles(&out);
+            if let Some(first) = sidecars.first() {
+                let name = first
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("a subtitle file");
+                let extra = sidecars.len().saturating_sub(1);
+                let more = if extra > 0 {
+                    format!(" (+{extra} more)")
+                } else {
+                    String::new()
+                };
+                s.push_notification(
+                    "Players may show a second subtitle",
+                    format!(
+                        "VLC and mpv load {name}{more} next to this video on top of the burned subtitles. Burned video is clean; rename the video, or move/delete that file."
+                    ),
+                    NotifLevel::Warning,
+                    NavPage::ExportBurn,
+                );
+            }
             s.load_completed_video_preview(&out);
             s.mark_project_unsaved();
             s.refresh_recent_projects();
@@ -1075,20 +1096,19 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                     ),
                     progress: base + frac * (cap - base),
                     detail: format!(
-                        "Chunk {done}/{total} · {elapsed_s:.0}s elapsed · ETA {}",
+                        "Chunk {done}/{total} · {} cues found · {elapsed_s:.0}s elapsed · ETA {}",
+                        s.live_cue_count,
                         format_eta(eta_s)
                     ),
                 };
             }
-            ProgressEvent::LiveSegment(mut seg) => {
-                seg.index = s.segments.len() + 1;
-                let first_line = s.segments.is_empty();
-                s.segments.push(seg);
-                if first_line {
-                    s.select_cue(1);
-                }
+            ProgressEvent::LiveSegment(_) => {
+                // Provisional cues stay out of Studio until the transcript is complete. Rendering
+                // them as they arrive would rasterize the monitor while Whisper uses the GPU.
+                s.live_cue_count += 1;
             }
             ProgressEvent::Finished(res) => {
+                s.live_cue_count = 0;
                 s.segments = res.segments;
                 s.saved_files = res.saved_files;
                 s.dirty = false;
@@ -1133,6 +1153,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 finished_channel = true;
             }
             ProgressEvent::Failed(err) => {
+                s.live_cue_count = 0;
                 s.full_auto_stage = None;
                 s.refresh_model_health();
                 if let Some(issue) = s.transcription_setup_issue() {

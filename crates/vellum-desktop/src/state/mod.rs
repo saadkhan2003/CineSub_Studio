@@ -15,6 +15,7 @@ mod poll;
 mod project;
 mod relink;
 mod studio_ops;
+mod subtitle_preview;
 mod system_ops;
 mod types;
 mod video_export;
@@ -22,6 +23,7 @@ mod workspace_actions;
 
 pub use launcher::{LAUNCHER_SIZE, LauncherPage, ProjectFilter};
 pub use poll::poll;
+pub(crate) use subtitle_preview::{PreviewContent, offscreen_snapshot};
 pub use types::{
     ActiveSplitter, AssaBgMode, AssaDesignTab, BgMessage, CompareFilter, CueDragMode,
     DesignSnapshot, ExportPreviewMode, HistoryEntry, JobStatus, NavPage, QueueItem,
@@ -415,6 +417,9 @@ pub struct State {
     pub rx: Option<Receiver<BgMessage>>,
     pub waveform_rx: Option<Receiver<BgMessage>>,
     pub waker: Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>,
+    pub(crate) subtitle_preview: subtitle_preview::SubtitlePreview,
+    /// Cues Whisper has found so far; they only reach Studio once transcription finishes.
+    pub live_cue_count: usize,
 }
 
 impl State {
@@ -856,6 +861,8 @@ impl State {
             rx: None,
             waveform_rx: None,
             waker: Arc::new(Mutex::new(None)),
+            subtitle_preview: Default::default(),
+            live_cue_count: 0,
         };
 
         state.sync_plate_color();

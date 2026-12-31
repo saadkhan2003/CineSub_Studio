@@ -5,6 +5,7 @@ mod hw_encode;
 mod overlays;
 mod qc;
 mod review_export;
+mod sidecar;
 mod tools;
 
 pub use audit::*;
@@ -14,6 +15,7 @@ pub use hw_encode::*;
 pub use overlays::*;
 pub use qc::*;
 pub use review_export::*;
+pub use sidecar::player_autoload_subtitles;
 pub use tools::*;
 
 #[cfg(test)]

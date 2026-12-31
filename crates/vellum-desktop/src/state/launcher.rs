@@ -1,7 +1,6 @@
 use super::{NavPage, State, WorkspaceAction};
 
 pub const LAUNCHER_SIZE: (f32, f32) = (760.0, 500.0);
-pub const STUDIO_SIZE: (f32, f32) = (1380.0, 840.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LauncherPage {
@@ -146,14 +145,8 @@ mod tests {
             assert_eq!(rt.state.launcher_page(), None);
             assert_eq!(rt.state.page, NavPage::Studio);
             assert_eq!(rt.state.episode_notes.text, notes);
-            assert_eq!(
-                rt.core_mut()
-                    .host
-                    .window_frame
-                    .take()
-                    .and_then(|frame| frame.size),
-                Some(STUDIO_SIZE)
-            );
+            assert!(rt.take_toggle_maximized());
+            assert!(rt.core_mut().host.window_frame.take().is_none());
         }
 
         std::fs::remove_file(saved).unwrap();
@@ -204,6 +197,7 @@ mod tests {
             Some(video.as_path())
         );
         assert!(rt.state.input_path.text.is_empty());
+        assert!(!rt.take_toggle_maximized());
 
         rt.click("studio-media-back");
         rt.frame(0.10);
@@ -214,14 +208,8 @@ mod tests {
         rt.frame(0.15);
         rt.click("studio-media-original");
         rt.frame(0.20);
-        assert_eq!(
-            rt.core_mut()
-                .host
-                .window_frame
-                .take()
-                .and_then(|frame| frame.size),
-            Some(STUDIO_SIZE)
-        );
+        assert!(rt.take_toggle_maximized());
+        assert!(rt.core_mut().host.window_frame.take().is_none());
         assert_eq!(rt.state.launcher_page(), None);
         assert_eq!(rt.state.input_path.text, video.to_string_lossy());
         std::fs::remove_file(video_project_file_path(&video)).unwrap();
@@ -259,6 +247,7 @@ mod tests {
         assert_eq!(rt.viewport(), LAUNCHER_SIZE);
         assert_eq!(rt.state.launcher_page(), Some(LauncherPage::ImportLink));
         assert!(rt.state.input_path.text.is_empty());
+        assert!(!rt.take_toggle_maximized());
 
         let (sender, receiver) = mpsc::channel();
         rt.state.rx = Some(receiver);
@@ -267,14 +256,8 @@ mod tests {
             .send(BgMessage::UrlDownloadDone(file.clone()))
             .unwrap();
         rt.frame(0.20);
-        assert_eq!(
-            rt.core_mut()
-                .host
-                .window_frame
-                .take()
-                .and_then(|frame| frame.size),
-            Some(STUDIO_SIZE)
-        );
+        assert!(rt.take_toggle_maximized());
+        assert!(rt.core_mut().host.window_frame.take().is_none());
         assert_eq!(rt.state.launcher_page(), None);
         assert_eq!(rt.state.input_path.text, file.to_string_lossy());
         std::fs::remove_file(video_project_file_path(&file)).unwrap();

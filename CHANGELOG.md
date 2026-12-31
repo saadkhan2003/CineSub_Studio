@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Opening a project from the launcher maximizes Studio within the current monitor’s usable area so the controls stay on screen.
 - URL import offers audio only or video with audio, uses Vellum’s resolved FFmpeg, and waits for the finished file before opening Studio. Progress, cancellation, and errors are shown in Projects.
 
 ## [2.1.1]

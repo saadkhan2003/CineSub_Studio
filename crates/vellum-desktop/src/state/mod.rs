@@ -19,7 +19,7 @@ mod types;
 mod video_export;
 mod workspace_actions;
 
-pub use launcher::{LAUNCHER_SIZE, LauncherPage, ProjectFilter, STUDIO_SIZE};
+pub use launcher::{LAUNCHER_SIZE, LauncherPage, ProjectFilter};
 pub use poll::poll;
 pub use types::{
     ActiveSplitter, AssaBgMode, AssaDesignTab, BgMessage, CompareFilter, CueDragMode,

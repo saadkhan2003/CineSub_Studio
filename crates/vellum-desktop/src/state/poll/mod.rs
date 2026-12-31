@@ -391,8 +391,8 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 
     if std::mem::take(&mut s.expand_studio_window) {
         if !tx.window_maximized() {
-            tx.resize_window_instant(super::STUDIO_SIZE);
-            tx.center_window();
+            // The window manager fits Studio to the current display's work area.
+            tx.toggle_maximized();
         }
         changed = true;
     }

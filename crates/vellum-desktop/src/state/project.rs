@@ -65,6 +65,20 @@ impl State {
         ))
     }
 
+    fn active_project_fingerprint(&self) -> Option<String> {
+        let (_, snapshot) = self.build_active_project_snapshot()?;
+        serde_json::to_string(&snapshot).ok()
+    }
+
+    /// Re-check project content after undo/redo so restoring the saved snapshot
+    /// clears the navigation guard instead of leaving a stale dirty flag set.
+    pub fn refresh_project_dirty_from_snapshot(&mut self) {
+        let Some(saved) = self.saved_project_snapshot.as_ref() else {
+            return;
+        };
+        self.dirty = self.active_project_fingerprint().as_ref() != Some(saved);
+    }
+
     /// Writes a disposable Tier 3 crash-recovery draft (`~/.cache/vellum/drafts/`).
     /// Auto-deleted by the retention policy; never overwrites a user-saved permanent project.
     pub fn save_crash_draft(&self) {
@@ -110,6 +124,7 @@ impl State {
                 let _ = std::fs::remove_file(video_draft_file_path(&media_path));
                 self.project_saved_permanently = true;
                 self.dirty = false;
+                self.saved_project_snapshot = serde_json::to_string(&proj).ok();
                 let translated = self
                     .segments
                     .iter()
@@ -368,6 +383,7 @@ impl State {
         self.export_preview_mode = ExportPreviewMode::LiveWysiwyg;
         self.last_rendered_video = None;
         self.dirty = false;
+        self.saved_project_snapshot = None;
         self.project_saved_permanently = false;
         self.status = JobStatus::Idle;
         self.logo_pixels = None;
@@ -434,6 +450,13 @@ impl State {
             .chain(std::iter::once(path.to_path_buf()))
             .collect();
         self.ensure_recent_thumbnails(&all_recent);
+
+        // A saved project is the comparison baseline. Fresh workspaces also get
+        // a clean baseline so undoing all edits returns to a non-dirty state;
+        // recovered drafts intentionally remain dirty until permanently saved.
+        if self.project_saved_permanently || !restored {
+            self.saved_project_snapshot = self.active_project_fingerprint();
+        }
 
         let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("media");
         self.toast = Some(if restored {

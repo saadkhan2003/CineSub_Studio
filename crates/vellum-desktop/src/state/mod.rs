@@ -152,6 +152,9 @@ pub struct State {
     pub filter: SegmentFilter,
     pub saved_files: Vec<PathBuf>,
     pub dirty: bool,
+    /// Serialized active-project snapshot at the last known clean point.
+    /// Used to clear dirty state when undo restores the exact saved content.
+    pub saved_project_snapshot: Option<String>,
     pub project_saved_permanently: bool,
     pub toast: Option<String>,
     pub storage_report: vellum_core::storage::StorageUsageReport,
@@ -597,6 +600,7 @@ impl State {
             filter: SegmentFilter::All,
             saved_files: Vec::new(),
             dirty: false,
+            saved_project_snapshot: None,
             project_saved_permanently: false,
             toast: None,
             storage_report,

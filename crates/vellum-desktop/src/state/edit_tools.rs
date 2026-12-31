@@ -43,6 +43,7 @@ impl State {
         });
         self.segments = prev.segments;
         self.dirty = true;
+        self.refresh_project_dirty_from_snapshot();
         self.reselect_after_mutation();
         self.toast = Some(format!("Undid \"{lbl}\" ({} left)", self.undo_stack.len()));
     }
@@ -59,6 +60,7 @@ impl State {
         });
         self.segments = next.segments;
         self.dirty = true;
+        self.refresh_project_dirty_from_snapshot();
         self.reselect_after_mutation();
         self.toast = Some(format!("Redid \"{lbl}\" ({} left)", self.redo_stack.len()));
     }
@@ -71,6 +73,7 @@ impl State {
         self.push_undo(&format!("Restore: {}", target.label));
         self.segments = target.segments;
         self.dirty = true;
+        self.refresh_project_dirty_from_snapshot();
         self.reselect_after_mutation();
         self.toast = Some(format!("Restored snapshot \"{}\".", target.label));
     }

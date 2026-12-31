@@ -838,8 +838,7 @@ fn unsaved_navigation_overlay(s: &State, p: &Palette, target: NavPage) -> El {
         );
 
     el().key("navigation-confirm-backdrop")
-        .w_full()
-        .h_full()
+        .pin_frac(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .center()
         .fill(Color {
             r: 0.0,

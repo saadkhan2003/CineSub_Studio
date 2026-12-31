@@ -203,11 +203,7 @@ pub fn format_key_chord(ev: &KeyEvent) -> Option<String> {
 fn dispatch_rebindable_action(s: &mut State, action_id: &str) -> bool {
     match action_id {
         "save" => {
-            if !s.segments.is_empty() {
-                s.export_current(s.settings.output_format);
-            } else {
-                s.save_settings();
-            }
+            s.save_all_changes(s.page.title());
             true
         }
         "transcribe" => {
@@ -288,19 +284,18 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let alt = ev.mods.alt;
     let shift = ev.mods.shift;
 
+    if s.pending_workspace_action.is_some() {
+        if ev.key == Key::Escape {
+            s.cancel_workspace_action();
+        }
+        return true;
+    }
+
     // ── 0. Escape & Modals ───────────────────────────────────────────────────
     if ev.key == Key::Escape {
-        if s.pending_page_navigation.is_some() {
-            s.cancel_page_navigation();
-            return true;
-        }
         if s.shortcut_capturing_action.is_some() {
             s.shortcut_capturing_action = None;
             s.toast = Some("Shortcut capture cancelled.".to_string());
-            return true;
-        }
-        if s.close_confirm_open {
-            s.close_confirm_open = false;
             return true;
         }
         if s.open_dropdown.is_some() {
@@ -408,10 +403,6 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     // F1 or Ctrl+/ toggles Keyboard Shortcuts Cheat Sheet
     if ev.key == Key::Function(1) || ev.is_command('/') {
         s.shortcuts_modal_open = !s.shortcuts_modal_open;
-        if s.close_confirm_open {
-            s.close_confirm_open = false;
-            return true;
-        }
         if s.open_dropdown.is_some() {
             s.close_dropdown();
             return true;
@@ -490,19 +481,7 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             ('s', false, false) => {
-                match s.page {
-                    NavPage::Studio
-                    | NavPage::SyncTiming
-                    | NavPage::EditQc
-                    | NavPage::CompareMerge
-                        if !s.segments.is_empty() =>
-                    {
-                        s.export_current(s.settings.output_format);
-                    }
-                    _ => {
-                        s.save_all_changes(s.page.title());
-                    }
-                }
+                s.save_all_changes(s.page.title());
                 return true;
             }
             ('s', true, false) => {

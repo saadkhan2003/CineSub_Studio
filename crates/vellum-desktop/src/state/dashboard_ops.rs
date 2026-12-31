@@ -2,7 +2,7 @@ use super::types::{
     delete_video_project_file, load_pixels_from_path, promote_draft_to_saved_project,
     video_thumb_file_path,
 };
-use super::{JobStatus, NavPage, QueueItemStatus, State};
+use super::{JobStatus, QueueItemStatus, State};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
@@ -42,13 +42,25 @@ impl State {
     }
 
     pub fn pin_recent_project(&mut self, media_path: &Path) {
-        if promote_draft_to_saved_project(media_path) {
-            if self.input_path.text.trim() == media_path.to_string_lossy() {
-                self.project_saved_permanently = true;
+        if Path::new(self.input_path.text.trim()) == media_path {
+            self.save_all_changes("project");
+            return;
+        }
+        match promote_draft_to_saved_project(media_path) {
+            Ok(()) => {
+                if self
+                    .recovery_prompt
+                    .as_ref()
+                    .is_some_and(|draft| draft.media_path == media_path)
+                {
+                    self.recovery_prompt = None;
+                }
+                self.refresh_recent_projects();
+                self.refresh_storage_report();
+                self.toast =
+                    Some("Saved project permanently (protected from auto-cleanup).".into());
             }
-            self.refresh_recent_projects();
-            self.refresh_storage_report();
-            self.toast = Some("Saved project permanently (protected from auto-cleanup).".into());
+            Err(error) => self.toast = Some(error),
         }
     }
 
@@ -104,13 +116,7 @@ impl State {
             self.toast = Some("Select a video file first for 1-Click Full Auto Episode.".into());
             return;
         }
-        self.full_auto_stage = Some(1);
-        self.page = NavPage::Studio;
-        self.toast = Some(
-            "Full Auto [1/5]: Transcribe → Rescue Gaps → AI Fix & Translate → QC Fix → Burn MP4"
-                .into(),
-        );
-        self.start_transcription();
+        self.request_workspace_action(super::WorkspaceAction::Transcribe { full_auto: true });
     }
 
     pub fn cancel_full_auto_episode(&mut self) {

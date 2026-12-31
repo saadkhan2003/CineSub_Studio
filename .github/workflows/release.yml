@@ -10,9 +10,12 @@ permissions:
   contents: write
   id-token: write
   attestations: write
+  checks: write
 
 env:
   CARGO_TERM_COLOR: always
+  SMOKE_UPGRADE_FROM: v2.1.0
+  REQUIRE_NATIVE_SIGNING: ${{ vars.REQUIRE_NATIVE_SIGNING }}
   # 100% Universal CPU portability across ALL 64-bit Intel/AMD PCs (including budget
   # Celeron/Pentium laptops & VMs without AVX/AVX2) while Vulkan/Metal GPU runs full speed.
   GGML_NATIVE: "OFF"
@@ -24,6 +27,10 @@ env:
   GGML_F16C: "OFF"
 
 jobs:
+  verify-source:
+    name: Verify the release commit
+    uses: ./.github/workflows/ci.yml
+
   build-linux:
     name: Linux x86_64 (.deb + .AppImage + .tar.gz)
     runs-on: ubuntu-24.04
@@ -72,6 +79,31 @@ jobs:
           ./scripts/package-appimage.sh
           ./scripts/package-release.sh
           ls -lh dist/
+      - name: Smoke test Linux packages and upgrade from the signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          baseline="$(mktemp -d)"
+          before="vellum_${SMOKE_UPGRADE_FROM#v}_amd64.deb"
+          gh release download "$SMOKE_UPGRADE_FROM" --repo "$GITHUB_REPOSITORY" --dir "$baseline" --pattern "$before" --pattern SHA256SUMS --pattern SHA256SUMS.sig
+          python3 scripts/verify-release-metadata.py "$baseline" "$before"
+          ver="$(grep '^version' Cargo.toml | head -n1 | cut -d'"' -f2)"
+          package="./dist/vellum_${ver}_amd64.deb"
+          sudo apt-get install -y "$package"
+          test "$(dpkg-query -W -f='${Version}' vellum)" = "$ver"
+          /usr/bin/vellum-cli --version | grep -F "$ver"
+          sudo apt-get install -y --allow-downgrades "$baseline/$before"
+          /usr/bin/vellum-cli --version | grep -F "${SMOKE_UPGRADE_FROM#v}"
+          sudo apt-get install -y "$package"
+          /usr/bin/vellum-cli --version | grep -F "$ver"
+          mkdir -p "$baseline/portable" "$baseline/appimage"
+          tar -xzf "dist/vellum-v${ver}-linux-x86_64.tar.gz" -C "$baseline/portable"
+          portable_cli="$(find "$baseline/portable" -type f -name vellum-cli -print -quit)"
+          "$portable_cli" --version | grep -F "$ver"
+          image="$PWD/dist/Vellum-${ver}-x86_64.AppImage"
+          (cd "$baseline/appimage" && "$image" --appimage-extract >/dev/null)
+          "$baseline/appimage/squashfs-root/usr/bin/vellum-cli" --version | grep -F "$ver"
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
@@ -211,6 +243,44 @@ jobs:
           $zipOut = Join-Path $root "dist\Vellum-$ver-windows-x86_64-portable.zip"
           Compress-Archive -Path "$stage\*" -DestinationPath $zipOut -Force
           Get-ChildItem dist\*.exe, dist\*.zip
+      - name: Smoke test Windows installers, upgrade, and native signatures
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          $beforeVersion = $env:SMOKE_UPGRADE_FROM.TrimStart('v')
+          $before = "Vellum-$beforeVersion-windows-x86_64-setup.exe"
+          $baseline = Join-Path $env:RUNNER_TEMP "vellum-baseline"
+          $prefix = Join-Path $env:RUNNER_TEMP "vellum-smoke-install"
+          $installer = (Resolve-Path "dist/Vellum-$ver-windows-x86_64-setup.exe").Path
+          gh release download $env:SMOKE_UPGRADE_FROM --repo $env:GITHUB_REPOSITORY --dir $baseline --pattern $before --pattern SHA256SUMS --pattern SHA256SUMS.sig
+          python scripts/verify-release-metadata.py $baseline $before
+          function Install-And-Check($setup, $version) {
+            $process = Start-Process -FilePath $setup -ArgumentList @("/S", "/D=$prefix") -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
+            $actual = & "$prefix/vellum-cli.exe" --version
+            if ($actual -notlike "* $version") { throw "Unexpected version: $actual" }
+          }
+          Install-And-Check $installer $ver
+          $remove = Start-Process -FilePath "$prefix/Uninstall.exe" -ArgumentList "/S" -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "Uninstaller failed: $($remove.ExitCode)" }
+          Install-And-Check "$baseline/$before" $beforeVersion
+          Install-And-Check $installer $ver
+          $portable = Join-Path $env:RUNNER_TEMP "vellum-smoke-portable"
+          Expand-Archive -LiteralPath "dist/Vellum-$ver-windows-x86_64-portable.zip" -DestinationPath $portable
+          $actual = & "$portable/vellum-cli.exe" --version
+          if ($actual -notlike "* $ver") { throw "Unexpected portable version: $actual" }
+          foreach ($file in @($installer, "$prefix/vellum.exe", "$portable/vellum.exe")) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -eq "NotSigned" -and $env:REQUIRE_NATIVE_SIGNING -ne "true") {
+              Write-Host "Unsigned build permitted for $file"
+            } elseif ($signature.Status -ne "Valid") {
+              throw "Authenticode validation failed for ${file}: $($signature.Status)"
+            }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
@@ -318,6 +388,37 @@ jobs:
             hdiutil create -volname "Vellum ${VER}" -srcfolder dist/dmg-root -ov -format UDZO "$DMG"
           fi
           ls -lh "$DMG"
+      - name: Smoke test macOS DMG, upgrade, and native signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver="$(grep '^version' Cargo.toml | head -n1 | cut -d'"' -f2)"
+          scratch="$(mktemp -d)"
+          baseline="$scratch/baseline"
+          mounted="$scratch/mounted"
+          installed="$scratch/Applications/Vellum.app"
+          before="Vellum-${SMOKE_UPGRADE_FROM#v}-macos-arm64.dmg"
+          mkdir -p "$mounted" "$scratch/Applications"
+          gh release download "$SMOKE_UPGRADE_FROM" --repo "$GITHUB_REPOSITORY" --dir "$baseline" --pattern "$before" --pattern SHA256SUMS --pattern SHA256SUMS.sig
+          python3 scripts/verify-release-metadata.py "$baseline" "$before"
+          function install_and_check {
+            hdiutil attach "$1" -readonly -nobrowse -mountpoint "$mounted"
+            ditto "$mounted/Vellum.app" "$installed"
+            hdiutil detach "$mounted"
+            "$installed/Contents/MacOS/vellum-cli" --version | grep -F "$2"
+          }
+          current="dist/Vellum-${ver}-macos-arm64.dmg"
+          install_and_check "$current" "$ver"
+          codesign --verify --deep --strict "$installed"
+          if [[ "$REQUIRE_NATIVE_SIGNING" == true ]]; then
+            codesign --verify --strict "$current"
+            xcrun stapler validate "$current"
+            spctl --assess --type execute --verbose "$installed"
+          fi
+          rm -rf "$installed"
+          install_and_check "$baseline/$before" "${SMOKE_UPGRADE_FROM#v}"
+          install_and_check "$current" "$ver"
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
@@ -325,7 +426,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release + SHA256SUMS + latest.json
-    needs: [build-linux, build-windows, build-macos]
+    needs: [verify-source, build-linux, build-windows, build-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
@@ -381,6 +482,8 @@ jobs:
           done
           rm -f /tmp/update-signing-key.pem
           ls -l artifacts/SHA256SUMS.sig artifacts/latest.json.sig
+      - name: Verify signed metadata against the app public key and packaged bytes
+        run: python3 scripts/verify-release-metadata.py artifacts --manifest
       - name: Extract release notes from CHANGELOG.md
         run: |
           python3 - <<'PY'
@@ -400,7 +503,8 @@ jobs:
           body += f"\nSee the [installation and upgrade guide]({guide}) and verify your download with `SHA256SUMS`."
           body += "\n\n### Verification\n"
           body += "- `SHA256SUMS` and `latest.json` are signed with the Vellum Ed25519 release key (`SHA256SUMS.sig`, `latest.json.sig`); the app verifies these signatures before offering an update.\n"
-          body += "- The Debian package and `SHA256SUMS` are GPG-signed (`*.deb.asc`, `SHA256SUMS.asc`). See `docs/RELEASE_VERIFICATION.md`.\n"
+          if pathlib.Path("artifacts/SHA256SUMS.asc").is_file():
+              body += "- A detached GPG signature is available for `SHA256SUMS`.\n"
           out.write_text(body + "\n", encoding="utf-8")
           PY
       - name: Attest release artifacts (SLSA provenance)

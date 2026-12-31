@@ -84,3 +84,25 @@ gh attestation verify <downloaded-file> --repo saadkhan2003/Vellum
 | Windows `.exe` | Authenticode when `WINDOWS_CERT_BASE64` secret is configured | `Get-AuthenticodeSignature` |
 | macOS `.dmg` | Developer ID + notarization when Apple secrets are configured | `spctl -a -vv` |
 | Update manifest | Ed25519 signed `latest.json.sig` | Section 2 |
+
+## Release candidate checks
+
+Use **Run workflow** on the release workflow against the candidate commit to
+build and check packages without publishing. The workflow runs the source CI
+on that commit, checks the installers on their target operating systems, and
+tests upgrading from the signed v2.1.0 packages. As part of publishing a version
+tag, it verifies both signed metadata files using the public key embedded in
+Vellum and compares the signed checksums with the packaged files.
+
+Set the repository Actions variable `REQUIRE_NATIVE_SIGNING=true` for a release
+that requires native trust on both platforms. That enables Authenticode
+validation on Windows and Developer ID, notarization, and Gatekeeper checks on
+macOS. The signing credentials are listed in [Signing](SIGNING.md). A workflow
+run with optional native signing does not establish that the installers are
+accepted by an enterprise deployment policy.
+
+Before tagging, also smoke test the desktop UI and the in-app upgrade on a
+fresh Linux, Windows, and macOS environment. Open a project, make and revert an
+edit, switch files, recover a draft, and use Notifications to check, cancel,
+and complete an update. The automated package checks exercise installation,
+upgrade, executable launch, and signatures. They do not drive the native GUI.

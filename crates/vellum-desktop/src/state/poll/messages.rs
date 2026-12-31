@@ -10,22 +10,15 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
     let mut finished_channel = false;
     match msg {
         BgMessage::PickedMedia(paths) => {
-            if paths.len() == 1 {
-                let p = &paths[0];
-                if s.page == NavPage::BatchQueue {
-                    s.enqueue_paths(&paths);
-                } else {
-                    s.open_media_workspace(p);
-                }
-            } else if paths.len() > 1 {
+            if s.page == NavPage::BatchQueue {
                 s.enqueue_paths(&paths);
-                s.page = NavPage::BatchQueue;
+            } else {
+                s.handle_dropped_files(&paths);
             }
             finished_channel = true;
         }
         BgMessage::PickedSrt(Some(path)) => {
-            s.load_existing_srt(&path);
-            s.page = NavPage::Studio;
+            s.request_workspace_action(super::super::WorkspaceAction::OpenSubtitles(path));
             finished_channel = true;
         }
         BgMessage::PickedSrt(None) => {
@@ -253,7 +246,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             let count = segs.len();
             s.push_undo("Extract Embedded Subs");
             s.segments = segs;
-            s.record_project_baseline();
+            s.mark_project_unsaved();
             if let Some(first) = s.segments.first().map(|x| x.index) {
                 s.select_cue(first);
             }
@@ -427,25 +420,10 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.url_downloading = false;
             s.url_cancel = None;
             s.url_input.replace_text(String::new());
-            s.open_media_workspace(&path);
-            if s.synopsis_input.text.trim().is_empty() {
-                if let Some(desc) =
-                    vellum_core::entity_grounding::extract_media_metadata_hint(&path)
-                {
-                    s.synopsis_input.replace_text(desc);
-                }
-            }
-            s.page = NavPage::Studio;
-            let fname = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("video")
-                .to_string();
-            let msg = format!("Downloaded & opened {fname}");
             s.status = JobStatus::Done {
-                summary: msg.clone(),
+                summary: format!("Downloaded {}", path.display()),
             };
-            s.toast = Some(msg);
+            s.request_workspace_action(super::super::WorkspaceAction::OpenDownload(path));
             finished_channel = true;
         }
         BgMessage::UrlDownloadFailed(err) => {

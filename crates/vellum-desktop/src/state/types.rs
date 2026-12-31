@@ -426,6 +426,7 @@ pub enum BgMessage {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(super) struct VideoProjectState {
+    pub(super) revision: u64,
     pub(super) media_path: String,
     pub(super) series: SeriesPreset,
     pub(super) target_lang: TargetLanguage,
@@ -448,6 +449,7 @@ pub(super) struct VideoProjectState {
 impl Default for VideoProjectState {
     fn default() -> Self {
         Self {
+            revision: 0,
             media_path: String::new(),
             series: SeriesPreset::HollywoodCinema,
             target_lang: TargetLanguage::English,
@@ -480,7 +482,7 @@ pub(super) fn recovery_session_path() -> PathBuf {
 pub(super) fn load_recovery_session() -> Option<RecoverySession> {
     let raw = std::fs::read_to_string(recovery_session_path()).ok()?;
     let sess: RecoverySession = serde_json::from_str(&raw).ok()?;
-    if sess.media_path.exists() {
+    if sess.media_path.is_file() && read_newer_draft(&sess.media_path).is_some() {
         Some(sess)
     } else {
         None
@@ -496,6 +498,60 @@ pub(super) fn save_recovery_session(sess: &RecoverySession) {
 
 pub(super) fn clear_recovery_session() {
     let _ = std::fs::remove_file(recovery_session_path());
+}
+
+pub(super) fn is_subtitle_file(path: &Path) -> bool {
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        extension.as_str(),
+        "srt" | "vtt" | "ass" | "ssa" | "sbv" | "sub" | "ttml" | "xml" | "csv" | "txt"
+    )
+}
+
+pub(super) fn read_project(path: &Path) -> Option<VideoProjectState> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+pub(super) fn read_newer_draft(media: &Path) -> Option<VideoProjectState> {
+    newer_draft(
+        &video_project_file_path(media),
+        &video_draft_file_path(media),
+    )
+}
+
+fn newer_draft(saved_path: &Path, draft_path: &Path) -> Option<VideoProjectState> {
+    let draft = read_project(draft_path)?;
+    let Some(saved) = read_project(saved_path) else {
+        return Some(draft);
+    };
+    if saved.revision != 0 && draft.revision != 0 {
+        return (draft.revision > saved.revision).then_some(draft);
+    }
+    // Legacy snapshots lack revisions. Compare the files' timestamps.
+    let saved_time = std::fs::metadata(saved_path).ok()?.modified().ok()?;
+    let draft_time = std::fs::metadata(draft_path).ok()?.modified().ok()?;
+    (draft_time > saved_time).then_some(draft)
+}
+
+pub(super) fn next_project_revision(previous: u64) -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |age| age.as_nanos().min(u64::MAX as u128) as u64);
+    now.max(previous.saturating_add(1))
+}
+
+pub(super) fn clear_recovery_for(media: &Path) {
+    let session = std::fs::read(recovery_session_path())
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<RecoverySession>(&bytes).ok());
+    if session.is_some_and(|session| media_path_hash(&session.media_path) == media_path_hash(media))
+    {
+        clear_recovery_session();
+    }
 }
 
 fn media_path_hash(media_path: &Path) -> u64 {
@@ -534,19 +590,16 @@ pub(super) fn delete_video_project_file(media_path: &Path) {
     let _ = std::fs::remove_file(video_thumb_file_path(media_path));
 }
 
-pub(super) fn promote_draft_to_saved_project(media_path: &Path) -> bool {
-    let draft = video_draft_file_path(media_path);
+pub(super) fn promote_draft_to_saved_project(media_path: &Path) -> Result<(), String> {
+    let mut draft = read_newer_draft(media_path).ok_or("No newer recovery draft to save.")?;
     let saved = video_project_file_path(media_path);
-    if !draft.is_file() {
-        return saved.is_file();
-    }
-    if let Ok(raw) = std::fs::read(&draft) {
-        if vellum_core::platform::atomic_write(&saved, raw).is_ok() {
-            let _ = std::fs::remove_file(&draft);
-            return true;
-        }
-    }
-    false
+    draft.revision = next_project_revision(draft.revision);
+    let bytes = serde_json::to_vec(&draft).map_err(|error| error.to_string())?;
+    vellum_core::platform::atomic_write(&saved, bytes)
+        .map_err(|error| format!("Could not save {}: {error}", saved.display()))?;
+    let _ = std::fs::remove_file(video_draft_file_path(media_path));
+    clear_recovery_for(media_path);
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -969,4 +1022,39 @@ pub(super) fn spawn_user_urdu_font_loader() -> Receiver<Vec<Vec<u8>>> {
         let _ = tx.send(blobs);
     });
     rx
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+
+    #[test]
+    fn newer_draft_wins_only_for_explicit_recovery() {
+        let root = tempfile::tempdir().unwrap();
+        let saved = root.path().join("project.json");
+        let draft = root.path().join("draft.json");
+        let put = |path: &Path, revision, note: &str| {
+            let contents = VideoProjectState {
+                revision,
+                episode_notes: note.into(),
+                ..VideoProjectState::default()
+            };
+            vellum_core::platform::atomic_write(path, serde_json::to_vec(&contents).unwrap())
+                .unwrap();
+        };
+        put(&saved, 10, "saved");
+        put(&draft, 11, "newer draft");
+        assert_eq!(read_project(&saved).unwrap().episode_notes, "saved");
+        assert_eq!(
+            newer_draft(&saved, &draft).unwrap().episode_notes,
+            "newer draft"
+        );
+        put(&saved, 12, "updated save");
+        assert!(newer_draft(&saved, &draft).is_none());
+        std::fs::write(&saved, "corrupt").unwrap();
+        assert_eq!(
+            newer_draft(&saved, &draft).unwrap().episode_notes,
+            "newer draft"
+        );
+    }
 }

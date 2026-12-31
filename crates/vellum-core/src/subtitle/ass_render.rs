@@ -195,17 +195,21 @@ impl Bounds {
         let w = img.width as usize;
         let h = img.height as usize;
         let stride = img.stride as usize;
-        if w == 0 || h == 0 || stride < w || img.bitmap.is_null() {
+        let opacity = 255 - (img.color & 0xff);
+        if w == 0 || h == 0 || stride < w || opacity == 0 || img.bitmap.is_null() {
             return None;
         }
         let mut min_x = w;
         let mut max_x = 0usize;
         let mut min_y = h;
         let mut max_y = 0usize;
+        // Match the compositor's integer alpha calculation so a faint edge
+        // that rounds down to zero cannot enlarge the visible bounds.
+        let visible = |&coverage: &u8| u32::from(coverage) * opacity >= 255;
         for y in 0..h {
             let row = unsafe { std::slice::from_raw_parts(img.bitmap.add(y * stride), w) };
-            if let Some(first) = row.iter().position(|&c| c > 0) {
-                let last = row.iter().rposition(|&c| c > 0).unwrap_or(first);
+            if let Some(first) = row.iter().position(visible) {
+                let last = row.iter().rposition(visible).unwrap_or(first);
                 if first < min_x {
                     min_x = first;
                 }

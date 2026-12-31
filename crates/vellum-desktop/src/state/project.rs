@@ -1,8 +1,9 @@
 use super::types::{
-    RecoverySession, VideoProjectState, clear_recovery_session, save_recovery_session,
-    scan_recent_projects, toggle_html_wrap, video_draft_file_path, video_project_file_path,
+    RecoverySession, VideoProjectState, clear_recovery_for, next_project_revision,
+    read_newer_draft, read_project, save_recovery_session, scan_recent_projects, toggle_html_wrap,
+    video_draft_file_path, video_project_file_path,
 };
-use super::{ExportPreviewMode, JobStatus, NavPage, State, StudioViewMode, load_pixels_from_path};
+use super::{ExportPreviewMode, JobStatus, State, StudioViewMode, load_pixels_from_path};
 use crate::settings::{AccentColor, AppSettings, ThemeMode};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -62,6 +63,10 @@ impl State {
 
     fn project_snapshot(&self) -> VideoProjectState {
         VideoProjectState {
+            revision: self
+                .saved_project_snapshot
+                .as_ref()
+                .map_or(0, |saved| saved.revision),
             media_path: self.input_path.text.trim().to_string(),
             series: self.series,
             target_lang: self.settings.target_lang,
@@ -114,109 +119,168 @@ impl State {
         self.dirty = false;
     }
 
-    /// Writes a disposable Tier 3 crash-recovery draft (`~/.cache/vellum/drafts/`).
-    /// Auto-deleted by the retention policy; never overwrites a user-saved permanent project.
-    pub fn save_crash_draft(&self) {
-        let Some((media_path, proj)) = self.build_active_project_snapshot() else {
-            return;
-        };
-        let draft_path = video_draft_file_path(&media_path);
-        if let Ok(json) = serde_json::to_string(&proj) {
-            let _ = vellum_core::platform::atomic_write(&draft_path, json);
-        }
-        let translated = self
-            .segments
-            .iter()
-            .filter(|s| {
-                s.translation
-                    .as_deref()
-                    .is_some_and(|t| !t.trim().is_empty())
-            })
-            .count();
-        let filename = media_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("video")
-            .to_string();
-        save_recovery_session(&RecoverySession {
-            media_path,
-            filename,
-            cues: self.segments.len(),
-            translated,
-        });
-    }
-
-    /// Explicitly saves the active video project permanently to Tier 2 (`projects/`).
-    /// Protected from retention auto-cleanup until the user deletes it.
-    pub fn save_project_permanently(&mut self) -> bool {
-        let Some((media_path, proj)) = self.build_active_project_snapshot() else {
+    /// Updates the disposable draft only while the active workspace differs from its baseline.
+    pub(super) fn checkpoint_workspace(&mut self, now: f64) -> bool {
+        let media = PathBuf::from(self.input_path.text.trim());
+        if media.as_os_str().is_empty() {
             return false;
-        };
-        let path = video_project_file_path(&media_path);
-        if let Ok(json) = serde_json::to_string_pretty(&proj) {
-            if vellum_core::platform::atomic_write(&path, json).is_ok() {
-                // Remove disposable draft now that the project is permanently saved
-                let _ = std::fs::remove_file(video_draft_file_path(&media_path));
-                self.project_saved_permanently = true;
-                self.record_project_baseline();
-                let translated = self
-                    .segments
-                    .iter()
-                    .filter(|s| {
-                        s.translation
-                            .as_deref()
-                            .is_some_and(|t| !t.trim().is_empty())
-                    })
-                    .count();
-                let filename = media_path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("video")
-                    .to_string();
-                save_recovery_session(&RecoverySession {
-                    media_path,
-                    filename,
-                    cues: self.segments.len(),
-                    translated,
-                });
-                self.refresh_recent_projects();
-                self.refresh_storage_report();
+        }
+        if !self.has_unsaved_project() {
+            self.last_autosave_now = 0.0;
+            if self.active_draft_revision.is_some() {
+                match self.remove_workspace_draft(&media) {
+                    Ok(()) => self.last_autosave_label = None,
+                    Err(error) => {
+                        self.toast = Some(error);
+                        // Avoid retrying a failed removal on every frame.
+                        self.active_draft_revision = None;
+                    }
+                }
                 return true;
             }
+            return false;
+        }
+        if self.last_autosave_now <= 0.0 {
+            self.last_autosave_now = now;
+        } else if now - self.last_autosave_now >= 30.0 {
+            self.last_autosave_now = now;
+            match self.save_crash_draft() {
+                Ok(()) => self.last_autosave_label = Some("Unsaved draft".into()),
+                Err(error) => self.toast = Some(error),
+            }
+            return true;
         }
         false
     }
 
-    /// Unified explicit Save triggered by page Save buttons or Ctrl+S:
-    /// saves settings (if modified) and permanently saves the active project (if media is loaded).
+    fn save_crash_draft(&mut self) -> Result<(), String> {
+        let (media_path, mut snapshot) = self
+            .build_active_project_snapshot()
+            .ok_or("Could not save a recovery draft because its media file is unavailable.")?;
+        self.ensure_draft_can_be_replaced(&media_path)?;
+        snapshot.revision = next_project_revision(
+            snapshot
+                .revision
+                .max(self.active_draft_revision.unwrap_or(0)),
+        );
+        let draft_path = video_draft_file_path(&media_path);
+        write_project(&draft_path, &snapshot)
+            .map_err(|error| format!("Could not save recovery draft: {error}"))?;
+        self.active_draft_revision = Some(snapshot.revision);
+        self.recovery_prompt = None;
+        save_recovery_session(&recovery_summary(media_path, &snapshot));
+        Ok(())
+    }
+
+    fn remove_workspace_draft(&mut self, media: &Path) -> Result<(), String> {
+        let draft_path = video_draft_file_path(media);
+        match std::fs::remove_file(&draft_path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Could not remove recovery draft: {error}")),
+        }
+        clear_recovery_for(media);
+        if self
+            .recovery_prompt
+            .as_ref()
+            .is_some_and(|session| session.media_path == media)
+        {
+            self.recovery_prompt = None;
+        }
+        self.active_draft_revision = None;
+        self.last_autosave_now = 0.0;
+        Ok(())
+    }
+
+    fn ensure_draft_can_be_replaced(&mut self, media: &Path) -> Result<(), String> {
+        if let Some(draft) = read_newer_draft(media) {
+            if Some(draft.revision) != self.active_draft_revision {
+                self.recovery_prompt = Some(recovery_summary(media.to_path_buf(), &draft));
+                return Err(
+                    "A newer recovery draft exists. Restore or discard it from Dashboard first."
+                        .into(),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn save_project_permanently(&mut self) -> Result<bool, String> {
+        if self.input_path.text.trim().is_empty() {
+            if !self.segments.is_empty() || !self.episode_notes.text.is_empty() {
+                return Err("Open a media or subtitle file before saving a project.".into());
+            }
+            return Ok(false);
+        }
+        if self.project_saved_permanently && !self.has_unsaved_project() {
+            return Ok(true);
+        }
+        let (media_path, mut snapshot) = self.build_active_project_snapshot().ok_or(
+            "The active media file is unavailable. Reconnect it before saving the project.",
+        )?;
+        self.ensure_draft_can_be_replaced(&media_path)?;
+        let path = video_project_file_path(&media_path);
+        let disk_revision = read_project(&path).map_or(0, |project| project.revision);
+        snapshot.revision = next_project_revision(
+            snapshot
+                .revision
+                .max(disk_revision)
+                .max(self.active_draft_revision.unwrap_or(0)),
+        );
+        write_project(&path, &snapshot)
+            .map_err(|error| format!("Could not save project to {}: {error}", path.display()))?;
+        self.project_saved_permanently = true;
+        self.saved_project_snapshot = Some(snapshot);
+        self.dirty = false;
+        // A draft left behind by a cleanup error is older than the saved revision.
+        if let Err(error) = self.remove_workspace_draft(&media_path) {
+            self.active_draft_revision = None;
+            self.toast = Some(error);
+        }
+        self.refresh_recent_projects();
+        Ok(true)
+    }
+
     pub fn save_all_changes(&mut self, page_context: &str) {
+        self.try_save_all_changes(page_context);
+    }
+
+    /// True only after both requested writes have succeeded.
+    pub(super) fn try_save_all_changes(&mut self, page_context: &str) -> bool {
         self.sync_selected_editor_to_cue();
         self.sync_text_settings();
         self.settings.clamp();
+        self.sync_settings_editors();
         vellum_core::subtitle::set_active_max_words_per_line(self.settings.max_words_per_line);
 
-        let saved_proj = self.save_project_permanently();
-        match self.persist_settings() {
-            Ok(()) => {
-                if self.input_path.text.trim().is_empty() {
-                    self.record_project_baseline();
-                } else if !saved_proj && self.has_unsaved_project() {
-                    self.toast =
-                        Some("Saved settings, but the active project could not be saved.".into());
-                    return;
-                }
-                self.last_autosave_label = Some("Saved".to_string());
-                self.refresh_storage_report();
-                self.toast = Some(if saved_proj {
-                    format!("Saved {page_context} & pinned project permanently.")
-                } else {
-                    format!("Saved {page_context}.")
-                });
+        let saved_project = match self.save_project_permanently() {
+            Ok(saved) => saved,
+            Err(error) => {
+                self.toast = Some(error);
+                return false;
             }
-            Err(e) => {
-                self.toast = Some(e);
-            }
+        };
+        if (self.has_unsaved_settings() || (!saved_project && self.has_unsaved_project()))
+            && let Err(error) = self.persist_settings()
+        {
+            self.toast = Some(if saved_project {
+                format!("Project saved, but settings could not be saved: {error}")
+            } else {
+                error
+            });
+            return false;
         }
+        if !saved_project {
+            self.record_project_baseline();
+        }
+        self.last_autosave_label = Some("Saved".into());
+        self.refresh_storage_report();
+        self.toast = Some(if saved_project {
+            format!("Saved {page_context} & pinned project permanently.")
+        } else {
+            format!("Saved {page_context}.")
+        });
+        true
     }
 
     pub(super) fn persist_settings(&mut self) -> Result<(), String> {
@@ -272,33 +336,34 @@ impl State {
     }
 
     /// Restores the project and settings values used by the navigation guard.
-    pub fn discard_unsaved_changes(&mut self) {
+    pub(super) fn discard_unsaved_changes(&mut self) -> Result<(), String> {
         let project_changed = self.has_unsaved_project();
+        if project_changed && self.active_draft_revision.is_some() {
+            let media = PathBuf::from(self.input_path.text.trim());
+            self.remove_workspace_draft(&media)?;
+        }
         if self.has_unsaved_settings() {
             self.discard_unsaved_settings();
         }
         if project_changed {
-            let media = PathBuf::from(self.input_path.text.trim());
-            if !media.as_os_str().is_empty() {
-                let _ = std::fs::remove_file(video_draft_file_path(&media));
-            }
             if let Some(saved) = self.saved_project_snapshot.clone() {
                 self.restore_project_content(saved);
-                self.undo_stack.clear();
-                self.redo_stack.clear();
-                self.design_undo_stack.clear();
-                self.design_redo_stack.clear();
-                self.selected_indices.clear();
-                self.ass_number_drafts.clear();
-                self.number_prev_values.clear();
-                self.record_project_baseline();
-            } else if media.is_file() {
-                self.open_media_workspace(&media);
-            } else {
+                self.clear_workspace_history();
                 self.dirty = false;
             }
         }
         self.toast = Some("Discarded unsaved changes.".to_string());
+        Ok(())
+    }
+
+    pub(super) fn clear_workspace_history(&mut self) {
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.design_undo_stack.clear();
+        self.design_redo_stack.clear();
+        self.selected_indices.clear();
+        self.ass_number_drafts.clear();
+        self.number_prev_values.clear();
     }
 
     pub fn refresh_storage_report(&mut self) {
@@ -355,22 +420,41 @@ impl State {
     }
 
     pub fn restore_recovery_session(&mut self) {
-        if let Some(sess) = self.recovery_prompt.take() {
-            if sess.media_path.exists() {
-                self.open_media_workspace(&sess.media_path);
-                self.page = NavPage::Studio;
-                self.toast = Some(format!("Restored session: {}", sess.filename));
-            } else {
-                clear_recovery_session();
-                self.toast =
-                    Some("Previous session media file no longer exists on disk.".to_string());
-            }
+        if let Some(session) = &self.recovery_prompt {
+            self.request_workspace_action(super::WorkspaceAction::RecoverDraft(
+                session.media_path.clone(),
+            ));
         }
     }
 
-    pub fn dismiss_recovery_session(&mut self) {
+    pub fn recovery_conflicts_with_workspace(&self) -> bool {
+        self.active_draft_revision.is_none()
+            && self
+                .recovery_prompt
+                .as_ref()
+                .is_some_and(|session| session.media_path == Path::new(self.input_path.text.trim()))
+    }
+
+    pub fn discard_recovery_draft(&mut self) {
+        let Some(session) = &self.recovery_prompt else {
+            return;
+        };
+        let media = session.media_path.clone();
+        // A dashboard draft for a different file must not change the active
+        // workspace's checkpoint state.
+        let draft = video_draft_file_path(&media);
+        match std::fs::remove_file(draft) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                self.toast = Some(format!("Could not discard recovery draft: {error}"));
+                return;
+            }
+        }
+        clear_recovery_for(&media);
         self.recovery_prompt = None;
-        clear_recovery_session();
+        self.refresh_recent_projects();
+        self.toast = Some("Discarded recovery draft.".into());
     }
 
     pub fn refresh_recent_projects(&mut self) {
@@ -412,17 +496,106 @@ impl State {
     }
 
     /// Opens a media file in its own completely isolated per-video project workspace:
-    /// saves the previous video's project first, clears all previous cues/logo/style/history,
-    /// and restores ONLY this video's own saved project (or starts 100% clean if brand new).
-    pub fn open_media_workspace(&mut self, path: &Path) {
-        // 1. Save outgoing video's project before switching
-        self.sync_selected_editor_to_cue();
-        self.sync_text_settings();
-        if self.player_path.as_deref() != Some(path) {
-            self.mark_project_unsaved();
+    pub(super) fn open_media_workspace(&mut self, path: &Path, recover: bool) -> bool {
+        if !path.is_file() {
+            self.toast = Some(format!("Media file is unavailable: {}", path.display()));
+            return false;
+        }
+        let draft = if recover {
+            let Some(draft) = read_newer_draft(path) else {
+                self.recovery_prompt = None;
+                clear_recovery_for(path);
+                self.toast = Some("There is no newer draft to recover.".into());
+                return false;
+            };
+            Some(draft)
+        } else {
+            None
+        };
+        let newer_draft = if recover {
+            None
+        } else {
+            read_newer_draft(path)
+        };
+        let saved = read_project(&video_project_file_path(path));
+        let subtitle_only = super::types::is_subtitle_file(path);
+        let source_cues = if saved.is_none() && subtitle_only {
+            match vellum_core::subtitle::parse_any_subtitle(path) {
+                Ok(cues) => Some(cues),
+                Err(error) => {
+                    self.toast = Some(format!("Could not open subtitles: {error}"));
+                    return false;
+                }
+            }
+        } else {
+            None
+        };
+        self.reset_workspace(path);
+        let has_saved_project = saved.is_some();
+        if let Some(project) = saved {
+            self.restore_project_content(project.clone());
+            self.saved_project_snapshot = Some(project);
+            self.project_saved_permanently = true;
+        } else {
+            if let Some(cues) = source_cues {
+                self.segments = cues;
+                self.saved_files.push(path.to_path_buf());
+                if let Some(first) = self.segments.first().map(|cue| cue.index) {
+                    self.select_cue_no_seek(first);
+                }
+            }
+            self.sync_logo_inputs_from_settings();
+            self.cache_all_extra_logo_pixels();
+            self.reload_series_memory();
+            self.sync_ass_inputs_from_settings();
+            self.record_project_baseline();
+        }
+        if let Some(draft) = draft {
+            self.active_draft_revision = Some(draft.revision);
+            self.restore_project_content(draft);
+            self.dirty = true;
+        }
+        self.refresh_recent_projects();
+        if !subtitle_only {
+            self.load_media_player(path);
+        }
+        let all_recent: Vec<PathBuf> = self
+            .recent_projects
+            .iter()
+            .map(|r| r.media_path.clone())
+            .chain(std::iter::once(path.to_path_buf()))
+            .collect();
+        if !subtitle_only {
+            self.ensure_recent_thumbnails(&all_recent);
         }
 
-        // 2. Reset all per-video state so NOTHING bleeds from the previous video
+        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("media");
+        self.toast = Some(if recover {
+            format!(
+                "Recovered draft for {fname} ({} cues). Save to keep it.",
+                self.segments.len()
+            )
+        } else if has_saved_project {
+            format!(
+                "Restored saved project for {fname} ({} cues)",
+                self.segments.len()
+            )
+        } else {
+            format!("Opened fresh workspace for {fname}")
+        });
+        if let Some(draft) = newer_draft {
+            self.recovery_prompt = Some(recovery_summary(path.to_path_buf(), &draft));
+            self.toast = Some(format!(
+                "A newer draft for {fname} is available in Dashboard."
+            ));
+        }
+        true
+    }
+
+    pub(super) fn reset_workspace(&mut self, path: &Path) {
+        self.active_draft_revision = None;
+        self.last_autosave_now = 0.0;
+        self.last_autosave_label = None;
         self.input_path
             .replace_text(path.to_string_lossy().into_owned());
         self.segments.clear();
@@ -433,8 +606,7 @@ impl State {
         self.source_editor.replace_text("");
         self.source_error = None;
         self.studio_view_mode = StudioViewMode::List;
-        self.undo_stack.clear();
-        self.redo_stack.clear();
+        self.clear_workspace_history();
         self.compare_segments.clear();
         self.compare_label.clear();
         self.saved_files.clear();
@@ -459,69 +631,12 @@ impl State {
         self.settings.burn_external_sub_path.clear();
         self.episode_notes.replace_text("");
 
-        // 3. Restore this video's permanently saved project (Tier 2) or unsaved crash draft (Tier 3)
-        let saved_path = video_project_file_path(path);
-        let draft_path = video_draft_file_path(path);
-        let (loaded_proj, from_saved) = if let Ok(raw) = std::fs::read_to_string(&saved_path) {
-            (serde_json::from_str::<VideoProjectState>(&raw).ok(), true)
-        } else if let Ok(raw) = std::fs::read_to_string(&draft_path) {
-            (serde_json::from_str::<VideoProjectState>(&raw).ok(), false)
-        } else {
-            (None, false)
-        };
-        let restored = if let Some(proj) = loaded_proj {
-            self.restore_project_content(proj);
-            self.project_saved_permanently = from_saved;
-            self.dirty = !from_saved;
-            true
-        } else {
-            false
-        };
-
-        if !restored {
-            self.sync_logo_inputs_from_settings();
-            self.cache_all_extra_logo_pixels();
-            self.reload_series_memory();
-            self.sync_ass_inputs_from_settings();
-        }
-        self.refresh_recent_projects();
-        self.load_media_player(path);
-        let all_recent: Vec<PathBuf> = self
-            .recent_projects
-            .iter()
-            .map(|r| r.media_path.clone())
-            .chain(std::iter::once(path.to_path_buf()))
-            .collect();
-        self.ensure_recent_thumbnails(&all_recent);
-
-        // A saved project is the comparison baseline. Fresh workspaces also get
-        // a clean baseline so undoing all edits returns to a non-dirty state;
-        // recovered drafts intentionally remain dirty until permanently saved.
-        if self.project_saved_permanently || !restored {
-            self.record_project_baseline();
-        }
-
-        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("media");
-        self.toast = Some(if restored {
-            if self.project_saved_permanently {
-                format!(
-                    "Restored saved project for {fname} ({} cues{})",
-                    self.segments.len(),
-                    if self.settings.logo.enabled {
-                        " · logo"
-                    } else {
-                        ""
-                    }
-                )
-            } else {
-                format!(
-                    "Restored unsaved draft for {fname} ({} cues) — click Save to keep permanently",
-                    self.segments.len()
-                )
-            }
-        } else {
-            format!("Opened fresh workspace for {fname}")
-        });
+        self.player = None;
+        self.player_path = None;
+        self.player_time_s = 0.0;
+        self.player_duration_s = 0.0;
+        self.waveform_peaks.clear();
+        self.shot_changes_ms.clear();
     }
 
     fn restore_project_content(&mut self, proj: VideoProjectState) {
@@ -935,53 +1050,6 @@ impl State {
         })
     }
 
-    pub fn open_page(&mut self, target: NavPage) {
-        if target == self.page {
-            return;
-        }
-        // Commit active text editors before deciding whether navigation needs
-        // confirmation; a click can arrive before the next background poll.
-        self.sync_selected_editor_to_cue();
-        self.sync_text_settings();
-        if self.has_unsaved_changes() {
-            self.sidebar_notifs_open = false;
-            self.pending_page_navigation = Some(target);
-            return;
-        }
-        self.navigate_to_page(target);
-    }
-
-    fn navigate_to_page(&mut self, target: NavPage) {
-        self.page = target;
-        if target == NavPage::Translator
-            && self.discovered_models.is_empty()
-            && !self.models_loading
-            && self.can_auto_discover_models()
-        {
-            self.fetch_provider_models();
-        }
-    }
-
-    pub fn resolve_page_navigation(&mut self, save: bool) {
-        let Some(target) = self.pending_page_navigation else {
-            return;
-        };
-        if save {
-            self.save_all_changes("workspace");
-            if self.has_unsaved_changes() {
-                return;
-            }
-        } else {
-            self.discard_unsaved_changes();
-        }
-        self.pending_page_navigation = None;
-        self.navigate_to_page(target);
-    }
-
-    pub fn cancel_page_navigation(&mut self) {
-        self.pending_page_navigation = None;
-    }
-
     pub fn can_auto_discover_models(&self) -> bool {
         let p = self.settings.provider;
         p.protocol_kind().is_some()
@@ -1280,6 +1348,32 @@ impl State {
     }
 }
 
+fn recovery_summary(media_path: PathBuf, snapshot: &VideoProjectState) -> RecoverySession {
+    let filename = media_path
+        .file_name()
+        .unwrap_or(media_path.as_os_str())
+        .to_string_lossy()
+        .into_owned();
+    RecoverySession {
+        media_path,
+        filename,
+        cues: snapshot.segments.len(),
+        translated: snapshot
+            .segments
+            .iter()
+            .filter(|cue| {
+                cue.translation
+                    .as_deref()
+                    .is_some_and(|text| !text.trim().is_empty())
+            })
+            .count(),
+    }
+}
+
+fn write_project(path: &Path, snapshot: &VideoProjectState) -> std::io::Result<()> {
+    vellum_core::platform::atomic_write(path, serde_json::to_vec(snapshot)?)
+}
+
 /// Copies the settings whose active values belong to the opened media project.
 fn copy_project_settings(source: &AppSettings, target: &mut AppSettings) {
     target.target_lang = source.target_lang;
@@ -1296,6 +1390,7 @@ fn copy_project_settings(source: &AppSettings, target: &mut AppSettings) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::NavPage;
     use rune::{Env, Runtime};
 
     #[test]
@@ -1328,9 +1423,12 @@ mod tests {
         rt.click("nav-edit-qc");
         rt.frame(0.016);
         assert_eq!(rt.state.page, NavPage::Studio);
-        assert_eq!(rt.state.pending_page_navigation, Some(NavPage::EditQc));
+        assert_eq!(
+            rt.state.pending_workspace_action,
+            Some(super::super::WorkspaceAction::Page(NavPage::EditQc))
+        );
         rt.click("page-nav-stay");
-        assert_eq!(rt.state.pending_page_navigation, None);
+        assert_eq!(rt.state.pending_workspace_action, None);
 
         rt.state.undo();
         assert!(!rt.state.has_unsaved_changes());
@@ -1340,7 +1438,7 @@ mod tests {
         rt.frame(0.016);
         rt.click("nav-edit-qc");
         assert_eq!(rt.state.page, NavPage::EditQc);
-        assert_eq!(rt.state.pending_page_navigation, None);
+        assert_eq!(rt.state.pending_workspace_action, None);
 
         rt.frame(0.016);
         rt.click("nav-settings");
@@ -1350,7 +1448,10 @@ mod tests {
         rt.frame(0.016);
         rt.click("nav-queue");
         rt.frame(0.016);
-        assert_eq!(rt.state.pending_page_navigation, Some(NavPage::BatchQueue));
+        assert_eq!(
+            rt.state.pending_workspace_action,
+            Some(super::super::WorkspaceAction::Page(NavPage::BatchQueue))
+        );
         rt.click("page-nav-stay");
         rt.state.mark_project_unsaved();
         rt.state.episode_notes.replace_text("Unsaved note");
@@ -1362,7 +1463,7 @@ mod tests {
         rt.frame(0.016);
         rt.click("nav-queue");
         assert_eq!(rt.state.page, NavPage::BatchQueue);
-        assert_eq!(rt.state.pending_page_navigation, None);
+        assert_eq!(rt.state.pending_workspace_action, None);
 
         let original_path = rt.state.watch_folder_input.text.clone();
         rt.state.watch_folder_input.replace_text("/example/inbox");
@@ -1371,5 +1472,80 @@ mod tests {
         rt.state.watch_folder_input.replace_text(original_path);
         rt.state.sync_text_settings();
         assert!(!rt.state.has_unsaved_changes());
+    }
+    #[test]
+    fn switching_files_checks_stay_save_and_discard() {
+        use super::super::WorkspaceAction;
+
+        let directory = tempfile::tempdir().unwrap();
+        let first = directory.path().join("first.srt");
+        let second = directory.path().join("second.srt");
+        std::fs::write(&first, "1\n00:00:00,000 --> 00:00:02,000\nFirst cue\n").unwrap();
+        std::fs::write(&second, "1\n00:00:00,000 --> 00:00:02,000\nSecond cue\n").unwrap();
+        let saved_path = video_project_file_path(&first);
+        struct RemoveTestProject(PathBuf);
+        impl Drop for RemoveTestProject {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+            }
+        }
+        let _cleanup = RemoveTestProject(saved_path.clone());
+        let mut state = State::new();
+        state.request_workspace_action(WorkspaceAction::OpenSubtitles(first.clone()));
+        state.cue_editor.replace_text("Keep this edit");
+        state.handle_dropped_files(std::slice::from_ref(&second));
+        assert_eq!(
+            state.pending_workspace_action,
+            Some(WorkspaceAction::OpenSubtitles(second.clone()))
+        );
+        state.cancel_workspace_action();
+        assert_eq!(state.segments[0].text, "Keep this edit");
+        assert!(state.has_unsaved_changes());
+
+        state.handle_dropped_files(std::slice::from_ref(&second));
+        state.resolve_workspace_action(true);
+        assert!(
+            state.pending_workspace_action.is_none(),
+            "{:?}",
+            state.toast
+        );
+        assert_eq!(state.segments[0].text, "Second cue");
+        assert_eq!(
+            read_project(&saved_path).unwrap().segments[0].text,
+            "Keep this edit"
+        );
+
+        state.cue_editor.replace_text("Discard this edit");
+        state.request_workspace_action(WorkspaceAction::OpenSubtitles(first));
+        state.resolve_workspace_action(false);
+        assert_eq!(state.segments[0].text, "Keep this edit");
+        assert!(!state.has_unsaved_changes());
+        assert!(state.request_workspace_action(WorkspaceAction::Close));
+    }
+
+    #[test]
+    fn failed_save_keeps_the_original_workspace_and_close_pending() {
+        use super::super::WorkspaceAction;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("removed.srt");
+        std::fs::write(&path, "1\n00:00:00,000 --> 00:00:02,000\nOriginal\n").unwrap();
+        let mut state = State::new();
+        state.request_workspace_action(WorkspaceAction::OpenSubtitles(path.clone()));
+        state.cue_editor.replace_text("Unsaved edit");
+        std::fs::remove_file(path).unwrap();
+        assert!(!state.request_workspace_action(WorkspaceAction::Close));
+        assert!(!state.resolve_workspace_action(true));
+        assert_eq!(state.pending_workspace_action, Some(WorkspaceAction::Close));
+        assert!(
+            state
+                .workspace_action_error
+                .as_deref()
+                .unwrap()
+                .contains("unavailable")
+        );
+        assert_eq!(state.segments[0].text, "Unsaved edit");
+        assert!(state.resolve_workspace_action(false));
+        assert!(!state.has_unsaved_changes());
     }
 }

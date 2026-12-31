@@ -1,6 +1,6 @@
 use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
-use crate::state::{NavPage, QueueItem, QueueItemStatus, State};
+use crate::state::{QueueItem, QueueItemStatus, State};
 use rune::{El, ScrollSpec, col, el, row, spacer, text, text_input};
 use std::sync::atomic::Ordering;
 
@@ -564,8 +564,9 @@ fn batch_queue_row(p: &Palette, item: &QueueItem) -> El {
                     ui::button_sm(p, format!("bq-open-{id}"), "Open", BtnVariant::AccentSoft)
                         .px(5.0)
                         .on_press(move |s: &mut State| {
-                            s.open_media_workspace(&item_path);
-                            s.open_page(NavPage::Studio);
+                            s.request_workspace_action(crate::state::WorkspaceAction::OpenMedia(
+                                item_path.clone(),
+                            ));
                         })
                 } else {
                     ui::button_sm(p, format!("bq-up-{id}"), "↑", BtnVariant::Ghost)

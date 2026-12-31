@@ -15,6 +15,7 @@ mod studio_ops;
 mod system_ops;
 mod types;
 mod video_export;
+mod workspace_actions;
 
 pub use poll::poll;
 pub use types::{
@@ -23,6 +24,7 @@ pub use types::{
     QueueItemStatus, RecentProjectSummary, RecoverySession, SegmentFilter, SettingsTab, SetupIssue,
     StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
 };
+pub use workspace_actions::WorkspaceAction;
 
 use crate::settings::AppSettings;
 use crate::state::types::{
@@ -114,7 +116,8 @@ pub struct State {
     pub tools_sub_tab: ToolsSubTab,
     pub style_sub_tab: StyleSubTab,
     pub settings_tab: SettingsTab,
-    pub pending_page_navigation: Option<NavPage>,
+    pub pending_workspace_action: Option<WorkspaceAction>,
+    pub workspace_action_error: Option<String>,
     pub drop_hover: bool,
     pub active_splitter: ActiveSplitter,
     pub layout_picker_open: bool,
@@ -154,6 +157,7 @@ pub struct State {
     pub saved_files: Vec<PathBuf>,
     pub dirty: bool,
     saved_project_snapshot: Option<types::VideoProjectState>,
+    active_draft_revision: Option<u64>,
     pub project_saved_permanently: bool,
     pub toast: Option<String>,
     pub storage_report: vellum_core::storage::StorageUsageReport,
@@ -369,7 +373,6 @@ pub struct State {
     pub notifications: Vec<AppNotification>,
     pub dismissed_live_alerts: std::collections::BTreeSet<String>,
     pub next_notif_id: u64,
-    pub close_confirm_open: bool,
     pub onboarding_profile: u8,
     pub walkthrough_active: bool,
     pub walkthrough_step: usize,
@@ -569,7 +572,8 @@ impl State {
             tools_sub_tab: ToolsSubTab::Edit,
             style_sub_tab: StyleSubTab::Logo,
             settings_tab: SettingsTab::Appearance,
-            pending_page_navigation: None,
+            pending_workspace_action: None,
+            workspace_action_error: None,
             drop_hover: false,
             active_splitter: ActiveSplitter::None,
             layout_picker_open: false,
@@ -601,6 +605,7 @@ impl State {
             saved_files: Vec::new(),
             dirty: false,
             saved_project_snapshot: None,
+            active_draft_revision: None,
             project_saved_permanently: false,
             toast: None,
             storage_report,
@@ -788,7 +793,6 @@ impl State {
             notifications: Vec::new(),
             dismissed_live_alerts: std::collections::BTreeSet::new(),
             next_notif_id: 1,
-            close_confirm_open: false,
             onboarding_profile: 0,
             walkthrough_active: false,
             walkthrough_step: 0,

@@ -1,6 +1,7 @@
 name: CI (Build, Tests, Lint, Audit & SBOM)
 
 on:
+  workflow_call:
   push:
     branches:
       - main
@@ -8,8 +9,12 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+  checks: write
+
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -29,8 +34,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.101.0"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:

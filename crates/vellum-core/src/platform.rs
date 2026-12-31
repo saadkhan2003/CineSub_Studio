@@ -1,6 +1,7 @@
 //! Cross-platform OS utilities (home/config directories, file opener, desktop
 //! notifications, and native open/save/folder dialogs) for Linux, Windows, and macOS.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -119,23 +120,25 @@ pub fn cache_dir() -> PathBuf {
     }
 }
 
-/// Atomically writes `bytes` to `path` via a sibling temporary file + rename so crashes
-/// or power loss can never leave behind a truncated/corrupted settings or project file.
+/// Writes and syncs a private sibling file before replacing the destination.
+/// A failed write or replacement leaves the previous file in place.
 pub fn atomic_write(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let tmp_path = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
-    std::fs::write(&tmp_path, bytes.as_ref())?;
-    if let Err(err) = std::fs::rename(&tmp_path, path) {
-        // On Windows, rename over an existing file can fail if locked; fall back safely.
-        let _ = std::fs::remove_file(path);
-        if std::fs::rename(&tmp_path, path).is_err() {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err(err);
-        }
-    }
+    atomic_write_with(path, |file| file.write_all(bytes.as_ref()))
+}
+
+fn atomic_write_with(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut pending = tempfile::NamedTempFile::new_in(parent)?;
+    write(pending.as_file_mut())?;
+    pending.as_file().sync_all()?;
+    pending.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -459,5 +462,78 @@ pub fn save_file(title: &str, suggested_name: &str, filters: &[&str]) -> Option<
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod atomic_write_tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_writes_publish_complete_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project.json");
+        atomic_write(&path, "original").unwrap();
+        std::thread::scope(|scope| {
+            for byte in b'a'..=b'd' {
+                let path = &path;
+                scope.spawn(move || {
+                    for _ in 0..4 {
+                        atomic_write(path, vec![byte; 4096]).unwrap();
+                    }
+                });
+            }
+        });
+        let result = std::fs::read(path).unwrap();
+        assert_eq!(result.len(), 4096);
+        assert!(result.iter().all(|byte| *byte == result[0]));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn failed_replacement_keeps_destination_and_cleans_staging_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("project.json");
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(destination.join("saved"), "original").unwrap();
+        assert!(atomic_write(&destination, "replacement").is_err());
+        assert_eq!(
+            std::fs::read_to_string(destination.join("saved")).unwrap(),
+            "original"
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_windows_destination_preserves_original_bytes() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("project.json");
+        atomic_write(&destination, "original").unwrap();
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&destination)
+            .unwrap();
+        assert!(atomic_write(&destination, "replacement").is_err());
+        drop(lock);
+        assert_eq!(std::fs::read_to_string(destination).unwrap(), "original");
+    }
+
+    #[test]
+    fn disk_full_after_a_partial_write_keeps_the_previous_file() {
+        use std::io::ErrorKind;
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("project.json");
+        atomic_write(&destination, "original").unwrap();
+        let error = atomic_write_with(&destination, |file| {
+            file.write_all(b"partial")?;
+            Err(std::io::Error::from(ErrorKind::StorageFull))
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::StorageFull);
+        assert_eq!(std::fs::read_to_string(destination).unwrap(), "original");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

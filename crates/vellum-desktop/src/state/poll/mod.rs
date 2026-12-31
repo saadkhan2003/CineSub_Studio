@@ -7,19 +7,6 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let mut finished_channel = false;
 
-    // Silent 30-second disposable crash-recovery draft checkpoint (Tier 3 Cache — auto-expires;
-    // permanent projects are ONLY saved when the user explicitly clicks Save).
-    if s.dirty && !s.segments.is_empty() && !s.input_path.text.trim().is_empty() {
-        if s.last_autosave_now <= 0.0 {
-            s.last_autosave_now = now;
-        } else if now - s.last_autosave_now >= 30.0 && s.has_unsaved_project() {
-            s.save_crash_draft();
-            s.last_autosave_now = now;
-            s.last_autosave_label = Some("Unsaved draft".to_string());
-            changed = true;
-        }
-    }
-
     if !s.urdu_font_configured {
         static NOTO_NASKH_REGULAR: &[u8] =
             include_bytes!("../../../../../assets/fonts/NotoNaskhArabic-Regular.ttf");
@@ -402,5 +389,6 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         }
     }
 
-    s.poll_video_export_picker() || changed
+    let checkpoint_changed = s.checkpoint_workspace(now);
+    s.poll_video_export_picker() || checkpoint_changed || changed
 }

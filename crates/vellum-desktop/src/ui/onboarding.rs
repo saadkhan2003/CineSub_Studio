@@ -360,14 +360,14 @@ fn step_three_models_install(s: &State, p: &Palette) -> El {
         (
             "Portable FFmpeg + FFprobe Suite",
             "Audio extraction, waveforms, soft-sub MKV & MP4 burn-in",
-            d.ffmpeg.installed,
+            d.ffmpeg.installed && d.ffprobe.installed,
             DownloadableId::FfmpegSuite,
         ),
         (
-            "Broadcast Urdu Nastaleeq Fonts (Jameel Noori)",
+            "Noto Nastaliq Urdu",
             "Authentic RTL calligraphy for Urdu & Arabic .ASS rendering",
-            d.font_jameel.installed || d.font_noto_nastaliq.installed,
-            DownloadableId::FontJameelNastaleeq,
+            d.font_noto_nastaliq.installed,
+            DownloadableId::FontNotoNastaliq,
         ),
     ];
 

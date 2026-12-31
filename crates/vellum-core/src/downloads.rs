@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use std::fs::{self, File};
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -94,7 +94,7 @@ impl DownloadableId {
                 "Maximum-accuracy 99-language model for noisy, accented, or CJK/Arabic audio (~1.03 GB)"
             }
             Self::WhisperDistilEn => {
-                "2× faster English-only model ideal for Hollywood movies, podcasts & YouTube (~750 MB)"
+                "2× faster English-only model ideal for Hollywood movies, podcasts & YouTube (~1.52 GB)"
             }
             Self::WhisperMedium => {
                 "Balanced 99-language model for 6–8 GB RAM laptops & clean dialogue (~539 MB)"
@@ -107,7 +107,7 @@ impl DownloadableId {
                 "MDX-Net vocal/music stem separator for clean ♪ lyrics & dialogue (~64 MB)"
             }
             Self::FontJameelNastaleeq => {
-                "Authentic Pakistani Urdu Nastaleeq calligraphy for broadcast .ASS styling"
+                "Optional local font. Install a licensed copy through your operating system."
             }
             Self::FontNotoNastaliq => {
                 "Google Noto Nastaliq Urdu open-source fallback font (~440 KB)"
@@ -122,48 +122,80 @@ impl DownloadableId {
     pub fn url(self) -> &'static str {
         match self {
             Self::WhisperTurbo => {
-                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin"
             }
             Self::WhisperLargeV3 => {
-                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin"
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-q5_0.bin"
             }
             Self::WhisperDistilEn => {
-                "https://huggingface.co/distil-whisper/distil-large-v3-ggml/resolve/main/ggml-distil-large-v3.bin"
+                "https://huggingface.co/distil-whisper/distil-large-v3-ggml/resolve/0d78dd96ed9fc152325f63b53788fec3b43de031/ggml-distil-large-v3.bin"
             }
             Self::WhisperMedium => {
-                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin"
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium-q5_0.bin"
             }
             Self::WhisperSmall => {
-                "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
+                "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin"
             }
             Self::SileroVad => {
-                "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin"
+                "https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin"
             }
             Self::KimVocal2 => {
-                "https://huggingface.co/seanghay/uvr_models/resolve/main/Kim_Vocal_2.onnx"
+                "https://huggingface.co/seanghay/uvr_models/resolve/6f4fc0cfb0717c9033ffed12471a53008f145b20/Kim_Vocal_2.onnx"
             }
-            Self::FontJameelNastaleeq => {
-                "https://raw.githubusercontent.com/tarikrahman/jameel-noori-nastaleeq/master/Jameel%20Noori%20Nastaleeq%20Regular.ttf"
-            }
+            Self::FontJameelNastaleeq => "",
             Self::FontNotoNastaliq => {
-                "https://raw.githubusercontent.com/google/fonts/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf"
+                "https://raw.githubusercontent.com/google/fonts/900d04478c1245a3474c056d095eae15cdb3c8fd/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf"
             }
             Self::FfmpegSuite => {
                 #[cfg(target_os = "windows")]
                 {
-                    "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+                    "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-30-12-43/ffmpeg-n8.1.4-54-gc9f829d653-win64-gpl-8.1.zip"
                 }
                 #[cfg(target_os = "macos")]
                 {
-                    "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip"
+                    "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip"
                 }
                 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
                 {
-                    "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"
+                    "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-30-12-43/ffmpeg-n8.1.4-54-gc9f829d653-linux64-gpl-8.1.tar.xz"
                 }
             }
             Self::OllamaModel => "",
         }
+    }
+
+    // From the pinned Hugging Face LFS metadata and the FFmpeg publishers'
+    // release checksums. Never take an expected digest from the binary response.
+    fn sha256(self) -> Option<&'static str> {
+        Some(match self {
+            Self::WhisperTurbo => {
+                "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"
+            }
+            Self::WhisperLargeV3 => {
+                "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1"
+            }
+            Self::WhisperDistilEn => {
+                "2883a11b90fb10ed592d826edeaee7d2929bf1ab985109fe9e1e7b4d2b69a298"
+            }
+            Self::WhisperMedium => {
+                "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f"
+            }
+            Self::WhisperSmall => {
+                "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
+            }
+            Self::SileroVad => "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf",
+            Self::KimVocal2 => "ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b",
+            Self::FontNotoNastaliq => {
+                "98a4787f34eb6fde57fb9a1121a8f216301196ab0da98ea110cad581be8abbcd"
+            }
+            #[cfg(target_os = "windows")]
+            Self::FfmpegSuite => "c73e71ea3aa313fdb5c222eb9bd16b910b94a996c187794eb94b0362ed844c11",
+            #[cfg(target_os = "macos")]
+            Self::FfmpegSuite => "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            Self::FfmpegSuite => "a37057ab6d55a4ca87edb8e70f3edb3a3c722aa1d42df18037aa7c901110ebbc",
+            Self::FontJameelNastaleeq | Self::OllamaModel => return None,
+        })
     }
 
     pub fn min_valid_bytes(self) -> u64 {
@@ -195,7 +227,7 @@ impl DownloadableId {
         match self {
             Self::WhisperTurbo => "~548 MB",
             Self::WhisperLargeV3 => "~1.03 GB",
-            Self::WhisperDistilEn => "~750 MB",
+            Self::WhisperDistilEn => "~1.52 GB",
             Self::WhisperMedium => "~539 MB",
             Self::WhisperSmall => "~190 MB",
             Self::SileroVad => "~865 KB",
@@ -310,9 +342,6 @@ impl DependencyHealth {
 
     pub fn missing_recommended_pack_ids(&self) -> Vec<DownloadableId> {
         let mut out = self.missing_core_ids();
-        if !self.font_jameel.installed {
-            out.push(DownloadableId::FontJameelNastaleeq);
-        }
         if !self.font_noto_nastaliq.installed {
             out.push(DownloadableId::FontNotoNastaliq);
         }
@@ -345,24 +374,56 @@ pub fn delete_installed_item(
     vad_path: &Path,
     vocal_path: &Path,
 ) -> Result<u64> {
+    if id == DownloadableId::FfmpegSuite {
+        let bin = managed_tools_bin_dir();
+        let mut freed = 0;
+        for name in ["ffmpeg", "ffprobe"] {
+            let binary = bin.join(ffmpeg_binary_name(name));
+            if let Ok(metadata) = fs::metadata(&binary) {
+                fs::remove_file(&binary)
+                    .with_context(|| format!("Failed deleting {}", binary.display()))?;
+                freed += metadata.len();
+            }
+        }
+        if freed == 0 {
+            bail!("No managed FFmpeg tools are installed");
+        }
+        return Ok(freed);
+    }
     let path = target_path_for(id, project_root, whisper_path, vad_path, vocal_path);
     if path.as_os_str().is_empty() || !path.exists() {
         bail!("Item is not installed at {}", path.display());
     }
-    let mut freed = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let freed = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     fs::remove_file(&path).with_context(|| format!("Failed deleting {}", path.display()))?;
-    if id == DownloadableId::FfmpegSuite {
-        let ffprobe = managed_tools_bin_dir().join("ffprobe");
-        if ffprobe.is_file() {
-            freed += fs::metadata(&ffprobe).map(|m| m.len()).unwrap_or(0);
-            let _ = fs::remove_file(&ffprobe);
-        }
-    }
     Ok(freed)
 }
 
 pub fn managed_tools_bin_dir() -> PathBuf {
-    crate::storage::managed_bin_dir()
+    let root = crate::storage::managed_bin_dir();
+    if let Ok(name) = fs::read_to_string(root.join("active-ffmpeg")) {
+        if name.starts_with("ffmpeg-")
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        {
+            let active = root.join(name);
+            if active.join(ffmpeg_binary_name("ffmpeg")).is_file()
+                && active.join(ffmpeg_binary_name("ffprobe")).is_file()
+            {
+                return active;
+            }
+        }
+    }
+    root
+}
+
+fn ffmpeg_binary_name(name: &str) -> String {
+    if cfg!(target_os = "windows") {
+        format!("{name}.exe")
+    } else {
+        name.into()
+    }
 }
 
 fn resolve_media_binary(name: &str) -> PathBuf {
@@ -459,7 +520,7 @@ pub fn target_path_for(
             user_fonts_dir().join("Jameel Noori Nastaleeq Regular.ttf")
         }
         DownloadableId::FontNotoNastaliq => user_fonts_dir().join("NotoNastaliqUrdu-Regular.ttf"),
-        DownloadableId::FfmpegSuite => managed_tools_bin_dir().join("ffmpeg"),
+        DownloadableId::FfmpegSuite => managed_tools_bin_dir().join(ffmpeg_binary_name("ffmpeg")),
         DownloadableId::OllamaModel => PathBuf::new(),
         _ => whisper_catalog_path(id, project_root, whisper_path),
     }
@@ -537,7 +598,7 @@ fn check_model_file(path: &Path, min_bytes: u64) -> ItemHealth {
         Ok(m) if m.is_file() && m.len() >= min_bytes => ItemHealth {
             installed: true,
             size_bytes: m.len(),
-            detail: "Verified on disk".to_string(),
+            detail: "File present · size checked".to_string(),
             path: Some(path.to_path_buf()),
         },
         Ok(m) if m.is_file() => ItemHealth {
@@ -808,29 +869,43 @@ fn probe_ollama_tags(base_url: &str, target_model: &str) -> (bool, bool) {
     (true, has_model)
 }
 
-/// Streams a file directly over HTTPS using `ureq`, writing to `.part` with real-time progress
-/// callbacks (`%`, MB/s, ETA), instant cancellation, size validation, and atomic rename!
-pub fn download_http_with_progress<F>(
+/// Downloads a pinned managed asset and verifies it before replacing any existing file.
+pub fn download_managed_asset(
+    id: DownloadableId,
+    destination: &Path,
+    cancel_flag: Option<&AtomicBool>,
+    progress: impl FnMut(DownloadProgress),
+) -> Result<PathBuf> {
+    let sha256 = id
+        .sha256()
+        .context("No approved managed download. Use an installed copy.")?;
+    download_verified(
+        id,
+        id.url(),
+        destination,
+        (id.min_valid_bytes(), sha256),
+        cancel_flag,
+        progress,
+    )
+}
+
+fn download_verified(
     id: DownloadableId,
     url: &str,
     dest_path: &Path,
-    min_valid_bytes: u64,
+    (min_valid_bytes, expected_sha256): (u64, &str),
     cancel_flag: Option<&AtomicBool>,
-    mut on_progress: F,
-) -> Result<PathBuf>
-where
-    F: FnMut(DownloadProgress),
-{
-    if url.trim().is_empty() {
-        bail!("Download URL is empty for {}", id.title());
+    mut on_progress: impl FnMut(DownloadProgress),
+) -> Result<PathBuf> {
+    if cancel_flag.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        bail!("Download cancelled by user");
     }
-    if let Some(parent) = dest_path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("Cannot create directory {}", parent.display()))?;
-    }
-
-    let part_path = PathBuf::from(format!("{}.part", dest_path.display()));
-    let _ = fs::remove_file(&part_path);
+    let parent = dest_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)
+        .with_context(|| format!("Cannot create directory {}", parent.display()))?;
 
     let label = id.title().to_string();
     on_progress(DownloadProgress {
@@ -864,8 +939,13 @@ where
         .unwrap_or(0);
 
     let mut reader = resp.body_mut().as_reader();
-    let mut file = File::create(&part_path)
-        .with_context(|| format!("Cannot write {}", part_path.display()))?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).with_context(|| {
+        format!(
+            "Cannot create download staging file in {}",
+            parent.display()
+        )
+    })?;
+    let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
 
     let mut buf = vec![0u8; 64 * 1024];
     let mut downloaded = 0u64;
@@ -874,8 +954,6 @@ where
 
     loop {
         if cancel_flag.is_some_and(|f| f.load(Ordering::Relaxed)) {
-            drop(file);
-            let _ = fs::remove_file(&part_path);
             bail!("Download cancelled by user");
         }
         let n = reader
@@ -886,6 +964,7 @@ where
         }
         file.write_all(&buf[..n])
             .with_context(|| format!("Disk write failed while saving {}", id.title()))?;
+        digest.update(&buf[..n]);
         downloaded += n as u64;
 
         if last_emit.elapsed() >= Duration::from_millis(120) {
@@ -917,19 +996,31 @@ where
         }
     }
 
-    file.flush()?;
-    drop(file);
-
-    if downloaded < min_valid_bytes {
-        let _ = fs::remove_file(&part_path);
+    if cancel_flag.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        bail!("Download cancelled by user");
+    }
+    if downloaded < min_valid_bytes || (total_bytes != 0 && downloaded != total_bytes) {
         bail!(
-            "Downloaded file for {} was unexpectedly small ({} bytes); removed partial file",
+            "Incomplete download for {} ({} bytes)",
             id.title(),
             downloaded
         );
     }
-
-    fs::rename(&part_path, dest_path)
+    let actual = digest
+        .finish()
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    if actual != expected_sha256 {
+        bail!(
+            "Checksum mismatch for {}. The existing file was kept.",
+            id.title()
+        );
+    }
+    file.as_file().sync_all()?;
+    file.persist(dest_path)
+        .map_err(|error| error.error)
         .with_context(|| format!("Failed to finalize {}", dest_path.display()))?;
 
     // If this was a font, refresh fontconfig cache so libass picks it up immediately!
@@ -996,283 +1087,154 @@ pub fn download_ffmpeg_suite_with_progress<F>(
 where
     F: FnMut(DownloadProgress),
 {
-    let bin_dir = managed_tools_bin_dir();
-    fs::create_dir_all(&bin_dir).with_context(|| format!("Cannot create {}", bin_dir.display()))?;
+    let root = crate::storage::managed_bin_dir();
+    fs::create_dir_all(&root)?;
+    let staging = tempfile::tempdir_in(&root)?;
+    let binaries = tempfile::Builder::new()
+        .prefix("ffmpeg-")
+        .tempdir_in(&root)?;
+    let ffmpeg_name = ffmpeg_binary_name("ffmpeg");
+    let ffprobe_name = ffmpeg_binary_name("ffprobe");
+    let archive = staging
+        .path()
+        .join(if cfg!(any(target_os = "windows", target_os = "macos")) {
+            "ffmpeg.zip"
+        } else {
+            "ffmpeg.tar.xz"
+        });
+    let id = DownloadableId::FfmpegSuite;
+    let progress_limit = if cfg!(target_os = "macos") {
+        0.55
+    } else {
+        0.88
+    };
+    download_managed_asset(id, &archive, cancel_flag, |mut progress| {
+        progress.percent *= progress_limit;
+        on_progress(progress);
+    })?;
 
+    #[cfg(target_os = "macos")]
+    let probe_archive = {
+        let path = staging.path().join("ffprobe.zip");
+        download_verified(
+            id,
+            "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip",
+            &path,
+            (
+                5 * 1024 * 1024,
+                "6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd",
+            ),
+            cancel_flag,
+            |mut progress| {
+                progress.percent = 0.55 + progress.percent * 0.33;
+                progress.status_text = "Downloading FFprobe".into();
+                on_progress(progress);
+            },
+        )?;
+        path
+    };
+
+    on_progress(ffmpeg_install_progress(0.9, "Preparing FFmpeg and FFprobe"));
     #[cfg(target_os = "windows")]
     {
-        let archive_path =
-            std::env::temp_dir().join(format!("vellum_ffmpeg_suite_{}.zip", std::process::id()));
-        let dl = download_http_with_progress(
-            DownloadableId::FfmpegSuite,
-            DownloadableId::FfmpegSuite.url(),
-            &archive_path,
-            DownloadableId::FfmpegSuite.min_valid_bytes(),
-            cancel_flag,
-            |mut p| {
-                p.percent = (p.percent * 0.85).clamp(0.01, 0.85);
-                on_progress(p);
-            },
-        );
-        if let Err(e) = dl {
-            let _ = fs::remove_file(&archive_path);
-            return Err(e);
-        }
-
-        on_progress(DownloadProgress {
-            id: DownloadableId::FfmpegSuite,
-            label: DownloadableId::FfmpegSuite.title().to_string(),
-            downloaded_bytes: 0,
-            total_bytes: 0,
-            percent: 0.90,
-            speed_mbps: 0.0,
-            eta_s: 0.0,
-            status_text: "Extracting ffmpeg.exe & ffprobe.exe...".to_string(),
-        });
-
-        let unpack_dir =
-            std::env::temp_dir().join(format!("vellum_ffmpeg_unpack_{}", std::process::id()));
-        let _ = fs::remove_dir_all(&unpack_dir);
-        fs::create_dir_all(&unpack_dir)?;
-
         let ps = format!(
             "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
-            archive_path.to_string_lossy().replace('\'', "''"),
-            unpack_dir.to_string_lossy().replace('\'', "''"),
+            archive.to_string_lossy().replace('\'', "''"),
+            staging.path().to_string_lossy().replace('\'', "''"),
         );
         let status = Command::new("powershell")
             .args(["-NoProfile", "-Command", &ps])
-            .status()
-            .context("Failed to run PowerShell Expand-Archive for portable FFmpeg")?;
-        let _ = fs::remove_file(&archive_path);
-        if !status.success() {
-            let _ = fs::remove_dir_all(&unpack_dir);
-            bail!(
-                "Failed to extract Windows FFmpeg zip (exit {:?})",
-                status.code()
-            );
-        }
-
-        // Locate extracted */bin/ffmpeg.exe and */bin/ffprobe.exe
-        let mut found_ffmpeg = false;
-        if let Ok(top) = fs::read_dir(&unpack_dir) {
-            for entry in top.flatten() {
-                let candidate_bin = entry.path().join("bin");
-                let src_ff = candidate_bin.join("ffmpeg.exe");
-                let src_fp = candidate_bin.join("ffprobe.exe");
-                if src_ff.is_file() {
-                    fs::copy(&src_ff, bin_dir.join("ffmpeg.exe"))?;
-                    found_ffmpeg = true;
-                }
-                if src_fp.is_file() {
-                    let _ = fs::copy(&src_fp, bin_dir.join("ffprobe.exe"));
-                }
+            .status()?;
+        anyhow::ensure!(status.success(), "Could not extract the FFmpeg archive");
+        let mut found = false;
+        for entry in fs::read_dir(staging.path())? {
+            let bin = entry?.path().join("bin");
+            if bin.join(&ffmpeg_name).is_file() && bin.join(&ffprobe_name).is_file() {
+                fs::copy(bin.join(&ffmpeg_name), binaries.path().join(&ffmpeg_name))?;
+                fs::copy(bin.join(&ffprobe_name), binaries.path().join(&ffprobe_name))?;
+                found = true;
+                break;
             }
         }
-        let _ = fs::remove_dir_all(&unpack_dir);
-        let ffmpeg_out = bin_dir.join("ffmpeg.exe");
-        if !found_ffmpeg || !ffmpeg_out.is_file() {
-            bail!(
-                "Extracted zip did not contain ffmpeg.exe at {}",
-                ffmpeg_out.display()
-            );
-        }
-
-        on_progress(DownloadProgress {
-            id: DownloadableId::FfmpegSuite,
-            label: DownloadableId::FfmpegSuite.title().to_string(),
-            downloaded_bytes: 0,
-            total_bytes: 0,
-            percent: 1.0,
-            speed_mbps: 0.0,
-            eta_s: 0.0,
-            status_text: "Installed & Working ✓".to_string(),
-        });
-        return Ok(ffmpeg_out);
+        anyhow::ensure!(found, "Archive does not contain both FFmpeg and FFprobe");
     }
-
     #[cfg(target_os = "macos")]
-    {
-        let ff_zip = std::env::temp_dir().join(format!("vellum_ffmpeg_{}.zip", std::process::id()));
-        let fp_zip =
-            std::env::temp_dir().join(format!("vellum_ffprobe_{}.zip", std::process::id()));
-        let dl1 = download_http_with_progress(
-            DownloadableId::FfmpegSuite,
-            DownloadableId::FfmpegSuite.url(),
-            &ff_zip,
-            DownloadableId::FfmpegSuite.min_valid_bytes(),
-            cancel_flag,
-            |mut p| {
-                p.percent = (p.percent * 0.55).clamp(0.01, 0.55);
-                on_progress(p);
-            },
+    for archive in [&archive, &probe_archive] {
+        let status = Command::new("unzip")
+            .args(["-o", "-q"])
+            .arg(archive)
+            .arg("-d")
+            .arg(binaries.path())
+            .status()?;
+        anyhow::ensure!(
+            status.success(),
+            "Could not extract the FFmpeg suite archive"
         );
-        if let Err(e) = dl1 {
-            let _ = fs::remove_file(&ff_zip);
-            return Err(e);
-        }
-        let dl2 = download_http_with_progress(
-            DownloadableId::FfmpegSuite,
-            "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/snapshot/ffprobe.zip",
-            &fp_zip,
-            5 * 1024 * 1024,
-            cancel_flag,
-            |mut p| {
-                p.percent = (0.55 + p.percent * 0.35).clamp(0.55, 0.90);
-                p.status_text = "Downloading portable ffprobe (macOS arm64)...".to_string();
-                on_progress(p);
-            },
-        );
-        if let Err(e) = dl2 {
-            let _ = fs::remove_file(&ff_zip);
-            let _ = fs::remove_file(&fp_zip);
-            return Err(e);
-        }
-
-        on_progress(DownloadProgress {
-            id: DownloadableId::FfmpegSuite,
-            label: DownloadableId::FfmpegSuite.title().to_string(),
-            downloaded_bytes: 0,
-            total_bytes: 0,
-            percent: 0.94,
-            speed_mbps: 0.0,
-            eta_s: 0.0,
-            status_text: "Extracting macOS ffmpeg & ffprobe binaries...".to_string(),
-        });
-        for z in [&ff_zip, &fp_zip] {
-            let st = Command::new("unzip")
-                .args(["-o", "-q"])
-                .arg(z)
-                .arg("-d")
-                .arg(&bin_dir)
-                .status()
-                .context("Failed to run `unzip` for portable macOS FFmpeg")?;
-            let _ = fs::remove_file(z);
-            if !st.success() {
-                bail!(
-                    "Failed to unzip macOS FFmpeg archive (exit {:?})",
-                    st.code()
-                );
-            }
-        }
-        let ffmpeg_out = bin_dir.join("ffmpeg");
-        let ffprobe_out = bin_dir.join("ffprobe");
-        {
-            use std::os::unix::fs::PermissionsExt;
-            for p in [&ffmpeg_out, &ffprobe_out] {
-                if p.exists() {
-                    let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
-                    let _ = Command::new("xattr")
-                        .args(["-dr", "com.apple.quarantine"])
-                        .arg(p)
-                        .status();
-                }
-            }
-        }
-        if !ffmpeg_out.is_file() {
-            bail!(
-                "Extracted archive did not contain ffmpeg at {}",
-                ffmpeg_out.display()
-            );
-        }
-        on_progress(DownloadProgress {
-            id: DownloadableId::FfmpegSuite,
-            label: DownloadableId::FfmpegSuite.title().to_string(),
-            downloaded_bytes: 0,
-            total_bytes: 0,
-            percent: 1.0,
-            speed_mbps: 0.0,
-            eta_s: 0.0,
-            status_text: "Installed & Working ✓".to_string(),
-        });
-        return Ok(ffmpeg_out);
     }
-
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let archive_path =
-            std::env::temp_dir().join(format!("vellum_ffmpeg_suite_{}.tar.xz", std::process::id()));
-
-        let dl = download_http_with_progress(
-            DownloadableId::FfmpegSuite,
-            DownloadableId::FfmpegSuite.url(),
-            &archive_path,
-            DownloadableId::FfmpegSuite.min_valid_bytes(),
-            cancel_flag,
-            |mut p| {
-                p.percent = (p.percent * 0.88).clamp(0.01, 0.88);
-                on_progress(p);
-            },
-        );
-        if let Err(e) = dl {
-            let _ = fs::remove_file(&archive_path);
-            return Err(e);
-        }
-
-        on_progress(DownloadProgress {
-            id: DownloadableId::FfmpegSuite,
-            label: DownloadableId::FfmpegSuite.title().to_string(),
-            downloaded_bytes: 0,
-            total_bytes: 0,
-            percent: 0.92,
-            speed_mbps: 0.0,
-            eta_s: 0.0,
-            status_text: "Extracting ffmpeg & ffprobe binaries...".to_string(),
-        });
-
         let status = Command::new("tar")
             .arg("-xJf")
-            .arg(&archive_path)
+            .arg(&archive)
             .arg("-C")
-            .arg(&bin_dir)
+            .arg(binaries.path())
             .args([
                 "--strip-components=2",
                 "--wildcards",
                 "*/bin/ffmpeg",
                 "*/bin/ffprobe",
             ])
-            .status()
-            .context("Failed to run `tar` to extract portable FFmpeg archive")?;
-        let _ = fs::remove_file(&archive_path);
-
-        if !status.success() {
-            bail!(
-                "Failed to extract ffmpeg/ffprobe from static archive (exit {:?})",
-                status.code()
-            );
-        }
-
-        let ffmpeg_out = bin_dir.join("ffmpeg");
+            .status()?;
+        anyhow::ensure!(status.success(), "Could not extract the FFmpeg archive");
+    }
+    for (name, stem) in [(&ffmpeg_name, "ffmpeg"), (&ffprobe_name, "ffprobe")] {
+        let binary = binaries.path().join(name);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let ffprobe_out = bin_dir.join("ffprobe");
-            for p in [&ffmpeg_out, &ffprobe_out] {
-                if p.exists() {
-                    let _ = fs::set_permissions(p, fs::Permissions::from_mode(0o755));
-                }
-            }
+            fs::set_permissions(&binary, fs::Permissions::from_mode(0o755))?;
         }
+        let output = Command::new(&binary)
+            .arg("-version")
+            .output()
+            .with_context(|| format!("Could not start {stem}"))?;
+        anyhow::ensure!(
+            output.status.success()
+                && String::from_utf8_lossy(&output.stdout).starts_with(&format!("{stem} version")),
+            "{stem} did not pass its version check"
+        );
+    }
+    if cancel_flag.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        bail!("Download cancelled by user");
+    }
+    // Switch the pair together after verification. The old selection stays usable
+    // throughout extraction and if writing the pointer fails.
+    let previous = managed_tools_bin_dir();
+    let directory_name = binaries
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("Invalid FFmpeg staging directory")?;
+    crate::platform::atomic_write(&root.join("active-ffmpeg"), directory_name)?;
+    let installed = binaries.keep();
+    if previous != root && previous != installed {
+        let _ = fs::remove_dir_all(previous);
+    }
+    on_progress(ffmpeg_install_progress(1.0, "FFmpeg and FFprobe verified"));
+    Ok(installed.join(ffmpeg_name))
+}
 
-        if !ffmpeg_out.is_file() {
-            bail!(
-                "Extracted archive did not contain ffmpeg binary at {}",
-                ffmpeg_out.display()
-            );
-        }
-
-        on_progress(DownloadProgress {
-            id: DownloadableId::FfmpegSuite,
-            label: DownloadableId::FfmpegSuite.title().to_string(),
-            downloaded_bytes: 0,
-            total_bytes: 0,
-            percent: 1.0,
-            speed_mbps: 0.0,
-            eta_s: 0.0,
-            status_text: "Installed & Working ✓".to_string(),
-        });
-
-        Ok(ffmpeg_out)
+fn ffmpeg_install_progress(percent: f32, status: &str) -> DownloadProgress {
+    let id = DownloadableId::FfmpegSuite;
+    DownloadProgress {
+        id,
+        label: id.title().into(),
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent,
+        speed_mbps: 0.0,
+        eta_s: 0.0,
+        status_text: status.into(),
     }
 }
 
@@ -1374,6 +1336,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::File;
     use std::net::TcpListener;
 
     #[test]
@@ -1382,6 +1345,7 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let payload = vec![0xABu8; 256 * 1024]; // 256 KB
         let payload_len = payload.len();
+        let digest = crate::updater::sha256_hex(&payload);
 
         let srv = std::thread::spawn(move || {
             if let Ok((mut stream, _)) = listener.accept() {
@@ -1396,15 +1360,15 @@ mod tests {
             }
         });
 
-        let dest = std::env::temp_dir().join("vellum_dl_test_model.bin");
-        let _ = fs::remove_file(&dest);
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("model.bin");
         let url = format!("http://{addr}/test.bin");
         let mut updates = Vec::new();
-        let out = download_http_with_progress(
+        let out = download_verified(
             DownloadableId::SileroVad,
             &url,
             &dest,
-            100 * 1024,
+            (100 * 1024, &digest),
             None,
             |p| updates.push(p),
         )
@@ -1416,6 +1380,36 @@ mod tests {
         assert!(!updates.is_empty());
         assert!((updates.last().unwrap().percent - 1.0).abs() < 0.01);
         let _ = fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn incorrect_checksum_keeps_existing_model() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/model", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 512];
+            let _ = stream.read(&mut request).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nbad")
+                .unwrap();
+        });
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("model.bin");
+        fs::write(&destination, b"previous model").unwrap();
+        let error = download_verified(
+            DownloadableId::SileroVad,
+            &url,
+            &destination,
+            (1, &crate::updater::sha256_hex(b"expected model")),
+            None,
+            |_| {},
+        )
+        .unwrap_err();
+        server.join().unwrap();
+        assert!(error.to_string().contains("Checksum mismatch"));
+        assert_eq!(fs::read(destination).unwrap(), b"previous model");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
     #[test]

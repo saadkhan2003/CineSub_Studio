@@ -1,4 +1,4 @@
-use super::{BgMessage, JobStatus, NavPage, QueueItem, QueueItemStatus, State};
+use super::{BgMessage, JobStatus, QueueItem, QueueItemStatus, State};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use vellum_core::edit::{burn_subtitles_and_logo_with_render_options, default_burn_mp4_path};
@@ -67,46 +67,40 @@ impl State {
         if paths.is_empty() {
             return;
         }
-        if paths.len() == 1 {
-            let first = &paths[0];
+        use super::WorkspaceAction;
+        let action = if let [first] = paths {
             let ext = first
                 .extension()
                 .and_then(|e| e.to_str())
                 .unwrap_or("")
-                .to_lowercase();
-            if matches!(
-                ext.as_str(),
-                "srt" | "vtt" | "ass" | "ssa" | "sbv" | "sub" | "ttml" | "xml" | "csv" | "txt"
-            ) {
-                self.load_existing_srt(first);
-                self.page = NavPage::Studio;
+                .to_ascii_lowercase();
+            if super::types::is_subtitle_file(first) {
+                WorkspaceAction::OpenSubtitles(first.clone())
             } else if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg") {
-                self.load_logo_from_path(first);
-                self.assa_tab = super::AssaDesignTab::LogoWatermark;
-                self.page = NavPage::AssaDesigner;
+                WorkspaceAction::OpenLogo(first.clone())
             } else {
-                self.open_media_workspace(first);
-                self.page = NavPage::Studio;
+                WorkspaceAction::OpenMedia(first.clone())
             }
         } else {
-            self.enqueue_paths(paths);
-            self.page = NavPage::BatchQueue;
-        }
+            WorkspaceAction::QueueFiles(paths.to_vec())
+        };
+        self.request_workspace_action(action);
     }
 
-    pub fn load_existing_srt(&mut self, path: &Path) {
+    pub(super) fn load_existing_srt(&mut self, path: &Path) -> bool {
+        if self.input_path.text.trim().is_empty()
+            || super::types::is_subtitle_file(Path::new(self.input_path.text.trim()))
+        {
+            return self.open_media_workspace(path, false);
+        }
         match parse_any_subtitle(path) {
             Ok(segs) => {
                 let count = segs.len();
                 let music = segs.iter().filter(|s| s.is_music).count();
                 self.push_undo("Open Subtitles");
                 self.segments = segs;
-                if self.input_path.text.trim().is_empty() {
-                    self.input_path
-                        .replace_text(path.to_string_lossy().into_owned());
-                }
+                self.mark_project_unsaved();
                 self.saved_files = vec![path.to_path_buf()];
-                self.record_project_baseline();
                 self.status = JobStatus::Done {
                     summary: format!(
                         "Opened {} ({count} cues · {music} ♪ music)",
@@ -117,13 +111,20 @@ impl State {
                 };
                 if let Some(first) = self.segments.first().map(|s| s.index) {
                     self.select_cue(first);
+                } else {
+                    self.selected_index = None;
+                    self.cue_editor.replace_text("");
+                    self.translation_editor.replace_text("");
+                    self.actor_editor.replace_text("");
                 }
                 self.toast = Some(format!(
                     "Loaded {count} subtitle cues (.srt/.vtt/.ass) for editing."
                 ));
+                true
             }
             Err(e) => {
                 self.status = JobStatus::Error(format!("Could not open subtitles: {e}"));
+                false
             }
         }
     }

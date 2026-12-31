@@ -31,3 +31,15 @@ For stronger verification, check the Ed25519 signature on `SHA256SUMS` (`SHA256S
 ## Managed deployment
 
 For silent Windows installs, Intune/SCCM, Linux fleet package deployment, pre-seeded settings, and proxy/offline guidance, see the [deployment guide](DEPLOYMENT.md).
+
+### Recover an unsaved edit
+
+After a crash, open **Dashboard** and choose **Restore Session** when a newer
+draft is available. Vellum keeps the permanent save separate from the draft.
+Choose **Save** to keep the recovered work, or **Discard Draft** if you prefer
+the last permanent save. Drafts are temporary and follow the configured
+retention period.
+
+**Save** stores the Vellum project and settings. Use **Export & Burn** to write
+subtitle files. Exporting creates an output file while any remaining project
+edits stay available to save.

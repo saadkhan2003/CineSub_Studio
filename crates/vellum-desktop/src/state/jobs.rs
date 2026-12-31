@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use vellum_core::downloads::{
     DownloadableId, detect_dependency_health, detect_ffmpeg_health,
-    download_ffmpeg_suite_with_progress, download_http_with_progress,
-    pull_ollama_model_with_progress, target_path_for,
+    download_ffmpeg_suite_with_progress, download_managed_asset, pull_ollama_model_with_progress,
+    target_path_for,
 };
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{
@@ -122,10 +122,7 @@ impl State {
             return;
         }
         self.refresh_model_health();
-        let mut list = self.deps.missing_core_ids();
-        if !self.deps.font_jameel.installed {
-            list.push(DownloadableId::FontJameelNastaleeq);
-        }
+        let list = self.deps.missing_recommended_pack_ids();
         if list.is_empty() {
             if let Some(issue) = self.transcription_setup_issue() {
                 self.status = JobStatus::SetupRequired(issue);
@@ -211,17 +208,10 @@ impl State {
                     .map_err(|e| format!("{e:#}"))
                 } else {
                     let dest = target_path_for(id, &root, &wm, &vm, &km);
-                    download_http_with_progress(
-                        id,
-                        id.url(),
-                        &dest,
-                        id.min_valid_bytes(),
-                        Some(cancel.as_ref()),
-                        |prog| {
-                            let _ = tx.send(BgMessage::DownloadProgress(prog));
-                            notify();
-                        },
-                    )
+                    download_managed_asset(id, &dest, Some(cancel.as_ref()), |prog| {
+                        let _ = tx.send(BgMessage::DownloadProgress(prog));
+                        notify();
+                    })
                     .map(|_| ())
                     .map_err(|e| format!("{e:#}"))
                 };
@@ -546,6 +536,10 @@ impl State {
     }
 
     pub fn start_transcription(&mut self) {
+        self.request_workspace_action(super::WorkspaceAction::Transcribe { full_auto: false });
+    }
+
+    pub(super) fn run_transcription(&mut self, full_auto: bool) {
         if self.is_running() {
             return;
         }
@@ -573,6 +567,9 @@ impl State {
         let bilingual = self.settings.bilingual_export;
         let wrap = self.settings.max_wrap_chars;
 
+        if full_auto {
+            self.full_auto_stage = Some(1);
+        }
         self.page = NavPage::Studio;
         self.segments.clear();
         self.selected_index = None;
@@ -669,18 +666,10 @@ impl State {
         };
         match write_outputs_with_wrap(&self.segments, &base, fmt, self.settings.max_wrap_chars) {
             Ok(files) => {
-                self.save_project_permanently();
-                if self.has_unsaved_settings() {
-                    let _ = self.persist_settings();
-                }
                 if let Some(first) = files.first() {
-                    self.toast = Some(format!(
-                        "Saved {} & pinned project permanently.",
-                        first.display()
-                    ));
+                    self.toast = Some(format!("Exported {}", first.display()));
                 }
                 self.saved_files = files;
-                self.dirty = false;
             }
             Err(e) => {
                 self.toast = Some(format!("Export failed: {e}"));
@@ -709,7 +698,6 @@ impl State {
             Ok(path) => {
                 self.toast = Some(format!("Saved {}", path.display()));
                 self.saved_files.push(path);
-                self.dirty = false;
             }
             Err(e) => {
                 self.toast = Some(format!("Translated export failed: {e}"));

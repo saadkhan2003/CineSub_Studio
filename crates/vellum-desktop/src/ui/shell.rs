@@ -12,7 +12,7 @@ use super::translator::page_translator;
 use super::walkthrough::walkthrough_coachmark;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::shortcuts::{handle_global_key, shortcuts_modal_overlay};
-use crate::state::{ActiveSplitter, JobStatus, NavPage, State};
+use crate::state::{ActiveSplitter, JobStatus, NavPage, State, WorkspaceAction};
 use crate::ui_pages::{
     page_assa_designer, page_compare_merge, page_downloads, page_edit_qc, page_export_burn,
     page_sync_timing,
@@ -149,15 +149,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(scrim).child(menu);
     }
 
-    if s.close_confirm_open {
-        root = root.child(unsaved_close_confirm_overlay(s, &p));
-    }
-
     if let Some((scrim, popover)) = notifications_overlay(s, &p) {
         root = root.child(scrim).child(popover);
     }
 
-    if let Some(target) = s.pending_page_navigation {
+    if let Some(target) = &s.pending_workspace_action {
         root = root.child(unsaved_navigation_overlay(s, &p, target));
     }
 
@@ -668,116 +664,7 @@ fn drop_overlay(p: &Palette) -> El {
         )
 }
 
-fn unsaved_close_confirm_overlay(s: &State, p: &Palette) -> El {
-    let mut summary_parts = Vec::new();
-    if s.has_unsaved_project() {
-        summary_parts.push("active project / subtitles");
-    }
-    if s.has_unsaved_settings() {
-        summary_parts.push("studio settings");
-    }
-    let what = if summary_parts.is_empty() {
-        "unsaved changes".to_string()
-    } else {
-        summary_parts.join(" and ")
-    };
-
-    let card = col()
-        .key("close-confirm-card")
-        .w(p.sz(440.0))
-        .padding(22.0)
-        .gap(14.0)
-        .radius(20.0)
-        .fill(p.popover)
-        .border(1.0, p.border)
-        .shadow(
-            10.0,
-            28.0,
-            ui::rgba(0, 0, 0, if p.is_light { 0.22 } else { 0.62 }),
-        )
-        .on_press(|_s: &mut State| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(10.0)
-                .child(icon_el(Icon::Save, p.sz(20.0), p.warning))
-                .child(
-                    text(crate::i18n::t(s.settings.ui_locale, "dlg.unsaved.title"))
-                        .font(p.font_h2())
-                        .color(p.fg),
-                ),
-        )
-        .child(
-            text(format!(
-                "You have unsaved changes in {what}. Save permanently before closing Vellum?"
-            ))
-            .font(p.font_body())
-            .color(p.fg_secondary)
-            .w_full()
-            .wrap(),
-        )
-        .child(
-            row()
-                .w_full()
-                .pt(4.0)
-                .gap(8.0)
-                .center_y()
-                .child(
-                    ui::button_sm(
-                        p,
-                        "close-cfm-discard",
-                        crate::i18n::t(s.settings.ui_locale, "btn.discard_close"),
-                        BtnVariant::Destructive,
-                    )
-                    .on_press(|s: &mut State, tx: &mut Tx| {
-                        s.dirty = false;
-                        s.settings_dirty = false;
-                        s.close_confirm_open = false;
-                        tx.close_window();
-                    }),
-                )
-                .child(spacer())
-                .child(
-                    ui::button_sm(
-                        p,
-                        "close-cfm-cancel",
-                        crate::i18n::t(s.settings.ui_locale, "btn.cancel"),
-                        BtnVariant::Outline,
-                    )
-                    .on_press(|s: &mut State| {
-                        s.close_confirm_open = false;
-                    }),
-                )
-                .child(
-                    ui::button_sm(
-                        p,
-                        "close-cfm-save",
-                        crate::i18n::t(s.settings.ui_locale, "btn.save_close"),
-                        BtnVariant::Primary,
-                    )
-                    .on_press(|s: &mut State, tx: &mut Tx| {
-                        s.save_all_changes("workspace");
-                        if !s.has_unsaved_changes() {
-                            s.close_confirm_open = false;
-                            tx.close_window();
-                        }
-                    }),
-                ),
-        );
-
-    el().key("close-confirm-backdrop")
-        .w_full()
-        .h_full()
-        .fill(ui::rgba(0, 0, 0, if p.is_light { 0.28 } else { 0.56 }))
-        .center()
-        .on_press(|s: &mut State| {
-            s.close_confirm_open = false;
-        })
-        .child(card)
-}
-
-fn unsaved_navigation_overlay(s: &State, p: &Palette, target: NavPage) -> El {
+fn unsaved_navigation_overlay(s: &State, p: &Palette, target: &WorkspaceAction) -> El {
     let change_scope = match (s.has_unsaved_project(), s.has_unsaved_settings()) {
         (true, true) => "project and settings",
         (true, false) => "project",
@@ -808,13 +695,42 @@ fn unsaved_navigation_overlay(s: &State, p: &Palette, target: NavPage) -> El {
         )
         .child(
             text(format!(
-                "You have unsaved {change_scope} changes. Save or discard them before opening {}?",
-                target.title()
+                "You have unsaved {change_scope} changes. Save or discard them before {}?",
+                target.description()
             ))
             .font(p.font_body())
             .color(p.fg_secondary)
             .w_full()
             .wrap(),
+        )
+        .child(if let Some(error) = &s.workspace_action_error {
+            text(error)
+                .font(p.font_small())
+                .color(p.destructive)
+                .w_full()
+                .wrap()
+        } else {
+            el()
+        })
+        .child(
+            if s.workspace_action_error.is_some() && s.recovery_conflicts_with_workspace() {
+                ui::button_sm(
+                    p,
+                    "page-nav-discard-older-draft",
+                    "Discard Previous Recovery Draft",
+                    BtnVariant::Outline,
+                )
+                .on_press(|s: &mut State| {
+                    s.discard_recovery_draft();
+                    s.workspace_action_error = if s.recovery_conflicts_with_workspace() {
+                        s.toast.clone()
+                    } else {
+                        None
+                    };
+                })
+            } else {
+                el()
+            },
         )
         .child(
             row()
@@ -824,16 +740,24 @@ fn unsaved_navigation_overlay(s: &State, p: &Palette, target: NavPage) -> El {
                 .center_y()
                 .child(
                     ui::button_sm(p, "page-nav-discard", "Discard", BtnVariant::Destructive)
-                        .on_press(|s: &mut State| s.resolve_page_navigation(false)),
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            if s.resolve_workspace_action(false) {
+                                tx.close_window();
+                            }
+                        }),
                 )
                 .child(spacer())
                 .child(
                     ui::button_sm(p, "page-nav-stay", "Stay", BtnVariant::Outline)
-                        .on_press(|s: &mut State| s.cancel_page_navigation()),
+                        .on_press(|s: &mut State| s.cancel_workspace_action()),
                 )
                 .child(
                     ui::button_sm(p, "page-nav-save", "Save & Continue", BtnVariant::Primary)
-                        .on_press(|s: &mut State| s.resolve_page_navigation(true)),
+                        .on_press(|s: &mut State, tx: &mut Tx| {
+                            if s.resolve_workspace_action(true) {
+                                tx.close_window();
+                            }
+                        }),
                 ),
         );
 
@@ -846,7 +770,7 @@ fn unsaved_navigation_overlay(s: &State, p: &Palette, target: NavPage) -> El {
             b: 0.0,
             a: 0.58,
         })
-        .on_press(|s: &mut State| s.cancel_page_navigation())
+        .on_press(|s: &mut State| s.cancel_workspace_action())
         .child(card)
 }
 

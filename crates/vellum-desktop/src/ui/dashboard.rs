@@ -434,8 +434,12 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                             )
                             .on_press(move |s: &mut State| {
                                 if p_open.exists() {
-                                    s.open_media_workspace(&p_open);
-                                    s.open_page(NavPage::Studio);
+                                    let action = if saved_perm {
+                                        crate::state::WorkspaceAction::OpenMedia(p_open.clone())
+                                    } else {
+                                        crate::state::WorkspaceAction::RecoverDraft(p_open.clone())
+                                    };
+                                    s.request_workspace_action(action);
                                 }
                             }),
                         )
@@ -682,8 +686,8 @@ pub(super) fn page_dashboard(s: &State, p: &Palette) -> El {
                         .on_press(|s: &mut State| s.restore_recovery_session()),
                 )
                 .child(
-                    ui::button_sm(p, "dash-rec-dim", "Dismiss", BtnVariant::Ghost)
-                        .on_press(|s: &mut State| s.dismiss_recovery_session()),
+                    ui::button_sm(p, "dash-rec-dim", "Discard Draft", BtnVariant::Ghost)
+                        .on_press(|s: &mut State| s.discard_recovery_draft()),
                 ),
         );
     }

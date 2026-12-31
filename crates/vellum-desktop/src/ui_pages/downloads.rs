@@ -9,7 +9,7 @@ use vellum_core::downloads::{DownloadableId, ItemHealth, dir_total_bytes};
 pub fn page_downloads(s: &State, p: &Palette) -> El {
     let d = &s.deps;
     let core_ready = d.is_fully_ready();
-    let missing_n = d.missing_core_ids().len() + usize::from(!d.font_jameel.installed);
+    let missing_n = d.missing_recommended_pack_ids().len();
     let busy = s.is_running() || s.download_running;
 
     let mut page = col()
@@ -51,10 +51,10 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             .on_press(|s: &mut State| s.install_desktop_launcher()),
         )
         .child(
-            ui::button_sm(p, "dl-refresh", "Verify All", BtnVariant::Outline).on_press(
+            ui::button_sm(p, "dl-refresh", "Check Setup", BtnVariant::Outline).on_press(
                 |s: &mut State| {
                     s.refresh_dependency_health();
-                    s.toast = Some("Verification complete.".into());
+                    s.toast = Some("Setup check complete.".into());
                 },
             ),
         );
@@ -488,26 +488,34 @@ fn download_item_row(
         }
     }
 
-    actions = actions.child(
-        ui::button_sm(
+    if id == DownloadableId::FontJameelNastaleeq {
+        actions = actions.child(ui::badge(
             p,
-            format!("dl-btn-{}", id.title()),
-            if health.installed {
-                "Re-Download"
-            } else {
-                "Download"
-            },
-            if busy {
-                BtnVariant::Disabled
-            } else if health.installed {
-                BtnVariant::Outline
-            } else {
-                BtnVariant::Primary
-            },
-        )
-        .on_press(move |s: &mut State| s.start_download_item(id)),
-    );
-    if health.installed && !is_active_model {
+            "Use a licensed local font",
+            BadgeVariant::Secondary,
+        ));
+    } else {
+        actions = actions.child(
+            ui::button_sm(
+                p,
+                format!("dl-btn-{}", id.title()),
+                if health.installed {
+                    "Re-Download"
+                } else {
+                    "Download"
+                },
+                if busy {
+                    BtnVariant::Disabled
+                } else if health.installed {
+                    BtnVariant::Outline
+                } else {
+                    BtnVariant::Primary
+                },
+            )
+            .on_press(move |s: &mut State| s.start_download_item(id)),
+        );
+    }
+    if health.installed && !is_active_model && id != DownloadableId::FontJameelNastaleeq {
         actions = actions.child(
             ui::button_sm(
                 p,

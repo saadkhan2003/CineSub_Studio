@@ -329,6 +329,14 @@ fn scene_settings(s: &mut State) {
     s.settings_tab = SettingsTab::Appearance;
 }
 
+fn scene_unsaved_navigation(s: &mut State) {
+    scene_settings(s);
+    s.onboarding_open = false;
+    s.walkthrough_active = false;
+    s.toggle_theme();
+    s.open_page(NavPage::BatchQueue);
+}
+
 fn scene_settings_zoomed(s: &mut State) {
     scene_studio(s);
     s.page = NavPage::Settings;
@@ -793,6 +801,7 @@ fn main() {
             ("studio_pipeline", scene_studio_pipeline),
             ("studio_display", scene_studio_display),
             ("settings", scene_settings),
+            ("unsaved_navigation", scene_unsaved_navigation),
             ("settings_zoomed", scene_settings_zoomed),
             ("queue", scene_queue),
             ("translator", scene_translator),
@@ -832,13 +841,10 @@ fn main() {
     })
     .maximized(true)
     .on_close_request(|s, _tx| {
-        s.sync_selected_editor_to_cue();
-        s.sync_text_settings();
-        if s.has_unsaved_changes() {
-            s.close_confirm_open = true;
-            rune::CloseResponse::Defer
-        } else {
+        if s.request_workspace_action(state::WorkspaceAction::Close) {
             rune::CloseResponse::Close
+        } else {
+            rune::CloseResponse::Defer
         }
     })
     .on_window_event(|s, event, _| {

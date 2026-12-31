@@ -540,7 +540,6 @@ impl State {
                 Ok(()) => {
                     self.toast = Some(format!("Saved styled {}", out_path.display()));
                     self.saved_files.push(out_path);
-                    self.dirty = false;
                 }
                 Err(e) => self.toast = Some(format!("ASS export failed: {e}")),
             }
@@ -554,7 +553,6 @@ impl State {
                     self.toast = Some(format!("Exported {}", first.display()));
                 }
                 self.saved_files.extend(files);
-                self.dirty = false;
             }
             Err(e) => self.toast = Some(format!("Export failed: {e}")),
         }

@@ -78,11 +78,7 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                     )
                     .help("Save synced subtitles & project permanently (Ctrl+S)")
                     .on_press(|s: &mut State| {
-                        if !s.segments.is_empty() {
-                            s.export_current(s.settings.output_format);
-                        } else {
-                            s.save_all_changes("Sync & Timing");
-                        }
+                        s.save_all_changes("Sync & Timing");
                     }),
                 ),
         )

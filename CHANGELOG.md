@@ -7,6 +7,21 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.1]
+
+### Fixed
+
+- Page changes, file pickers, drops, recent projects, URL imports, transcription restarts, and window close share the same Save, Discard, or Stay prompt. Failed saves stay visible and keep the current workspace open.
+- Save and subtitle export have separate actions. Exporting a track no longer clears pending project edits, and reopening a standalone subtitle project restores its saved edits.
+- Recovery offers newer project drafts, includes notes and project settings in checkpoints, and clears obsolete drafts when edits are reverted, saved, or discarded.
+- Project and settings writes use private temporary files and preserve the previous version if replacement fails.
+
+### Changed
+
+- Managed downloads use pinned sources and SHA-256 verification. FFmpeg and FFprobe are staged and checked together before activation. Existing model checks show when they confirm file size only.
+- Urdu font setup downloads Noto Nastaliq Urdu. Vellum can still use a licensed Jameel Noori Nastaleeq font installed by the user.
+- Release jobs check the pinned Rust toolchain, verify signed metadata with the updater key, and test clean installs and upgrades before publication.
+
 ## [2.1.0] - 2026-12-31
 
 ### Added

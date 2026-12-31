@@ -78,7 +78,6 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
         "OFF (enable to watermark MP4)".to_string()
     };
 
-    let eb_unsaved = s.has_unsaved_changes();
     let mut burn_card = ui::card_padded(p, "eb-burn-card", 16.0)
         .w_full()
         .gap(10.0)
@@ -92,25 +91,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         .font(p.font_h2())
                         .color(p.fg),
                 )
-                .child(spacer())
-                .child(
-                    ui::button_sm(
-                        p,
-                        "eb-save-preset",
-                        if eb_unsaved {
-                            "Save Settings •"
-                        } else {
-                            "Save Settings"
-                        },
-                        if eb_unsaved {
-                            BtnVariant::Primary
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .help("Save encoder, quality, track & project settings permanently")
-                    .on_press(|s: &mut State| s.save_all_changes("Export & Burn settings")),
-                ),
+                .child(spacer()),
         )
         .child(
             row()

@@ -323,16 +323,6 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                 row()
                     .gap(6.0)
                     .child(
-                        ui::button_sm(
-                            p,
-                            "gl-save-all",
-                            if s.has_unsaved_changes() { "Save Glossaries •" } else { "Save Glossaries" },
-                            if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Outline },
-                        )
-                        .help("Save selected glossary, series defaults & project permanently")
-                        .on_press(|s: &mut State| s.save_all_changes("Glossaries")),
-                    )
-                    .child(
                         ui::button_sm(p, "gl-new-cb", "+ New Series", BtnVariant::Outline)
                             .on_press(|s: &mut State| s.create_custom_bible(false)),
                     )

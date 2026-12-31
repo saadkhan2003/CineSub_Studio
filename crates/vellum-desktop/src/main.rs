@@ -446,6 +446,11 @@ fn scene_studio_display(s: &mut State) {
     s.studio_dock = StudioDockTab::Display;
 }
 
+fn scene_page_assa_fonts(s: &mut State) {
+    scene_page_assa_designer(s);
+    s.font_picker.open = true;
+}
+
 fn scene_page_assa_designer(s: &mut State) {
     scene_studio_style_assa(s);
     s.page = NavPage::AssaDesigner;
@@ -853,6 +858,7 @@ fn main() {
             ("studio_qc", scene_studio_qc),
             ("studio_export", scene_studio_export),
             ("page_assa", scene_page_assa_designer),
+            ("page_assa_fonts", scene_page_assa_fonts),
             ("page_logo", scene_page_logo_studio),
             ("page_logo_backing", scene_page_logo_backing),
             ("page_burn", scene_page_export_burn),

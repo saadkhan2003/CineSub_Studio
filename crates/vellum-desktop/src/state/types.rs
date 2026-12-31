@@ -899,7 +899,7 @@ pub(super) fn discover_installed_fonts() -> Vec<String> {
             for line in raw.lines() {
                 for fam in line.split(',') {
                     let f = fam.trim();
-                    if !f.is_empty() && f.len() <= 32 {
+                    if !f.is_empty() && f.len() <= 48 && !f.starts_with('.') {
                         set.insert(f.to_string());
                     }
                 }
@@ -943,18 +943,15 @@ pub(super) fn discover_installed_fonts() -> Vec<String> {
             }
         }
     }
-    let mut found = Vec::new();
-    for &c in &curated {
-        if set.contains(c) {
-            found.push(c.to_string());
-        }
-    }
-    for f in set {
-        if found.len() >= 18 {
-            break;
-        }
-        if !found.iter().any(|x| x == &f) {
-            found.push(f);
+    // Curated subtitle fonts first, then every other installed family alphabetically.
+    let mut found: Vec<String> = curated
+        .iter()
+        .filter(|c| set.contains(**c))
+        .map(|c| c.to_string())
+        .collect();
+    for family in set {
+        if !found.contains(&family) {
+            found.push(family);
         }
     }
     if found.is_empty() {

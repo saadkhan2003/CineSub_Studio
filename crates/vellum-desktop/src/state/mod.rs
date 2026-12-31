@@ -3,6 +3,7 @@ mod automation_ops;
 mod batch_jobs;
 mod dashboard_ops;
 mod edit_tools;
+mod font_picker;
 mod global_ops;
 mod glossary_ops;
 mod jobs;
@@ -21,6 +22,7 @@ mod types;
 mod video_export;
 mod workspace_actions;
 
+pub use font_picker::FontFilter;
 pub use launcher::{LAUNCHER_SIZE, LauncherPage, ProjectFilter};
 pub use poll::poll;
 pub(crate) use subtitle_preview::{PreviewContent, offscreen_snapshot};
@@ -418,6 +420,7 @@ pub struct State {
     pub waveform_rx: Option<Receiver<BgMessage>>,
     pub waker: Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>,
     pub(crate) subtitle_preview: subtitle_preview::SubtitlePreview,
+    pub font_picker: font_picker::FontPicker,
     /// Cues Whisper has found so far; they only reach Studio once transcription finishes.
     pub live_cue_count: usize,
 }
@@ -862,6 +865,7 @@ impl State {
             waveform_rx: None,
             waker: Arc::new(Mutex::new(None)),
             subtitle_preview: Default::default(),
+            font_picker: Default::default(),
             live_cue_count: 0,
         };
 

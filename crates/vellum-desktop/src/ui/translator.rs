@@ -93,7 +93,6 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
         })
         .count();
 
-    let tr_unsaved = s.has_unsaved_changes();
     let left_cfg = ui::card_padded(p, "tr-card-lang", 14.0)
         .grow(1.05)
         .min_w(0.0)
@@ -119,16 +118,6 @@ pub(super) fn page_translator(s: &State, p: &Palette) -> El {
                             .font(p.font_small())
                             .color(p.fg_muted),
                         ),
-                )
-                .child(
-                    ui::button_sm(
-                        p,
-                        "tr-save-cfg",
-                        if tr_unsaved { "Save •" } else { "Save" },
-                        if tr_unsaved { BtnVariant::Primary } else { BtnVariant::Outline },
-                    )
-                    .help("Save AI provider, model, language & translated cues permanently")
-                    .on_press(|s: &mut State| s.save_all_changes("AI Translator")),
                 ),
         )
         .child(row().w_full().gap(8.0).child(src_dd.grow(1.0)).child(tgt_dd.grow(1.0)))

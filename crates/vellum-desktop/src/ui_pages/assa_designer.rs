@@ -650,60 +650,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
         "{rec_font} ({} Recommended)",
         s.settings.target_lang.short_code()
     );
-    let mut font_chips = col().w_full().gap(4.0).child(
-        ui::button_sm(
-            p,
-            "as-font-rec",
-            rec_label,
-            if style.font_name.eq_ignore_ascii_case(rec_font) {
-                BtnVariant::Primary
-            } else {
-                BtnVariant::Outline
-            },
-        )
-        .w_full()
-        .h(p.sz(28.0))
-        .help("Use the recommended broadcast font for the active target language")
-        .on_press(move |s: &mut State| s.set_ass_font(rec_font)),
-    );
-    let font_query = s.ass_font_input.text.trim().to_ascii_lowercase();
-    let is_exact_font = s
-        .system_fonts
-        .iter()
-        .any(|f| f.eq_ignore_ascii_case(font_query.trim()));
-    let other_fonts: Vec<_> = s
-        .system_fonts
-        .iter()
-        .filter(|name| !name.eq_ignore_ascii_case(rec_font))
-        .filter(|name| {
-            font_query.is_empty()
-                || is_exact_font
-                || name.to_ascii_lowercase().contains(&font_query)
-        })
-        .take(12)
-        .collect();
-    for chunk in other_fonts.chunks(3) {
-        let mut r = row().w_full().gap(4.0);
-        for fname in chunk {
-            let active = style.font_name.eq_ignore_ascii_case(fname);
-            let f_clone = (*fname).clone();
-            r = r.child(
-                ui::button_sm(
-                    p,
-                    format!("as-fnt-{fname}"),
-                    fname.as_str(),
-                    if active {
-                        BtnVariant::Primary
-                    } else {
-                        BtnVariant::Outline
-                    },
-                )
-                .grow(1.0)
-                .on_press(move |s: &mut State| s.set_ass_font(&f_clone)),
-            );
-        }
-        font_chips = font_chips.child(r);
-    }
+    let font_chips = super::font_picker::font_picker(s, p, style, rec_font, rec_label);
 
     let mut color_swatches = col().w_full().gap(4.0);
     for chunk in AssColorPreset::ALL.chunks(3) {
@@ -1304,16 +1251,6 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                         .w_full()
                         .gap(6.0)
                         .child(
-                            ui::button_sm(
-                                p,
-                                "as-save-btn",
-                                if s.has_unsaved_changes() { "Save Style •" } else { "Save Style" },
-                                if s.has_unsaved_changes() { BtnVariant::Primary } else { BtnVariant::Outline },
-                            )
-                            .grow(1.0)
-                            .on_press(|s: &mut State| s.save_all_changes("ASSA style")),
-                        )
-                        .child(
                             ui::button_sm(p, "as-exp-ass", "Export .ASS", BtnVariant::Secondary)
                                 .grow(1.0)
                                 .on_press(|s: &mut State| s.export_styled_ass(false)),
@@ -1340,25 +1277,6 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                 .child(
                     ui::button_sm(p, "lg-pg-reset", "Reset Logo", BtnVariant::Outline)
                         .on_press(|s: &mut State| s.reset_overlay_layout()),
-                )
-                .child(
-                    ui::button_sm_kbd(
-                        p,
-                        "lg-pg-save",
-                        if s.has_unsaved_changes() {
-                            "Save Layout •"
-                        } else {
-                            "Save Layout"
-                        },
-                        "⌃S",
-                        if s.has_unsaved_changes() {
-                            BtnVariant::Primary
-                        } else {
-                            BtnVariant::Secondary
-                        },
-                    )
-                    .grow(1.0)
-                    .on_press(|s: &mut State| s.save_all_changes("Logo layout")),
                 )
                 .child(
                     ui::button_sm(p, "lg-pg-burn", "Burn to Video →", BtnVariant::Primary)

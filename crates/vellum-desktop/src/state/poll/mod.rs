@@ -41,6 +41,9 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
 
+    if s.poll_font_additions(tx) {
+        changed = true;
+    }
     let preview_mode = s.settings.subtitle_preview_mode;
     if s.subtitle_preview.poll(preview_mode) {
         changed = true;

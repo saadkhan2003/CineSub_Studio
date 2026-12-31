@@ -488,9 +488,31 @@ fn top_header(s: &State, p: &Palette) -> El {
             );
     }
 
+    if !matches!(
+        s.page,
+        NavPage::Settings | NavPage::Downloads | NavPage::Dashboard
+    ) {
+        bar = bar.child(save_status_control(s, p));
+    }
+
     bar = bar.child(notifications_bell_button(s, p));
 
     bar
+}
+
+/// The one place to save project and settings edits. Every page edits the same project and
+/// settings, so a per-page Save button would only repeat this one.
+fn save_status_control(s: &State, p: &Palette) -> El {
+    if s.has_unsaved_changes() {
+        ui::button_sm(p, "hdr-save", "Save •", BtnVariant::Primary)
+            .help("Save the project and settings permanently (Ctrl+S)")
+            .on_press(|s: &mut State| s.save_all_changes(s.page.title()))
+    } else {
+        text("Saved ✓")
+            .key("hdr-saved")
+            .font(p.font_small())
+            .color(p.fg_muted)
+    }
 }
 
 // ─── Shared Helpers ───────────────────────────────────────────────────────────

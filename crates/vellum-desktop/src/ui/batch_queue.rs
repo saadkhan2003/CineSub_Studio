@@ -34,24 +34,6 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
         .gap(6.0)
         .center_y()
         .child(
-            ui::button_sm(
-                p,
-                "bq-save-cfg",
-                if s.has_unsaved_changes() {
-                    "Save Settings •"
-                } else {
-                    "Save Settings"
-                },
-                if s.has_unsaved_changes() {
-                    BtnVariant::Primary
-                } else {
-                    BtnVariant::Outline
-                },
-            )
-            .help("Save batch pipeline & watch folder settings permanently")
-            .on_press(|s: &mut State| s.save_all_changes("Batch Queue settings")),
-        )
-        .child(
             ui::button_sm(p, "bq-add-files", "+ Episodes", BtnVariant::Outline)
                 .on_press(|s: &mut State| s.start_file_picker(false, true)),
         )

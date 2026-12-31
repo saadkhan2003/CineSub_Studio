@@ -5,6 +5,7 @@ mod compare_merge;
 mod downloads;
 mod edit_qc;
 mod export_burn;
+mod font_picker;
 mod stage;
 mod sync_timing;
 

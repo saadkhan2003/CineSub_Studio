@@ -46,7 +46,6 @@ fn section_heading(p: &Palette, title: &str, subtitle: &str) -> El {
 }
 
 pub fn page_edit_qc(s: &State, p: &Palette) -> El {
-    let unsaved = s.has_unsaved_changes();
     let has_cues = !s.segments.is_empty();
     let qc = s.qc_report();
     let st = s.stats();
@@ -84,18 +83,6 @@ pub fn page_edit_qc(s: &State, p: &Palette) -> El {
                     .on_press(|s: &mut State| {
                         s.apply_fix_common_errors();
                         s.apply_consistency_autofix();
-                    }),
-                )
-                .child(
-                    ui::button_sm(
-                        p,
-                        "eqc-save-btn",
-                        if unsaved { "Save Changes •" } else { "Save Changes" },
-                        if unsaved { BtnVariant::Primary } else { BtnVariant::Outline },
-                    )
-                    .help("Save edited subtitles & project permanently (Ctrl+S)")
-                    .on_press(|s: &mut State| {
-                        s.save_all_changes("Edit & QC");
                     }),
                 ),
         ),

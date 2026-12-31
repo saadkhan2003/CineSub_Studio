@@ -60,26 +60,6 @@ pub fn page_sync_timing(s: &State, p: &Palette) -> El {
                         },
                     )
                     .on_press(|s: &mut State| s.redo()),
-                )
-                .child(
-                    ui::button_sm(
-                        p,
-                        "sync-save-btn",
-                        if s.has_unsaved_changes() {
-                            "Save Timing •"
-                        } else {
-                            "Save Timing"
-                        },
-                        if s.has_unsaved_changes() {
-                            BtnVariant::Primary
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .help("Save synced subtitles & project permanently (Ctrl+S)")
-                    .on_press(|s: &mut State| {
-                        s.save_all_changes("Sync & Timing");
-                    }),
                 ),
         )
         .child(wysiwyg_stage_sized(

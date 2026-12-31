@@ -1,10 +1,12 @@
 use rune::Pixels;
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 use vellum_core::subtitle::{AssStyleConfig, BurnTrackMode, TranscriptSegment};
 
 const EDIT_SETTLE: Duration = Duration::from_millis(120);
+const HISTORY_LEN: usize = 24;
 
 type Wake = Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>;
 pub(crate) type PreviewBitmap = Result<Option<(Pixels, [i32; 4])>, ()>;
@@ -69,6 +71,7 @@ struct Job {
     ready_at: Instant,
 }
 
+#[derive(Clone)]
 struct Completed {
     request: Request,
     generation: u64,
@@ -171,6 +174,8 @@ struct Cache {
     current: Option<Request>,
     submitted: Option<Request>,
     frame: Option<Completed>,
+    /// Recently rendered cues, so stepping back to a cue is instant instead of re-rendering.
+    history: VecDeque<Completed>,
     worker: Option<Worker>,
     generation: u64,
     render_requested: bool,
@@ -189,6 +194,7 @@ impl SubtitlePreview {
             cache.current = None;
             cache.submitted = None;
             cache.frame = None;
+            cache.history.clear();
             if let Some(worker) = &cache.worker {
                 worker.cancel_queued();
             }
@@ -213,6 +219,13 @@ impl SubtitlePreview {
         }
         if cache.submitted.as_ref() == Some(&frame.request) {
             cache.submitted = None;
+        }
+        if frame.bitmap.is_ok() {
+            cache.history.retain(|old| old.request != frame.request);
+            cache.history.push_back(frame.clone());
+            if cache.history.len() > HISTORY_LEN {
+                cache.history.pop_front();
+            }
         }
         let is_current = cache.current.as_ref().is_some_and(|current| {
             if mode == SubtitlePreviewMode::Manual {
@@ -248,6 +261,18 @@ impl SubtitlePreview {
             Duration::ZERO
         };
         let requested = std::mem::take(&mut cache.render_requested);
+        if !cache
+            .frame
+            .as_ref()
+            .is_some_and(|frame| frame.request == request)
+            && let Some(hit) = cache
+                .history
+                .iter()
+                .find(|old| old.request == request)
+                .cloned()
+        {
+            cache.frame = Some(hit);
+        }
         let cached = cache
             .frame
             .as_ref()

@@ -71,26 +71,6 @@ fn collect_live_alerts(s: &State) -> Vec<LiveAlert> {
         }
     }
 
-    if (s.dirty || s.settings_dirty) && !s.dismissed_live_alerts.contains("unsaved") {
-        let what = match (s.dirty, s.settings_dirty) {
-            (true, true) => "Subtitles & settings have unsaved changes",
-            (true, false) => "Active subtitle project has unsaved edits",
-            _ => "Studio settings have unsaved changes",
-        };
-        alerts.push(LiveAlert {
-            dismiss_key: "unsaved",
-            icon: Icon::Save,
-            title: "Unsaved changes".to_string(),
-            subtitle: what.to_string(),
-            target: s.page,
-            settings_tab: None,
-            severity: NotifLevel::Warning,
-            action_label: Some("Save"),
-            action_variant: BtnVariant::AccentSoft,
-            progress: None,
-        });
-    }
-
     let qc = s.qc_report().total_issues;
     if qc > 0 && !s.dismissed_live_alerts.contains("qc") {
         alerts.push(LiveAlert {
@@ -481,9 +461,6 @@ pub(super) fn notifications_overlay(s: &State, p: &Palette) -> Option<(El, El)> 
                                 match dkey {
                                     "qc" => {
                                         s.apply_fix_netflix_errors();
-                                    }
-                                    "unsaved" => {
-                                        s.save_all_changes("workspace");
                                     }
                                     "models" => {
                                         s.open_page(NavPage::Downloads);

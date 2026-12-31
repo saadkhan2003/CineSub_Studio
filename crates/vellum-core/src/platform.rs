@@ -138,8 +138,28 @@ fn atomic_write_with(
     let mut pending = tempfile::NamedTempFile::new_in(parent)?;
     write(pending.as_file_mut())?;
     pending.as_file().sync_all()?;
-    pending.persist(path).map_err(|error| error.error)?;
-    Ok(())
+    // Close the staging handle before publishing it. Windows can reject a
+    // second replacement while the first writer still holds its file open.
+    let pending = pending.into_temp_path();
+    #[cfg(not(windows))]
+    return pending.persist(path).map_err(|error| error.error);
+    #[cfg(windows)]
+    {
+        let mut pending = pending;
+        for attempt in 0..=6 {
+            match pending.persist(path) {
+                Ok(()) => return Ok(()),
+                Err(error)
+                    if attempt < 6 && matches!(error.error.raw_os_error(), Some(5 | 32 | 33)) =>
+                {
+                    pending = error.path;
+                    std::thread::sleep(std::time::Duration::from_millis(5 << attempt));
+                }
+                Err(error) => return Err(error.error),
+            }
+        }
+        unreachable!("the final attempt returns its result")
+    }
 }
 
 /// Opens a file, folder, or URL using the host OS default handler.

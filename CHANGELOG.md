@@ -9,7 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Logo Watermark Studio adds an opaque charcoal or crimson backing plate behind each logo layer so a replacement logo can fully cover an existing watermark in the video.
+- Logo Watermark Studio adds a customizable background plate for each logo layer. Fit the plate to visible pixels, set a custom color, and adjust its size, padding, position, opacity, and corner radius. The plate can follow the logo or stay pinned to the video frame. Plate edits update the live preview, persist with the project, and support undo and redo.
 - Vellum starts in a compact Projects window with a searchable library, separate recovery actions, and link import. The window expands into Studio when the project is ready. Create named projects, browse for existing projects by source file, or filter and sort the library.
 - New local videos show media setup before Studio opens. Choose the original video or create a separate lossless audio project. Saved projects and local audio files open directly in Studio.
 

@@ -15,43 +15,183 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-/// Builds the filtergraph fragments that scale and optionally rotate/fade a logo,
-/// placing an opaque backing plate behind it when enabled so the plate stays fully solid.
-fn build_logo_layer_filters(
-    input_spec: &str,
-    out_tag: &str,
-    logo: &LogoOverlayConfig,
-    w: u32,
-    h: u32,
-    rot_filter: &str,
-    fade_filter: &str,
-) -> Vec<String> {
-    let alpha = (logo.opacity_pct.clamp(10, 100) as f32) / 100.0;
-    if let Some((r, g, b)) = logo.resolved_backing_rgb() {
-        let raw = format!("[{out_tag}_raw]");
-        let plate = format!("[{out_tag}_plate]");
-        vec![
-            format!("{input_spec}format=rgba,scale={w}:{h},colorchannelmixer=aa={alpha:.2}{raw}"),
-            format!("color=c=0x{r:02X}{g:02X}{b:02X}:s={w}x{h},format=rgba{plate}"),
-            format!(
-                "{plate}{raw}overlay=0:0:format=auto,format=rgba{rot_filter}{fade_filter}[{out_tag}]"
+#[derive(Clone, Copy)]
+struct LogoTimeline {
+    duration: f64,
+    clip_start: f64,
+    sample_at: Option<f64>,
+}
+
+impl LogoTimeline {
+    fn fade_filter(self, logo: &LogoOverlayConfig) -> String {
+        if self.sample_at.is_some() {
+            return String::new();
+        }
+        let start = logo.start_sec.unwrap_or(0.0).max(0.0);
+        let end = logo.end_sec.unwrap_or(self.duration.max(start + 0.1));
+        let fade_out = f64::from(logo.fade_out_ms) / 1000.0;
+        let lead = if fade_out > 0.0 && end > start {
+            (fade_out - end).max(0.0)
+        } else {
+            0.0
+        };
+        let shift = self.clip_start + lead;
+        let mut filters = String::new();
+        if logo.fade_in_ms > 0 || (fade_out > 0.0 && end > start) {
+            if shift > 0.0 {
+                filters.push_str(&format!(",setpts=PTS+{shift:.6}/TB"));
+            }
+            if logo.fade_in_ms > 0 {
+                let start = start + lead;
+                let duration = f64::from(logo.fade_in_ms) / 1000.0;
+                filters.push_str(&format!(",fade=t=in:st={start:.6}:d={duration:.6}:alpha=1"));
+            }
+            if fade_out > 0.0 && end > start {
+                let start = (end + lead - fade_out).max(0.0);
+                filters.push_str(&format!(
+                    ",fade=t=out:st={start:.6}:d={fade_out:.6}:alpha=1"
+                ));
+            }
+            if shift > 0.0 {
+                filters.push_str(&format!(",setpts=PTS-{shift:.6}/TB"));
+            }
+        }
+        filters
+    }
+
+    fn enable_filter(self, logo: &LogoOverlayConfig) -> String {
+        if self.sample_at.is_some() {
+            return String::new();
+        }
+        let start = logo.start_sec.unwrap_or(0.0).max(0.0) - self.clip_start;
+        match logo.end_sec {
+            Some(end) => format!(
+                ":enable='between(t,{start:.6},{:.6})'",
+                end - self.clip_start
             ),
-        ]
-    } else {
-        vec![format!(
-            "{input_spec}format=rgba,scale={w}:{h},colorchannelmixer=aa={alpha:.2}{rot_filter}{fade_filter}[{out_tag}]"
-        )]
+            None if start > 0.0 => format!(":enable='gte(t,{start:.6})'"),
+            None => String::new(),
+        }
     }
 }
 
-fn logo_rotation_filter(logo: &LogoOverlayConfig) -> String {
-    let rot = logo.rotation_deg.clamp(-180.0, 180.0);
-    if rot.abs() > 0.5 {
-        let rad = rot.to_radians();
-        format!(",rotate={rad:.5}:c=none:ow=rotw({rad:.5}):oh=roth({rad:.5})")
-    } else {
+fn rotation_filter(rad: f32) -> String {
+    if rad == 0.0 {
         String::new()
+    } else {
+        format!(",rotate={rad:.8}:c=none:ow=ceil(rotw({rad:.8})):oh=ceil(roth({rad:.8}))")
     }
+}
+
+/// Keep odd-pixel coordinates with the normal YUV 4:2:0 compositor. Pad the
+/// small RGBA overlay by a transparent pixel instead of converting every video
+/// frame to 4:4:4 to work around chroma-aligned overlay origins.
+fn overlay_placement(rect: (i32, i32, u32, u32), rad: f32) -> (String, String) {
+    let (x, y, w, h) = rect;
+    if rad == 0.0 && x % 2 == 0 && y % 2 == 0 {
+        return (String::new(), format!("x={x}:y={y}"));
+    }
+    let left = format!("{x}-floor((iw-{w})/2)");
+    let top = format!("{y}-floor((ih-{h})/2)");
+    let pad =
+        format!(",format=rgba,pad=iw+1:ih+1:x='mod({left},2)':y='mod({top},2)':color=black@0");
+    let position = format!("x='{x}-floor((w-1-{w})/2)':y='{y}-floor((h-1-{h})/2)'");
+    (pad, position)
+}
+
+fn backing_plate_source(
+    logo: &LogoOverlayConfig,
+    size: (u32, u32),
+    opacity: f32,
+    transform: &str,
+    fade_filter: &str,
+) -> String {
+    let (w, h) = size;
+    let (r, g, b) = logo.backing_rgb_or_fallback();
+    let radius = logo.backing_radius_px(w, h);
+    let mut source = format!("color=c=0x{r:02X}{g:02X}{b:02X}:s={w}x{h}:r=25:d=0.04,format=rgba");
+    if radius > 0.0 {
+        let expr = format!(
+            "{:.6}*clip({radius}-hypot(max(0,max({radius}-X-0.5,X+0.5-(W-{radius}))),max(0,max({radius}-Y-0.5,Y+0.5-(H-{radius}))))+0.5,0,1)",
+            255.0 * opacity,
+        );
+        source.push_str(&format!(",geq=r={r}:g={g}:b={b}:a='{expr}',format=rgba"));
+    } else if opacity < 1.0 {
+        source.push_str(&format!(",colorchannelmixer=aa={opacity:.6}"));
+    }
+    source.push_str(transform);
+    // Draw and rotate once. Framesync reuses the last frame for static plates.
+    if !fade_filter.is_empty() {
+        source.push_str(",loop=-1:size=1:start=0");
+        source.push_str(fade_filter);
+    }
+    source
+}
+
+/// Composites the plate and transparent logo in layer order for both export paths.
+fn append_logo_filters<'a>(
+    fc: &mut Vec<String>,
+    mut video: String,
+    layers: impl Iterator<Item = (&'a LogoOverlayConfig, f32, usize)>,
+    frame: (u32, u32),
+    timeline: LogoTimeline,
+) -> String {
+    for (layer, (logo, aspect, input)) in layers.enumerate() {
+        let mul = timeline
+            .sample_at
+            .map_or(1.0, |t| logo.fade_multiplier_at(t, timeline.duration));
+        if mul <= 0.0 {
+            fc.push(format!("[{input}:v]nullsink"));
+            continue;
+        }
+        let fade = timeline.fade_filter(logo);
+        let enable = timeline.enable_filter(logo);
+        let shortest = if fade.is_empty() { "" } else { ":shortest=1" };
+        if let Some(rect) = logo.resolve_backing_rect(frame.0, frame.1, aspect)
+            && logo.backing_opacity() > 0.0
+        {
+            let rotation = logo.backing_rotation_radians();
+            let (pad, position) = overlay_placement(rect, rotation);
+            let transform = rotation_filter(rotation) + &pad;
+            let source = backing_plate_source(
+                logo,
+                (rect.2, rect.3),
+                logo.backing_opacity() * mul,
+                &transform,
+                &fade,
+            );
+            fc.push(format!("{source}[plate{layer}]"));
+            fc.push(format!(
+                "{video}[plate{layer}]overlay={position}{shortest}{enable}[vplate{layer}]"
+            ));
+            video = format!("[vplate{layer}]");
+        }
+
+        let rect = logo.resolve_rect(frame.0, frame.1, aspect);
+        let (w, h) = (rect.2, rect.3);
+        let alpha = logo.base_opacity() * mul;
+        let rotation = logo.rotation_radians();
+        let (pad, position) = overlay_placement(rect, rotation);
+        let transform = rotation_filter(rotation) + &pad;
+        let repeat = if fade.is_empty() {
+            ""
+        } else {
+            ",settb=1/25,setpts=0,loop=-1:size=1:start=0,setpts=N"
+        };
+        let first = if fade.is_empty() {
+            ""
+        } else {
+            "trim=end_frame=1,"
+        };
+        fc.push(format!(
+            "[{input}:v]{first}format=rgba,scale={w}:{h},colorchannelmixer=aa={alpha:.6}{transform}{repeat}{fade}[logo{layer}]"
+        ));
+        fc.push(format!(
+            "{video}[logo{layer}]overlay={position}{shortest}{enable}[vlogo{layer}]"
+        ));
+        video = format!("[vlogo{layer}]");
+    }
+    video
 }
 
 // ─── FFmpeg Shot-Change Detection, Waveform, Remux, Extract & Burn-In ────────
@@ -1142,30 +1282,15 @@ where
 
     let audio_only = is_audio_only_path(media_path);
 
-    // Collect primary + extra active logos (shifting timing if clip_range_s is set)
-    let mut active_logos: Vec<(LogoOverlayConfig, f32)> = Vec::new();
-    let shift_logo = |orig: &LogoOverlayConfig| -> LogoOverlayConfig {
-        let mut l = orig.clone();
-        if clip_dur_s.is_some() {
-            l.start_sec = l.start_sec.map(|v| (v - clip_start_s).max(0.0));
-            l.end_sec = l.end_sec.map(|v| (v - clip_start_s).max(0.0));
-        }
-        l
-    };
-    if logo.enabled
-        && !logo.logo_path.trim().is_empty()
-        && Path::new(logo.logo_path.trim()).exists()
-    {
-        active_logos.push((shift_logo(logo), logo_aspect));
-    }
-    for (elg, easp) in &extra.extra_logos {
-        if elg.enabled
-            && !elg.logo_path.trim().is_empty()
-            && Path::new(elg.logo_path.trim()).exists()
-        {
-            active_logos.push((shift_logo(elg), *easp));
-        }
-    }
+    let active_logos: Vec<_> = std::iter::once((logo, logo_aspect))
+        .chain(
+            extra
+                .extra_logos
+                .iter()
+                .map(|(logo, aspect)| (logo, *aspect)),
+        )
+        .filter(|(logo, _)| logo_input_exists(logo))
+        .collect();
 
     let shifted_masks: Vec<VideoBlurMask> = blur_masks
         .iter()
@@ -1246,9 +1371,6 @@ where
 
     let mut logo_input_indices = Vec::new();
     for (lg, _) in &active_logos {
-        if lg.fade_in_ms > 0 || lg.fade_out_ms > 0 {
-            cmd.args(["-loop", "1", "-framerate", "25"]);
-        }
         cmd.arg("-i").arg(lg.logo_path.trim());
         logo_input_indices.push(next_input_idx);
         next_input_idx += 1;
@@ -1285,55 +1407,20 @@ where
 
     let (mut fc_parts, mut cur_v) = build_blur_masks_filtergraph(&video_in, &shifted_masks, vw, vh);
 
-    // Overlay primary + any secondary watermarks with smooth alpha fade-in / fade-out!
-    for (li, ((lg, lasp), &in_idx)) in active_logos
-        .iter()
-        .zip(logo_input_indices.iter())
-        .enumerate()
-    {
-        let (x, y, w, h) = lg.resolve_rect(vw, vh, *lasp);
-        let rot_filter = logo_rotation_filter(lg);
-        let mut fade_filter = String::new();
-        let has_fade = lg.fade_in_ms > 0 || lg.fade_out_ms > 0;
-        if lg.fade_in_ms > 0 {
-            let st = lg.start_sec.unwrap_or(0.0).max(0.0);
-            let d = (lg.fade_in_ms as f64) / 1000.0;
-            fade_filter.push_str(&format!(",fade=t=in:st={st:.3}:d={d:.3}:alpha=1"));
-        }
-        if lg.fade_out_ms > 0 {
-            let en = lg.end_sec.unwrap_or(total_s);
-            let d = (lg.fade_out_ms as f64) / 1000.0;
-            let fo_st = (en - d).max(0.0);
-            fade_filter.push_str(&format!(",fade=t=out:st={fo_st:.3}:d={d:.3}:alpha=1"));
-        }
-        let enable_expr = match (lg.start_sec, lg.end_sec) {
-            (Some(st), Some(en)) if en > st => format!(":enable='between(t,{st:.3},{en:.3})'"),
-            (Some(st), None) if st > 0.0 => format!(":enable='gte(t,{st:.3})'"),
-            (None, Some(en)) if en > 0.0 => format!(":enable='lte(t,{en:.3})'"),
-            _ => String::new(),
-        };
-        let shortest_flag = if has_fade || lg.resolved_backing_rgb().is_some() {
-            ":shortest=1"
-        } else {
-            ""
-        };
-        let lg_tag = format!("lg{li}");
-        let lg_pad = format!("[{lg_tag}]");
-        let next_v = format!("[vlg{li}]");
-        fc_parts.extend(build_logo_layer_filters(
-            &format!("[{in_idx}:v]"),
-            &lg_tag,
-            lg,
-            w,
-            h,
-            &rot_filter,
-            &fade_filter,
-        ));
-        fc_parts.push(format!(
-            "{cur_v}{lg_pad}overlay=x={x}:y={y}{shortest_flag}{enable_expr}{next_v}"
-        ));
-        cur_v = next_v;
-    }
+    cur_v = append_logo_filters(
+        &mut fc_parts,
+        cur_v,
+        active_logos
+            .into_iter()
+            .zip(logo_input_indices)
+            .map(|((logo, aspect), index)| (logo, aspect, index)),
+        (vw, vh),
+        LogoTimeline {
+            duration: probed_s.max(0.1),
+            clip_start: clip_start_s,
+            sample_at: None,
+        },
+    );
 
     // Burn styled .ASS subtitles
     fc_parts.push(format!("{cur_v}ass={ass_escaped}[vsub]"));
@@ -1558,9 +1645,11 @@ where
     Ok(out_mp4.to_path_buf())
 }
 
-/// Renders a single pixel-exact preview frame at `timestamp_s` using the EXACT same FFmpeg
-/// `libass` subtitle + logo overlay filtergraph as `burn_subtitles_and_logo_with_progress`,
-/// returning decoded RGBA pixels `(rgba, width, height)` in ~0.35s.
+fn logo_input_exists(logo: &LogoOverlayConfig) -> bool {
+    logo.enabled && Path::new(logo.logo_path.trim()).is_file()
+}
+
+/// Renders a single preview frame using the export compositor.
 #[allow(clippy::too_many_arguments)]
 pub fn render_exact_burn_preview_frame(
     media_path: &Path,
@@ -1574,6 +1663,37 @@ pub fn render_exact_burn_preview_frame(
     logo: &LogoOverlayConfig,
     logo_aspect: f32,
     blur_masks: &[VideoBlurMask],
+) -> Result<(Vec<u8>, u32, u32)> {
+    render_exact_burn_preview_frame_with_logos(
+        media_path,
+        timestamp_s,
+        segments,
+        track,
+        external_sub_path,
+        apply_style_to_external,
+        max_wrap_chars,
+        style,
+        logo,
+        logo_aspect,
+        blur_masks,
+        &[],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn render_exact_burn_preview_frame_with_logos(
+    media_path: &Path,
+    timestamp_s: f64,
+    segments: &[TranscriptSegment],
+    track: BurnTrackMode,
+    external_sub_path: Option<&Path>,
+    apply_style_to_external: bool,
+    max_wrap_chars: usize,
+    style: &AssStyleConfig,
+    logo: &LogoOverlayConfig,
+    logo_aspect: f32,
+    blur_masks: &[VideoBlurMask],
+    extra_logos: &[(LogoOverlayConfig, f32)],
 ) -> Result<(Vec<u8>, u32, u32)> {
     if !media_path.exists() {
         bail!("Media file not found: {}", media_path.display());
@@ -1599,11 +1719,13 @@ pub fn render_exact_burn_preview_frame(
         .replace('\'', "\\'");
 
     let audio_only = is_audio_only_path(media_path);
-    let use_logo = logo.enabled
-        && !logo.logo_path.trim().is_empty()
-        && Path::new(logo.logo_path.trim()).exists();
-
     let ts = timestamp_s.max(0.0);
+    let duration = probe_media_duration_s(media_path).max(0.1);
+    let logos: Vec<_> = std::iter::once((logo, logo_aspect))
+        .chain(extra_logos.iter().map(|(logo, aspect)| (logo, *aspect)))
+        .filter(|(logo, _)| logo_input_exists(logo))
+        .collect();
+
     let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
     cmd.args(["-hide_banner", "-loglevel", "error", "-y"]);
 
@@ -1618,47 +1740,31 @@ pub fn render_exact_burn_preview_frame(
         cmd.args(["-ss", &format!("{ts:.3}"), "-copyts"]);
         cmd.arg("-i").arg(media_path);
     }
-    if use_logo {
+    for (logo, _) in &logos {
         cmd.arg("-i").arg(logo.logo_path.trim());
     }
 
-    let video_in = "[0:v]";
-    let logo_idx = 1;
-    let has_blurs = blur_masks.iter().any(|m| m.enabled);
-    let (vw, vh) = if has_blurs || use_logo {
-        if audio_only {
-            (1920, 1080)
-        } else {
-            probe_video_dimensions(media_path)
-        }
-    } else {
+    let (vw, vh) = if audio_only || (logos.is_empty() && !blur_masks.iter().any(|m| m.enabled)) {
         (1920, 1080)
-    };
-    let (mut fc_parts, cur_v) = build_blur_masks_filtergraph(video_in, blur_masks, vw, vh);
-    if use_logo {
-        let (x, y, w, h) = logo.resolve_rect(vw, vh, logo_aspect);
-        let rot_filter = logo_rotation_filter(logo);
-        let enable_expr = match (logo.start_sec, logo.end_sec) {
-            (Some(st), Some(en)) if en > st => format!(":enable='between(t,{st:.3},{en:.3})'"),
-            (Some(st), None) if st > 0.0 => format!(":enable='gte(t,{st:.3})'"),
-            (None, Some(en)) if en > 0.0 => format!(":enable='lte(t,{en:.3})'"),
-            _ => String::new(),
-        };
-        fc_parts.extend(build_logo_layer_filters(
-            &format!("[{logo_idx}:v]"),
-            "lg",
-            logo,
-            w,
-            h,
-            &rot_filter,
-            "",
-        ));
-        fc_parts.push(format!(
-            "{cur_v}[lg]overlay=x={x}:y={y}{enable_expr},ass={ass_escaped},scale=960:-2[vout]"
-        ));
     } else {
-        fc_parts.push(format!("{cur_v}ass={ass_escaped},scale=960:-2[vout]"));
-    }
+        probe_video_dimensions(media_path)
+    };
+    let (mut fc_parts, video) = build_blur_masks_filtergraph("[0:v]", blur_masks, vw, vh);
+    let video = append_logo_filters(
+        &mut fc_parts,
+        video,
+        logos
+            .into_iter()
+            .enumerate()
+            .map(|(index, (logo, aspect))| (logo, aspect, index + 1)),
+        (vw, vh),
+        LogoTimeline {
+            duration,
+            clip_start: 0.0,
+            sample_at: Some(ts),
+        },
+    );
+    fc_parts.push(format!("{video}ass={ass_escaped},scale=960:-2[vout]"));
     let fc = fc_parts.join(";");
 
     if audio_only {
@@ -1689,25 +1795,216 @@ mod tests {
     use super::*;
 
     #[test]
-    fn logo_backing_plate_filters_stay_opaque() {
-        let mut logo = LogoOverlayConfig::default();
-        logo.backing_enabled = true;
-        logo.backing_color_hex = "#1E1E22".to_string();
-        logo.opacity_pct = 60;
-        let parts = build_logo_layer_filters("[1:v]", "lg0", &logo, 240, 120, "", "");
-        let joined = parts.join(";");
-        assert!(joined.contains("color=c=0x1E1E22:s=240x120"));
-        assert!(joined.contains("colorchannelmixer=aa=0.60[lg0_raw]"));
-        assert!(joined.contains("[lg0_plate][lg0_raw]overlay=0:0"));
-        assert!(joined.ends_with("[lg0]"));
+    fn backing_plate_is_rasterized_once_before_fade() {
+        let logo = LogoOverlayConfig {
+            backing_radius_pct: 20.0,
+            ..LogoOverlayConfig::default()
+        };
+        let filters = backing_plate_source(
+            &logo,
+            (241, 123),
+            1.0,
+            &rotation_filter(0.25),
+            ",fade=t=in:st=0:d=1:alpha=1",
+        );
+        assert!(filters.contains("s=241x123"));
+        assert!(filters.contains("geq=r=30:g=30:b=34:"));
+        assert!(filters.contains("rotate=0.25000000"));
+        assert!(filters.ends_with(",loop=-1:size=1:start=0,fade=t=in:st=0:d=1:alpha=1"));
+        assert!(!backing_plate_source(&logo, (80, 40), 1.0, "", "").contains("loop"));
+    }
+    #[test]
+    #[ignore = "requires FFmpeg with libass and libx264"]
+    fn backing_plate_matches_exact_preview_and_mp4() {
+        use crate::edit::{LogoPlacementMode, LogoSizeMode, decode_logo_image};
 
-        logo.backing_color_hex = "#B91C1C".to_string();
-        let crimson = build_logo_layer_filters("[1:v]", "lg", &logo, 100, 50, "", "").join(";");
-        assert!(crimson.contains("color=c=0xB91C1C:s=100x50"));
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("video.mp4");
+        let asset = dir.path().join("logo.png");
+        let raw = dir.path().join("logo.rgba");
+        let out = dir.path().join("burned.mp4");
+        let subtitles = dir.path().join("inactive.srt");
+        std::fs::write(&subtitles, "1\n00:00:05,000 --> 00:00:06,000\nTest\n").unwrap();
 
-        logo.backing_enabled = false;
-        let plain = build_logo_layer_filters("[1:v]", "lg", &logo, 100, 50, "", "").join(";");
-        assert!(!plain.contains("color=c="));
-        assert!(plain.contains("colorchannelmixer=aa=0.60"));
+        let ffmpeg = |args: &[&str], path: &Path| {
+            let run = Command::new(crate::downloads::resolve_ffmpeg_bin())
+                .args(["-hide_banner", "-loglevel", "error", "-y"])
+                .args(args)
+                .arg(path)
+                .output()
+                .unwrap();
+            assert!(
+                run.status.success(),
+                "{}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            run.stdout
+        };
+        ffmpeg(
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=320x180:r=25:d=2",
+                "-c:v",
+                "libx264",
+            ],
+            &input,
+        );
+
+        let mut pixels = vec![0u8; 80 * 60 * 4];
+        for y in 8..28 {
+            for x in 16..46 {
+                let i = (y * 80 + x) * 4;
+                pixels[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
+            }
+        }
+        std::fs::write(&raw, pixels).unwrap();
+        ffmpeg(
+            &[
+                "-f",
+                "rawvideo",
+                "-pixel_format",
+                "rgba",
+                "-video_size",
+                "80x60",
+                "-i",
+                raw.to_str().unwrap(),
+                "-frames:v",
+                "1",
+                "-threads",
+                "1",
+            ],
+            &asset,
+        );
+        // A tiny texture still uses the original image's precise visible bounds.
+        let image = decode_logo_image(&asset, 12).unwrap();
+        assert_eq!(image.visible_bounds, [0.2, 8.0 / 60.0, 0.375, 20.0 / 60.0]);
+        let logo = LogoOverlayConfig {
+            enabled: true,
+            logo_path: asset.to_string_lossy().into_owned(),
+            placement_mode: LogoPlacementMode::Pixels,
+            size_mode: LogoSizeMode::ExactPixels,
+            x_px: 51,
+            y_px: 37,
+            width_px: 80,
+            opacity_pct: 50,
+            backing_enabled: true,
+            backing_color_hex: "#000000".into(),
+            backing_padding_pct: 100.0,
+            backing_radius_pct: 35.0,
+            logo_visible_bounds: image.visible_bounds,
+            start_sec: Some(0.2),
+            end_sec: Some(1.6),
+            fade_in_ms: 400,
+            fade_out_ms: 400,
+            ..LogoOverlayConfig::default()
+        };
+        let mut secondary = logo.clone();
+        secondary.x_px = 200;
+        secondary.y_px = 75;
+        secondary.rotation_deg = 90.0;
+        secondary.backing_padding_pct = 75.0;
+        secondary.backing_opacity_pct = 50;
+        let extra = RenderExtraOptions {
+            extra_logos: vec![(secondary, image.aspect)],
+            ..RenderExtraOptions::default()
+        };
+        let style = AssStyleConfig::default();
+
+        burn_subtitles_and_logo_with_render_options(
+            &input,
+            &out,
+            &[],
+            BurnTrackMode::ExternalFile,
+            Some(&subtitles),
+            true,
+            42,
+            &style,
+            &logo,
+            image.aspect,
+            &[],
+            VideoEncoderMode::CpuX264,
+            RenderQualityPreset::ArchiveMaster,
+            &extra,
+            2,
+            None,
+            |_| {},
+        )
+        .unwrap();
+        assert!((probe_media_duration_s(&out) - 2.0).abs() < 0.05);
+
+        let pixel = |rgba: &[u8], (x, y): (usize, usize)| {
+            let offset = ((y * 3 + 1) * 960 + x * 3 + 1) * 4;
+            [rgba[offset], rgba[offset + 1], rgba[offset + 2]]
+        };
+        for ts in [0.0, 0.4, 0.8, 1.4, 1.8] {
+            let (preview, w, h) = render_exact_burn_preview_frame_with_logos(
+                &input,
+                ts,
+                &[],
+                BurnTrackMode::ExternalFile,
+                Some(&subtitles),
+                true,
+                42,
+                &style,
+                &logo,
+                image.aspect,
+                &[],
+                &extra.extra_logos,
+            )
+            .unwrap();
+            assert_eq!((w, h), (960, 540));
+            let export = ffmpeg(
+                &[
+                    "-ss",
+                    &format!("{ts:.3}"),
+                    "-i",
+                    out.to_str().unwrap(),
+                    "-vf",
+                    "scale=960:540",
+                    "-frames:v",
+                    "1",
+                    "-threads",
+                    "1",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgba",
+                ],
+                Path::new("-"),
+            );
+
+            let points = [(10, 10), (42, 27), (48, 55), (80, 55), (270, 96)];
+            for point in points {
+                let a = pixel(&preview, point);
+                let b = pixel(&export, point);
+                assert!(
+                    a.into_iter().zip(b).all(|(a, b)| a.abs_diff(b) < 24),
+                    "At {ts}s, pixel {point:?}: preview {a:?}, export {b:?}",
+                );
+            }
+            let background = pixel(&preview, points[0]);
+            let corner = pixel(&preview, points[1]);
+            let plate = pixel(&preview, points[2]);
+            let foreground = pixel(&preview, points[3]);
+            let second_plate = pixel(&preview, points[4]);
+            assert!(background[2] > 230 && corner[2] > 230);
+            if ts == 0.8 {
+                assert!(plate.iter().all(|&v| v < 12), "opaque plate: {plate:?}");
+                assert!(
+                    foreground.iter().all(|&v| (115..145).contains(&v)),
+                    "logo alpha: {foreground:?}"
+                );
+                assert!(
+                    (105..150).contains(&second_plate[2]),
+                    "second plate alpha: {second_plate:?}"
+                );
+            } else if ts == 0.4 || ts == 1.4 {
+                assert!((105..150).contains(&plate[2]), "faded plate: {plate:?}");
+            } else {
+                assert!(plate[2] > 230, "plate outside its time range: {plate:?}");
+            }
+        }
     }
 }

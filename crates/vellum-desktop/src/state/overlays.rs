@@ -1,6 +1,6 @@
 use super::types::{DialogKind, run_native_file_dialog};
 use super::{
-    BgMessage, CompareFilter, ExportPreviewMode, State, StudioViewMode, load_pixels_from_path,
+    BgMessage, CompareFilter, ExportPreviewMode, State, StudioViewMode, load_logo_pixels_from_path,
 };
 use crate::settings::NamedAssPreset;
 use rune::Player;
@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use vellum_core::edit::{
-    CompareReport, LogoPlacementMode, MergeSubMode, compare_subtitles, merge_subtitles_by_timecode,
-    preview_video_at_cue, render_exact_burn_preview_frame,
+    CompareReport, LogoOverlayConfig, LogoPlacementMode, MergeSubMode, compare_subtitles,
+    merge_subtitles_by_timecode, preview_video_at_cue, render_exact_burn_preview_frame_with_logos,
 };
 use vellum_core::subtitle::{
     AssStyleConfig, BurnTrackMode, OutputFormat, TranscriptSegment, parse_source_text,
@@ -18,6 +18,69 @@ use vellum_core::subtitle::{
 
 impl State {
     // ─── Flexible Pixel / Percent / Free-Drag Logo Watermark Helpers ───────────
+
+    pub fn plate_logo(&self) -> &LogoOverlayConfig {
+        self.plate_logo_slot
+            .and_then(|index| self.settings.extra_logos.get(index))
+            .unwrap_or(&self.settings.logo)
+    }
+
+    pub fn plate_logo_mut(&mut self) -> &mut LogoOverlayConfig {
+        self.plate_logo_slot
+            .and_then(|index| self.settings.extra_logos.get_mut(index))
+            .unwrap_or(&mut self.settings.logo)
+    }
+
+    pub fn select_plate_logo(&mut self, slot: Option<usize>) {
+        self.plate_logo_slot = slot;
+        self.ass_number_drafts
+            .retain(|key, _| !key.starts_with("lg-bk-"));
+        self.number_prev_values
+            .retain(|key, _| !key.starts_with("lg-bk-"));
+        self.sync_plate_color();
+    }
+
+    pub fn sync_plate_color(&mut self) {
+        if self
+            .plate_logo_slot
+            .is_some_and(|i| i >= self.settings.extra_logos.len())
+        {
+            self.plate_logo_slot = None;
+        }
+        let hex = self.plate_logo().backing_color_hex.clone();
+        self.plate_color_input.replace_text(hex);
+    }
+
+    pub fn set_plate_color(&mut self, hex: &str) {
+        let Some((r, g, b)) = LogoOverlayConfig::parse_backing_color(hex) else {
+            self.toast = Some("Enter a six-digit hex color, such as #1E1E22.".into());
+            return;
+        };
+        let color = format!("#{r:02X}{g:02X}{b:02X}");
+        if self.plate_logo().backing_color_hex != color {
+            self.push_design_undo("Plate Color");
+            self.plate_logo_mut().backing_color_hex = color;
+            self.settings_dirty = true;
+            self.mark_project_unsaved();
+        }
+        self.sync_plate_color();
+    }
+
+    pub fn toggle_plate_attachment(&mut self) {
+        let logo = self.plate_logo();
+        let follow = !logo.backing_follow_logo;
+        let aspect = self
+            .extra_logo_pixels
+            .get(logo.logo_path.trim())
+            .map_or(self.logo_aspect, |(_, aspect, _)| *aspect);
+        let frame = self.video_size;
+        self.push_design_undo("Plate Attachment");
+        self.plate_logo_mut()
+            .set_backing_follow_logo(follow, frame, aspect);
+        self.select_plate_logo(self.plate_logo_slot);
+        self.settings_dirty = true;
+        self.mark_project_unsaved();
+    }
 
     pub fn sync_logo_inputs_from_settings(&mut self) {
         self.logo_x_input
@@ -42,6 +105,23 @@ impl State {
                 .map(|v| v.to_string())
                 .unwrap_or_default(),
         );
+    }
+
+    pub(crate) fn finish_logo_canvas_edit(&mut self, cancelled: bool) {
+        let Some(super::OverlayCanvasDrag::Logo { original, .. }) = self.overlay_canvas_drag.take()
+        else {
+            return;
+        };
+        if cancelled {
+            self.settings.logo = original;
+            self.sync_logo_inputs_from_settings();
+        } else if self.settings.logo != original {
+            let mut before = self.capture_design_snapshot("Canvas Logo Edit");
+            before.logo = original;
+            self.push_design_undo_snapshot(before);
+            self.settings_dirty = true;
+            self.mark_project_unsaved();
+        }
     }
 
     pub fn nudge_logo_xy(&mut self, dx: i32, dy: i32) {
@@ -133,11 +213,17 @@ impl State {
     }
 
     pub fn load_logo_from_path(&mut self, path: &Path) {
-        match load_pixels_from_path(path, 256) {
-            Some((px, aspect)) => {
+        match load_logo_pixels_from_path(path, 256) {
+            Some((px, aspect, bounds)) => {
                 self.logo_pixels = Some(px);
                 self.logo_aspect = aspect;
                 self.settings.logo.logo_path = path.to_string_lossy().into_owned();
+                self.settings.logo.logo_visible_bounds = bounds;
+                if !self.settings.logo.backing_enabled
+                    && self.settings.logo.backing_auto_fit.is_none()
+                {
+                    self.settings.logo.backing_auto_fit = Some(true);
+                }
                 self.settings.logo.enabled = true;
                 self.settings_dirty = true;
                 self.mark_project_unsaved();
@@ -155,6 +241,7 @@ impl State {
     pub fn clear_logo(&mut self) {
         self.logo_pixels = None;
         self.settings.logo.logo_path.clear();
+        self.settings.logo.logo_visible_bounds = [0.0, 0.0, 1.0, 1.0];
         self.settings.logo.enabled = false;
         self.settings_dirty = true;
         self.mark_project_unsaved();
@@ -166,12 +253,15 @@ impl State {
         self.push_design_undo("Reset Logo Layout");
         let keep_path = self.settings.logo.logo_path.clone();
         let keep_enabled = self.settings.logo.enabled;
+        let keep_bounds = self.settings.logo.logo_visible_bounds;
         self.settings.logo = vellum_core::edit::LogoOverlayConfig {
             enabled: keep_enabled,
             logo_path: keep_path,
+            logo_visible_bounds: keep_bounds,
             ..vellum_core::edit::LogoOverlayConfig::default()
         };
         self.sync_logo_inputs_from_settings();
+        self.sync_plate_color();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
         self.mark_project_unsaved();
@@ -621,6 +711,7 @@ impl State {
         let style = self.settings.ass_style.clone();
         let logo = self.settings.logo.clone();
         let logo_aspect = self.logo_aspect;
+        let extra_logos = self.current_render_extra_options(None).extra_logos;
 
         self.exact_preview_loading = true;
         self.export_preview_mode = ExportPreviewMode::ExactFfmpegFrame;
@@ -629,7 +720,7 @@ impl State {
         let waker = Arc::clone(&self.waker);
 
         std::thread::spawn(move || {
-            let res = render_exact_burn_preview_frame(
+            let res = render_exact_burn_preview_frame_with_logos(
                 &media,
                 ts_s,
                 &segs,
@@ -641,6 +732,7 @@ impl State {
                 &logo,
                 logo_aspect,
                 &[],
+                &extra_logos,
             )
             .map(|(rgba, w, h)| (rgba, w, h, ts_s))
             .map_err(|e| format!("{e:#}"));
@@ -738,5 +830,78 @@ impl State {
         } else if self.export_preview_mode == ExportPreviewMode::ExactFfmpegFrame {
             self.render_exact_preview_now();
         }
+    }
+}
+
+#[cfg(test)]
+mod backing_tests {
+    use super::*;
+
+    #[test]
+    fn backing_plate_adjustments_survive_undo_and_redo() {
+        let mut state = State::new();
+        state.settings.logo.enabled = true;
+        state.settings.logo.backing_enabled = true;
+        state.settings.logo.backing_color_hex = "#B91C1C".to_string();
+        state.settings.logo.backing_auto_fit = Some(false);
+        state.settings.logo.backing_padding_pct = 12.0;
+        state.settings.logo.backing_width_pct = 33.0;
+        state.settings.logo.backing_height_pct = 21.0;
+        state.settings.logo.backing_offset_x_pct = -4.5;
+        state.settings.logo.backing_offset_y_pct = 6.0;
+        state.settings.logo.backing_opacity_pct = 73;
+        state.settings.logo.backing_radius_pct = 18.0;
+        state.settings.logo.logo_visible_bounds = [0.1, 0.2, 0.5, 0.4];
+
+        state.push_design_undo("Edit Backing Plate");
+        state.settings.logo.backing_enabled = false;
+        state.settings.logo.backing_radius_pct = 0.0;
+        state.settings.logo.backing_opacity_pct = 100;
+
+        assert!(state.undo_design());
+        assert!(state.settings.logo.backing_enabled);
+        assert_eq!(state.settings.logo.backing_color_hex, "#B91C1C");
+        assert_eq!(state.settings.logo.backing_auto_fit, Some(false));
+        assert_eq!(state.settings.logo.backing_padding_pct, 12.0);
+        assert_eq!(state.settings.logo.backing_width_pct, 33.0);
+        assert_eq!(state.settings.logo.backing_height_pct, 21.0);
+        assert_eq!(state.settings.logo.backing_offset_x_pct, -4.5);
+        assert_eq!(state.settings.logo.backing_offset_y_pct, 6.0);
+        assert_eq!(state.settings.logo.backing_opacity_pct, 73);
+        assert_eq!(state.settings.logo.backing_radius_pct, 18.0);
+        assert_eq!(
+            state.settings.logo.logo_visible_bounds,
+            [0.1, 0.2, 0.5, 0.4]
+        );
+
+        assert!(state.redo_design());
+        assert!(!state.settings.logo.backing_enabled);
+        assert_eq!(state.settings.logo.backing_radius_pct, 0.0);
+        assert_eq!(state.settings.logo.backing_opacity_pct, 100);
+    }
+    #[test]
+    fn secondary_plate_color_and_attachment_are_undoable() {
+        let mut state = State::new();
+        state.settings.extra_logos.push(LogoOverlayConfig {
+            backing_enabled: true,
+            ..LogoOverlayConfig::default()
+        });
+        state.select_plate_logo(Some(0));
+        let original = state.plate_logo().clone();
+
+        state.set_plate_color("0077ff");
+        assert_eq!(state.plate_logo().backing_color_hex, "#0077FF");
+        assert_eq!(state.settings.logo, LogoOverlayConfig::default());
+        state.toggle_plate_attachment();
+        assert!(!state.plate_logo().backing_follow_logo);
+
+        assert!(state.undo_design());
+        assert!(state.plate_logo().backing_follow_logo);
+        assert!(state.undo_design());
+        assert_eq!(state.plate_logo(), &original);
+        assert!(state.redo_design());
+        assert_eq!(state.plate_color_input.text, "#0077FF");
+        assert!(state.redo_design());
+        assert!(!state.plate_logo().backing_follow_logo);
     }
 }

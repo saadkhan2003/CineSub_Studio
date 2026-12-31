@@ -4,7 +4,9 @@ use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 use vellum_core::ProgressEvent;
 use vellum_core::downloads::{DownloadProgress, DownloadableId};
-use vellum_core::edit::{BurnProgress, LogoOverlayConfig, VideoBlurMask, decode_image_rgba};
+use vellum_core::edit::{
+    BurnProgress, LogoOverlayConfig, VideoBlurMask, decode_image_rgba, decode_logo_image,
+};
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::speaker::{DiarizationReport, VoiceGenderReport};
 use vellum_core::subtitle::{AssStyleConfig, BurnTrackMode, TranscriptSegment};
@@ -801,6 +803,17 @@ pub fn load_pixels_from_path(path: &Path, max_dim: u32) -> Option<(Pixels, f32)>
     let (w, h, rgba) = decode_image_rgba(path, max_dim).ok()?;
     let aspect = (w as f32) / (h.max(1) as f32);
     Some((Pixels::from_rgba(w, h, rgba), aspect))
+}
+
+/// Decodes a logo image once and returns its pixels, aspect ratio, and normalized
+/// visible (non-transparent) bounds for auto-fitting the opaque background plate.
+pub fn load_logo_pixels_from_path(path: &Path, max_dim: u32) -> Option<(Pixels, f32, [f32; 4])> {
+    let image = decode_logo_image(path, max_dim).ok()?;
+    Some((
+        Pixels::from_rgba(image.width, image.height, image.rgba),
+        image.aspect,
+        image.visible_bounds,
+    ))
 }
 
 pub(super) fn load_brand_icon(project_root: &Path) -> Option<Pixels> {

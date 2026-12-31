@@ -425,45 +425,6 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                     s.settings_dirty = true;
                                 }),
                         )
-                        .child(spacer())
-                        .child(
-                            ui::button_sm_icon(
-                                p,
-                                "lg-design-undo",
-                                Icon::Undo,
-                                "",
-                                if s.design_undo_stack.is_empty() {
-                                    BtnVariant::Disabled
-                                } else {
-                                    BtnVariant::Outline
-                                },
-                            )
-                            .w(p.sz(30.0))
-                            .px(0.0)
-                            .help("Undo last logo change (Ctrl+Z)")
-                            .on_press(|s: &mut State| {
-                                s.undo_design();
-                            }),
-                        )
-                        .child(
-                            ui::button_sm_icon(
-                                p,
-                                "lg-design-redo",
-                                Icon::Redo,
-                                "",
-                                if s.design_redo_stack.is_empty() {
-                                    BtnVariant::Disabled
-                                } else {
-                                    BtnVariant::Outline
-                                },
-                            )
-                            .w(p.sz(30.0))
-                            .px(0.0)
-                            .help("Redo logo change (Ctrl+Y)")
-                            .on_press(|s: &mut State| {
-                                s.redo_design();
-                            }),
-                        )
                 } else {
                     row()
                         .w_full()

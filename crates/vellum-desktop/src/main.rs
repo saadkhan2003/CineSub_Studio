@@ -18,11 +18,11 @@ use rune::AppSpec;
 use settings::{AccentColor, AppSettings, StudioLayout, ThemeMode};
 use state::{
     JobStatus, LAUNCHER_SIZE, LauncherPage, NavPage, QueueItem, QueueItemStatus, SettingsTab,
-    State, StudioDockTab, StyleSubTab, ToolsSubTab, load_pixels_from_path, poll,
+    State, StudioDockTab, StyleSubTab, ToolsSubTab, load_logo_pixels_from_path, poll,
 };
 use std::path::PathBuf;
 use ui::view;
-use vellum_core::edit::{LogoPlacementMode, LogoSizeMode};
+use vellum_core::edit::{LOGO_BACKING_CHARCOAL, LogoPlacementMode, LogoSizeMode};
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{
     AssAlignment, AssBorderStyle, AssColorPreset, AssEffect, AssStylePreset, BurnTrackMode,
@@ -267,10 +267,11 @@ fn scene_studio_tools(s: &mut State) {
     s.studio_dock = StudioDockTab::Tools;
     s.tools_sub_tab = ToolsSubTab::Edit;
     let logo_path = s.project_root.join("assets/vellum-256.png");
-    if let Some((px, aspect)) = load_pixels_from_path(&logo_path, 256) {
+    if let Some((px, aspect, bounds)) = load_logo_pixels_from_path(&logo_path, 256) {
         s.logo_pixels = Some(px);
         s.logo_aspect = aspect;
         s.settings.logo.logo_path = logo_path.to_string_lossy().into_owned();
+        s.settings.logo.logo_visible_bounds = bounds;
         s.settings.logo.enabled = true;
     }
     if let Some(c4) = s.segments.get_mut(3) {
@@ -455,6 +456,19 @@ fn scene_page_logo_studio(s: &mut State) {
     scene_studio_style_logo(s);
     s.page = NavPage::AssaDesigner;
     s.assa_tab = crate::state::AssaDesignTab::LogoWatermark;
+}
+
+fn scene_page_logo_backing(s: &mut State) {
+    scene_page_logo_studio(s);
+    s.settings.logo.backing_enabled = true;
+    s.settings.logo.backing_color_hex = LOGO_BACKING_CHARCOAL.to_string();
+    s.settings.logo.backing_auto_fit = Some(true);
+    s.settings.logo.backing_padding_pct = 18.0;
+    s.settings.logo.backing_radius_pct = 22.0;
+    s.sync_plate_color();
+    s.settings.logo.backing_opacity_pct = 100;
+    s.settings.logo.backing_offset_x_pct = 2.0;
+    s.settings.logo.backing_offset_y_pct = 1.0;
 }
 
 fn scene_page_export_burn(s: &mut State) {
@@ -814,6 +828,7 @@ fn main() {
             ("studio_export", scene_studio_export),
             ("page_assa", scene_page_assa_designer),
             ("page_logo", scene_page_logo_studio),
+            ("page_logo_backing", scene_page_logo_backing),
             ("page_burn", scene_page_export_burn),
             ("page_sync", scene_page_sync_timing),
             ("page_edit_qc", scene_page_edit_qc),

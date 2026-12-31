@@ -386,23 +386,7 @@ pub(super) fn logo_target(target: El, rect: (i32, i32, u32, u32), accent: Color)
                         }
                     }
                 }
-                Phase::Up => {
-                    let Some(OverlayCanvasDrag::Logo { original, .. }) =
-                        s.overlay_canvas_drag.take()
-                    else {
-                        return;
-                    };
-                    if d.cancelled() {
-                        s.settings.logo = original;
-                        s.sync_logo_inputs_from_settings();
-                    } else if d.dx != 0.0 || d.dy != 0.0 {
-                        let mut snap = s.capture_design_snapshot("Canvas Logo Edit");
-                        snap.logo = original;
-                        s.push_design_undo_snapshot(snap);
-                        s.settings_dirty = true;
-                        s.mark_project_unsaved();
-                    }
-                }
+                Phase::Up => s.finish_logo_canvas_edit(d.cancelled()),
                 Phase::Move => {}
             },
         )

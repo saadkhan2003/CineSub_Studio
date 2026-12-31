@@ -120,10 +120,33 @@ pub struct LogoOverlayConfig {
     pub fade_in_ms: u32,
     #[serde(default)]
     pub fade_out_ms: u32,
-    /// Draw an opaque solid color plate filling the logo box to cover an existing watermark.
+    /// Draw a solid background plate behind this logo layer.
     pub backing_enabled: bool,
     /// `#RRGGBB` color of the backing plate (charcoal or crimson presets by default).
     pub backing_color_hex: String,
+    /// None preserves the full logo-box fit used by older projects.
+    #[serde(default)]
+    pub backing_auto_fit: Option<bool>,
+    /// Attach the plate to the logo transform. When detached, its center, size and
+    /// rotation are relative to the video frame.
+    pub backing_follow_logo: bool,
+    pub backing_rotation_deg: f32,
+    /// Padding added around the plate, as a percentage of the plate base width/height.
+    pub backing_padding_pct: f32,
+    /// Custom width (% of visible logo width when attached, % of video width when detached).
+    pub backing_width_pct: f32,
+    /// Custom height (% of visible logo height when attached, % of video height when detached).
+    pub backing_height_pct: f32,
+    /// Horizontal offset from the visible logo center, or absolute center X, in % of video width.
+    pub backing_offset_x_pct: f32,
+    /// Vertical offset from the visible logo center, or absolute center Y, in % of video height.
+    pub backing_offset_y_pct: f32,
+    /// Independent plate opacity percentage (`0..=100`; 100 is fully opaque).
+    pub backing_opacity_pct: u32,
+    /// Corner radius as a percentage of the plate's shorter side (`0..=50`).
+    pub backing_radius_pct: f32,
+    /// Normalized `[x, y, w, h]` visible alpha bounds of the logo image.
+    pub logo_visible_bounds: [f32; 4],
 }
 
 impl Default for LogoOverlayConfig {
@@ -153,27 +176,162 @@ impl Default for LogoOverlayConfig {
             fade_out_ms: 0,
             backing_enabled: false,
             backing_color_hex: LOGO_BACKING_CHARCOAL.to_string(),
+            backing_auto_fit: Some(true),
+            backing_follow_logo: true,
+            backing_rotation_deg: 0.0,
+            backing_padding_pct: 0.0,
+            backing_width_pct: 100.0,
+            backing_height_pct: 100.0,
+            backing_offset_x_pct: 0.0,
+            backing_offset_y_pct: 0.0,
+            backing_opacity_pct: 100,
+            backing_radius_pct: 0.0,
+            logo_visible_bounds: [0.0, 0.0, 1.0, 1.0],
         }
     }
 }
 
 impl LogoOverlayConfig {
-    /// Returns the opaque backing plate RGB when enabled, falling back to charcoal if invalid.
+    /// Returns the backing plate RGB when enabled, falling back to charcoal if invalid.
     pub fn resolved_backing_rgb(&self) -> Option<(u8, u8, u8)> {
         if !self.backing_enabled {
             return None;
         }
-        let hex = self.backing_color_hex.trim().trim_start_matches('#');
-        if hex.len() == 6
-            && let (Ok(r), Ok(g), Ok(b)) = (
-                u8::from_str_radix(&hex[0..2], 16),
-                u8::from_str_radix(&hex[2..4], 16),
-                u8::from_str_radix(&hex[4..6], 16),
-            )
-        {
-            return Some((r, g, b));
+        Some(self.backing_rgb_or_fallback())
+    }
+
+    /// Parses the configured backing color, falling back to charcoal when invalid.
+    pub fn backing_rgb_or_fallback(&self) -> (u8, u8, u8) {
+        Self::parse_backing_color(&self.backing_color_hex).unwrap_or((30, 30, 34))
+    }
+
+    pub fn parse_backing_color(hex: &str) -> Option<(u8, u8, u8)> {
+        let hex = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
+        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
         }
-        Some((30, 30, 34))
+        let rgb = u32::from_str_radix(hex, 16).ok()?;
+        Some(((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8))
+    }
+
+    /// Sanitized normalized `[x, y, w, h]` visible bounds of the logo image.
+    pub fn sanitized_visible_bounds(&self) -> [f32; 4] {
+        let b = self.logo_visible_bounds;
+        if b.iter().any(|v| !v.is_finite()) {
+            return [0.0, 0.0, 1.0, 1.0];
+        }
+        let x = b[0].clamp(0.0, 1.0);
+        let y = b[1].clamp(0.0, 1.0);
+        let w = b[2].clamp(0.0, 1.0 - x);
+        let h = b[3].clamp(0.0, 1.0 - y);
+        [x, y, w, h]
+    }
+
+    /// Independent backing-plate opacity multiplier (`0.0..=1.0`).
+    pub fn backing_opacity(&self) -> f32 {
+        (self.backing_opacity_pct.min(100) as f32) / 100.0
+    }
+
+    /// Corner radius of a `w×h` backing plate in video pixels.
+    pub fn backing_radius_px(&self, w: u32, h: u32) -> f32 {
+        let min_side = w.min(h).max(1) as f32;
+        let pct = self.backing_radius_pct.clamp(0.0, 50.0) / 100.0;
+        (min_side * pct).clamp(0.0, min_side * 0.5)
+    }
+
+    pub fn rotation_radians(&self) -> f32 {
+        self.rotation_deg.clamp(-180.0, 180.0).to_radians()
+    }
+
+    pub fn backing_rotation_radians(&self) -> f32 {
+        if self.backing_follow_logo {
+            self.rotation_radians()
+        } else {
+            self.backing_rotation_deg.clamp(-180.0, 180.0).to_radians()
+        }
+    }
+
+    /// Center and size in video pixels, after transforming the visible bounds
+    /// around the logo's image center.
+    fn visible_logo_box(&self, video: (u32, u32), aspect: f32) -> ([f32; 2], [f32; 2]) {
+        let (x, y, w, h) = self.resolve_rect(video.0, video.1, aspect);
+        let [bx, by, bw, bh] = if self.backing_auto_fit.is_none() {
+            [0.0, 0.0, 1.0, 1.0]
+        } else {
+            self.sanitized_visible_bounds()
+        };
+        let w = w as f32;
+        let h = h as f32;
+        let dx = (bx + bw * 0.5 - 0.5) * w;
+        let dy = (by + bh * 0.5 - 0.5) * h;
+        let (sin, cos) = self.rotation_radians().sin_cos();
+        (
+            [
+                x as f32 + w * 0.5 + dx * cos - dy * sin,
+                y as f32 + h * 0.5 + dx * sin + dy * cos,
+            ],
+            [(bw * w).max(1.0), (bh * h).max(1.0)],
+        )
+    }
+
+    pub fn resolve_backing_rect(
+        &self,
+        video_w: u32,
+        video_h: u32,
+        logo_aspect: f32,
+    ) -> Option<(i32, i32, u32, u32)> {
+        if !self.backing_enabled {
+            return None;
+        }
+        let frame = [video_w.max(1) as f32, video_h.max(1) as f32];
+        let (origin, reference_size) = if self.backing_follow_logo {
+            self.visible_logo_box((video_w, video_h), logo_aspect)
+        } else {
+            ([0.0, 0.0], frame)
+        };
+        let size_pct = if self.backing_follow_logo && self.backing_auto_fit != Some(false) {
+            [100.0, 100.0]
+        } else {
+            [self.backing_width_pct, self.backing_height_pct]
+        };
+        let pad_factor = 1.0 + 2.0 * self.backing_padding_pct.clamp(0.0, 100.0) / 100.0;
+        let size = std::array::from_fn::<_, 2, _>(|axis| {
+            (reference_size[axis] * size_pct[axis] / 100.0 * pad_factor)
+                .round()
+                .clamp(1.0, 2.0 * frame[axis]) as u32
+        });
+        let offsets = [self.backing_offset_x_pct, self.backing_offset_y_pct];
+        let pos = std::array::from_fn::<_, 2, _>(|axis| {
+            (origin[axis] + frame[axis] * offsets[axis].clamp(-200.0, 200.0) / 100.0
+                - size[axis] as f32 * 0.5)
+                .round() as i32
+        });
+        Some((pos[0], pos[1], size[0], size[1]))
+    }
+
+    /// Changes the attachment mode without moving or resizing the current plate.
+    pub fn set_backing_follow_logo(&mut self, follow: bool, video: (u32, u32), aspect: f32) {
+        if self.backing_follow_logo == follow {
+            return;
+        }
+        let rect = self.resolve_backing_rect(video.0, video.1, aspect);
+        self.backing_follow_logo = follow;
+        self.backing_auto_fit = Some(false);
+        let Some((x, y, w, h)) = rect else {
+            return;
+        };
+        let frame = [video.0.max(1) as f32, video.1.max(1) as f32];
+        let (origin, reference_size) = if follow {
+            self.visible_logo_box(video, aspect)
+        } else {
+            self.backing_rotation_deg = self.rotation_deg;
+            ([0.0, 0.0], frame)
+        };
+        let pad_factor = 1.0 + 2.0 * self.backing_padding_pct.clamp(0.0, 100.0) / 100.0;
+        self.backing_width_pct = w as f32 * 100.0 / (reference_size[0] * pad_factor);
+        self.backing_height_pct = h as f32 * 100.0 / (reference_size[1] * pad_factor);
+        self.backing_offset_x_pct = (x as f32 + w as f32 * 0.5 - origin[0]) * 100.0 / frame[0];
+        self.backing_offset_y_pct = (y as f32 + h as f32 * 0.5 - origin[1]) * 100.0 / frame[1];
     }
 
     /// Base opacity multiplier from `opacity_pct` alone `(0.10..=1.0)`.
@@ -978,9 +1136,63 @@ pub fn probe_video_dimensions(path: &Path) -> (u32, u32) {
     (1920, 1080)
 }
 
-/// Decodes any image (`.png`, `.jpg`, `.webp`, `.svg`, `.bmp`) into straight RGBA8 bytes
-/// sized to fit within `max_dim × max_dim` for crisp GPU display in Rune (`Pixels::from_rgba`).
+/// Returns normalized `[x, y, w, h]` bounds of pixels with nonzero alpha.
+pub fn visible_bounds_from_rgba(w: u32, h: u32, rgba: &[u8]) -> [f32; 4] {
+    let full = [0.0, 0.0, 1.0, 1.0];
+    let Some(stride) = (w as usize).checked_mul(4).filter(|&n| n != 0) else {
+        return full;
+    };
+    let Some(len) = stride.checked_mul(h as usize) else {
+        return full;
+    };
+    let Some(pixels) = rgba.get(..len) else {
+        return full;
+    };
+    let (mut min_x, mut min_y) = (w, h);
+    let (mut max_x, mut max_y) = (0, 0);
+    for (y, row) in pixels.chunks_exact(stride).enumerate() {
+        let y = y as u32;
+        for (x, pixel) in row.as_chunks::<4>().0.iter().enumerate() {
+            if pixel[3] != 0 {
+                let x = x as u32;
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    if min_x == w {
+        return full;
+    }
+    [
+        min_x as f32 / w as f32,
+        min_y as f32 / h as f32,
+        (max_x - min_x + 1) as f32 / w as f32,
+        (max_y - min_y + 1) as f32 / h as f32,
+    ]
+}
+
+/// Decodes an image into straight RGBA8, scaled to fit within `max_dim × max_dim`.
 pub fn decode_image_rgba(path: &Path, max_dim: u32) -> Result<(u32, u32, Vec<u8>)> {
+    let image = decode_image(path, max_dim, false)?;
+    Ok((image.width, image.height, image.rgba))
+}
+
+pub struct LogoImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub aspect: f32,
+    pub visible_bounds: [f32; 4],
+}
+
+/// Measures the original alpha channel before scaling the preview texture.
+pub fn decode_logo_image(path: &Path, max_dim: u32) -> Result<LogoImage> {
+    decode_image(path, max_dim, true)
+}
+
+fn decode_image(path: &Path, max_dim: u32, measure_bounds: bool) -> Result<LogoImage> {
     if !path.exists() {
         bail!("Image not found: {}", path.display());
     }
@@ -1043,20 +1255,30 @@ pub fn decode_image_rgba(path: &Path, max_dim: u32) -> Result<(u32, u32, Vec<u8>
         (nat_w.max(1), nat_h.max(1))
     };
 
-    let out = Command::new(crate::downloads::resolve_ffmpeg_bin())
-        .args(["-hide_banner", "-loglevel", "error", "-i"])
-        .arg(source_path)
-        .args([
-            "-vf",
-            &format!("scale={w}:{h}"),
-            "-frames:v",
+    let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
+    cmd.args([
+        "-hide_banner",
+        "-loglevel",
+        if measure_bounds { "info" } else { "error" },
+    ])
+    .arg("-i")
+    .arg(source_path);
+    if measure_bounds {
+        cmd.args([
+            "-filter_complex_threads",
             "1",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgba",
-            "-",
-        ])
+            "-filter_complex",
+            &format!(
+                "[0:v]format=rgba,split[alpha][preview];[alpha]alphaextract,bbox=min_val=0,nullsink;[preview]scale={w}:{h}[pixels]"
+            ),
+            "-map",
+            "[pixels]",
+        ]);
+    } else {
+        cmd.args(["-vf", &format!("scale={w}:{h}")]);
+    }
+    let out = cmd
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
         .output()
         .context("Failed to decode image via ffmpeg")?;
 
@@ -1072,7 +1294,43 @@ pub fn decode_image_rgba(path: &Path, max_dim: u32) -> Result<(u32, u32, Vec<u8>
             expected
         );
     }
-    Ok((w, h, out.stdout))
+    let visible_bounds = if measure_bounds {
+        alpha_bounds_from_bbox(&String::from_utf8_lossy(&out.stderr), nat_w, nat_h)
+            .unwrap_or_else(|| visible_bounds_from_rgba(w, h, &out.stdout))
+    } else {
+        [0.0, 0.0, 1.0, 1.0]
+    };
+    Ok(LogoImage {
+        width: w,
+        height: h,
+        rgba: out.stdout,
+        aspect: nat_w as f32 / nat_h.max(1) as f32,
+        visible_bounds,
+    })
+}
+
+fn alpha_bounds_from_bbox(log: &str, w: u32, h: u32) -> Option<[f32; 4]> {
+    // bbox reports a rectangle as crop=width:height:x:y on its first frame.
+    let line = log
+        .lines()
+        .find(|line| line.starts_with("[Parsed_bbox_") && line.contains("crop="))?;
+    let crop = line.split_once("crop=")?.1.split_whitespace().next()?;
+    let mut values = crop.split(':').map(|part| part.parse::<u32>().ok());
+    let (bw, bh, x, y) = (
+        values.next()??,
+        values.next()??,
+        values.next()??,
+        values.next()??,
+    );
+    if bw == 0 || bh == 0 || x.checked_add(bw)? > w || y.checked_add(bh)? > h {
+        return None;
+    }
+    Some([
+        x as f32 / w as f32,
+        y as f32 / h as f32,
+        bw as f32 / w as f32,
+        bh as f32 / h as f32,
+    ])
 }
 
 #[cfg(test)]
@@ -1083,6 +1341,9 @@ mod tests {
     fn logo_backing_defaults_and_hex_fallback() {
         let mut cfg = LogoOverlayConfig::default();
         assert!(!cfg.backing_enabled);
+        assert_eq!(cfg.backing_auto_fit, Some(true));
+        assert_eq!(cfg.backing_opacity_pct, 100);
+        assert_eq!(cfg.backing_opacity(), 1.0);
         assert_eq!(cfg.resolved_backing_rgb(), None);
         cfg.backing_enabled = true;
         assert_eq!(cfg.resolved_backing_rgb(), Some((30, 30, 34)));
@@ -1090,6 +1351,8 @@ mod tests {
         assert_eq!(cfg.resolved_backing_rgb(), Some((185, 28, 28)));
         cfg.backing_color_hex = "not-a-color".to_string();
         assert_eq!(cfg.resolved_backing_rgb(), Some((30, 30, 34)));
+        cfg.backing_opacity_pct = 40;
+        assert!((cfg.backing_opacity() - 0.4).abs() < 1e-6);
     }
 
     #[test]
@@ -1098,5 +1361,172 @@ mod tests {
         let cfg: LogoOverlayConfig = serde_json::from_str(json).unwrap();
         assert!(!cfg.backing_enabled);
         assert_eq!(cfg.backing_color_hex, LOGO_BACKING_CHARCOAL);
+        assert_eq!(cfg.backing_auto_fit, None);
+        assert_eq!(cfg.backing_padding_pct, 0.0);
+        assert_eq!(cfg.backing_width_pct, 100.0);
+        assert_eq!(cfg.backing_height_pct, 100.0);
+        assert_eq!(cfg.backing_offset_x_pct, 0.0);
+        assert_eq!(cfg.backing_offset_y_pct, 0.0);
+        assert_eq!(cfg.backing_opacity_pct, 100);
+        assert_eq!(cfg.backing_radius_pct, 0.0);
+        assert_eq!(cfg.logo_visible_bounds, [0.0, 0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn logo_backing_fields_roundtrip_custom_values() {
+        let cfg = LogoOverlayConfig {
+            enabled: true,
+            logo_path: "logo.png".to_string(),
+            backing_enabled: true,
+            backing_color_hex: LOGO_BACKING_CRIMSON.to_string(),
+            backing_auto_fit: Some(false),
+            backing_padding_pct: 12.5,
+            backing_width_pct: 33.0,
+            backing_height_pct: 21.0,
+            backing_offset_x_pct: -4.5,
+            backing_offset_y_pct: 6.0,
+            backing_opacity_pct: 73,
+            backing_radius_pct: 18.0,
+            logo_visible_bounds: [0.1, 0.2, 0.5, 0.4],
+            ..LogoOverlayConfig::default()
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        let back: LogoOverlayConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, cfg);
+    }
+
+    #[test]
+    fn visible_bounds_trim_transparent_padding() {
+        let (w, h) = (10u32, 8u32);
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        // Opaque 4x2 rectangle at x=2..6, y=3..5
+        for y in 3..5 {
+            for x in 2..6 {
+                let i = ((y * w + x) * 4) as usize;
+                rgba[i] = 250;
+                rgba[i + 3] = 255;
+            }
+        }
+        let b = visible_bounds_from_rgba(w, h, &rgba);
+        assert!((b[0] - 0.2).abs() < 1e-6, "{b:?}");
+        assert!((b[1] - 0.375).abs() < 1e-6, "{b:?}");
+        assert!((b[2] - 0.4).abs() < 1e-6, "{b:?}");
+        assert!((b[3] - 0.25).abs() < 1e-6, "{b:?}");
+        // Fully transparent image falls back to the full frame.
+        let empty = vec![0u8; (w * h * 4) as usize];
+        assert_eq!(visible_bounds_from_rgba(w, h, &empty), [0.0, 0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn backing_rect_autofits_visible_logo_and_scales_with_resolution() {
+        let mut cfg = LogoOverlayConfig::default();
+        cfg.placement_mode = LogoPlacementMode::Pixels;
+        cfg.size_mode = LogoSizeMode::ExactPixels;
+        cfg.lock_aspect = false;
+        cfg.x_px = 100;
+        cfg.y_px = 50;
+        cfg.width_px = 200;
+        cfg.height_px = 100;
+        cfg.backing_enabled = true;
+        cfg.logo_visible_bounds = [0.25, 0.2, 0.5, 0.6];
+        // Visible box: x=150..250, y=70..130 => 100x60 centered at (200,100)
+        assert_eq!(
+            cfg.resolve_backing_rect(1000, 500, 1.0),
+            Some((150, 70, 100, 60))
+        );
+
+        cfg.backing_padding_pct = 10.0;
+        // 10% padding grows each side by 10% of base => 120x72
+        assert_eq!(
+            cfg.resolve_backing_rect(1000, 500, 1.0),
+            Some((140, 64, 120, 72))
+        );
+
+        cfg.backing_offset_x_pct = 5.0;
+        cfg.backing_offset_y_pct = -4.0;
+        assert_eq!(
+            cfg.resolve_backing_rect(1000, 500, 1.0),
+            Some((190, 44, 120, 72))
+        );
+
+        // Auto-fit tracks logo resizing and resolution percentage scaling.
+        cfg.backing_padding_pct = 0.0;
+        cfg.backing_offset_x_pct = 0.0;
+        cfg.backing_offset_y_pct = 0.0;
+        cfg.placement_mode = LogoPlacementMode::Percent;
+        cfg.x_pct = 10.0;
+        cfg.y_pct = 10.0;
+        cfg.size_mode = LogoSizeMode::PercentWidth;
+        cfg.scale_pct = 20;
+        let (_, _, lw, lh) = cfg.resolve_rect(1920, 1080, 1.0);
+        let (x0, y0, w0, h0) = cfg.resolve_backing_rect(1920, 1080, 1.0).unwrap();
+        let (x1, y1, w1, h1) = cfg.resolve_backing_rect(3840, 2160, 1.0).unwrap();
+        assert!((w1 as i32 - (w0 * 2) as i32).abs() <= 1);
+        assert!((h1 as i32 - (h0 * 2) as i32).abs() <= 1);
+        assert!((x1 - x0 * 2).abs() <= 1);
+        assert!((y1 - y0 * 2).abs() <= 1);
+        assert_eq!(
+            (w0, h0),
+            (
+                (lw as f32 * 0.5).round() as u32,
+                (lh as f32 * 0.6).round() as u32
+            )
+        );
+
+        // Custom size allows the plate to extend beyond the logo boundaries.
+        cfg.backing_auto_fit = Some(false);
+        cfg.backing_width_pct = 400.0;
+        cfg.backing_height_pct = 140.0;
+        cfg.backing_radius_pct = 25.0;
+        let (_, _, pw, ph) = cfg.resolve_backing_rect(1920, 1080, 1.0).unwrap();
+        assert_eq!((pw, ph), (768, 323));
+        assert!((cfg.backing_radius_px(pw, ph) - 80.75).abs() < 1e-3);
+        cfg.backing_enabled = false;
+        assert_eq!(cfg.resolve_backing_rect(1920, 1080, 1.0), None);
+    }
+    #[test]
+    fn attached_plate_rotates_with_visible_bounds_and_can_be_pinned() {
+        let mut logo = LogoOverlayConfig {
+            backing_enabled: true,
+            logo_visible_bounds: [0.0, 0.25, 0.5, 0.5],
+            placement_mode: LogoPlacementMode::Pixels,
+            size_mode: LogoSizeMode::ExactPixels,
+            x_px: 100,
+            y_px: 100,
+            width_px: 100,
+            rotation_deg: 90.0,
+            ..LogoOverlayConfig::default()
+        };
+        let frame = (400, 300);
+        let rect =
+            |logo: &LogoOverlayConfig| logo.resolve_backing_rect(frame.0, frame.1, 1.0).unwrap();
+        assert_eq!(rect(&logo), (125, 100, 50, 50));
+
+        logo.set_backing_follow_logo(false, frame, 1.0);
+        assert_eq!(rect(&logo), (125, 100, 50, 50));
+        logo.x_px += 25;
+        logo.width_px *= 2;
+        logo.rotation_deg = 0.0;
+        assert_eq!(rect(&logo), (125, 100, 50, 50));
+        assert_eq!(logo.backing_rotation_radians(), std::f32::consts::FRAC_PI_2);
+        logo.set_backing_follow_logo(true, frame, 1.0);
+        assert_eq!(rect(&logo), (125, 100, 50, 50));
+        logo.width_px *= 2;
+        let (_, _, w, h) = rect(&logo);
+        assert_eq!((w, h), (100, 75));
+    }
+
+    #[test]
+    fn legacy_enabled_plate_keeps_full_logo_box() {
+        let mut logo: LogoOverlayConfig =
+            serde_json::from_str(r#"{"enabled":true,"backing_enabled":true}"#).unwrap();
+        logo.logo_visible_bounds = [0.25, 0.25, 0.5, 0.5];
+        assert_eq!(
+            logo.resolve_backing_rect(1920, 1080, 1.0),
+            Some(logo.resolve_rect(1920, 1080, 1.0))
+        );
+        logo.backing_auto_fit = Some(true);
+        assert_eq!(logo.resolve_backing_rect(1920, 1080, 1.0).unwrap().2, 96);
+        assert_eq!(LogoOverlayConfig::parse_backing_color("1é000"), None);
     }
 }

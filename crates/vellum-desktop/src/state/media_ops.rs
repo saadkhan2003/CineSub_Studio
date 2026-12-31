@@ -1,4 +1,4 @@
-use super::types::{load_pixels_from_path, pick_dialog, save_dialog};
+use super::types::{load_logo_pixels_from_path, pick_dialog, save_dialog};
 use super::{BgMessage, JobStatus, State};
 use crate::settings::NamedLogoPreset;
 use std::path::{Path, PathBuf};
@@ -51,6 +51,13 @@ impl State {
         self.settings.blur_masks = prev.blur_masks;
         self.sync_ass_inputs_from_settings();
         self.sync_logo_inputs_from_settings();
+        if self
+            .plate_logo_slot
+            .is_some_and(|i| i >= self.settings.extra_logos.len())
+        {
+            self.select_plate_logo(None);
+        }
+        self.sync_plate_color();
         self.cache_all_extra_logo_pixels();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
@@ -80,6 +87,13 @@ impl State {
         self.settings.blur_masks = next.blur_masks;
         self.sync_ass_inputs_from_settings();
         self.sync_logo_inputs_from_settings();
+        if self
+            .plate_logo_slot
+            .is_some_and(|i| i >= self.settings.extra_logos.len())
+        {
+            self.select_plate_logo(None);
+        }
+        self.sync_plate_color();
         self.cache_all_extra_logo_pixels();
         self.ass_number_drafts.clear();
         self.settings_dirty = true;
@@ -218,13 +232,15 @@ impl State {
             if !preset.logo.logo_path.trim().is_empty() {
                 let p = PathBuf::from(preset.logo.logo_path.trim());
                 if p.is_file() {
-                    if let Some((px, asp)) = load_pixels_from_path(&p, 512) {
+                    if let Some((px, asp, bounds)) = load_logo_pixels_from_path(&p, 512) {
                         self.logo_pixels = Some(px);
                         self.logo_aspect = asp;
+                        self.settings.logo.logo_visible_bounds = bounds;
                     }
                 }
             }
             self.sync_logo_inputs_from_settings();
+            self.sync_plate_color();
             self.settings_dirty = true;
             self.mark_project_unsaved();
             self.toast = Some(format!("Applied logo preset: {}", preset.name));
@@ -249,9 +265,9 @@ impl State {
         }
         let p = Path::new(trimmed);
         if p.is_file() {
-            if let Some((px, asp)) = load_pixels_from_path(p, 512) {
+            if let Some((px, asp, bounds)) = load_logo_pixels_from_path(p, 512) {
                 self.extra_logo_pixels
-                    .insert(trimmed.to_string(), (px, asp));
+                    .insert(trimmed.to_string(), (px, asp, bounds));
             }
         }
     }
@@ -265,6 +281,16 @@ impl State {
             .collect();
         for p in paths {
             self.cache_extra_logo_pixels(&p);
+        }
+        let primary_path = self.settings.logo.logo_path.trim().to_string();
+        let primary_bounds = self.settings.logo.logo_visible_bounds;
+        for ex in &mut self.settings.extra_logos {
+            let path = ex.logo_path.trim().to_string();
+            if let Some((_, _, bounds)) = self.extra_logo_pixels.get(&path) {
+                ex.logo_visible_bounds = *bounds;
+            } else if !path.is_empty() && path == primary_path {
+                ex.logo_visible_bounds = primary_bounds;
+            }
         }
     }
 
@@ -282,7 +308,7 @@ impl State {
         extra.opacity_pct = 82;
         self.cache_extra_logo_pixels(&extra.logo_path);
         self.settings.extra_logos.push(extra);
-        self.active_logo_slot = Some(self.settings.extra_logos.len() - 1);
+        self.select_plate_logo(Some(self.settings.extra_logos.len() - 1));
         self.settings_dirty = true;
         self.mark_project_unsaved();
         self.toast = Some(format!(
@@ -318,8 +344,15 @@ impl State {
     pub(super) fn finish_pick_extra_logo(&mut self, idx: usize, path: &Path) {
         let raw = path.to_string_lossy().into_owned();
         self.cache_extra_logo_pixels(&raw);
+        let bounds = self
+            .extra_logo_pixels
+            .get(&raw)
+            .map(|(_, _, bounds)| *bounds);
         if let Some(lg) = self.settings.extra_logos.get_mut(idx) {
             lg.logo_path = raw;
+            if let Some(bounds) = bounds {
+                lg.logo_visible_bounds = bounds;
+            }
             lg.enabled = true;
             self.settings_dirty = true;
             self.mark_project_unsaved();
@@ -365,7 +398,7 @@ impl State {
     pub fn remove_extra_logo_slot(&mut self, idx: usize) {
         if idx < self.settings.extra_logos.len() {
             self.settings.extra_logos.remove(idx);
-            self.active_logo_slot = None;
+            self.select_plate_logo(None);
             self.settings_dirty = true;
             self.mark_project_unsaved();
         }
@@ -466,12 +499,16 @@ impl State {
             .iter()
             .filter(|l| l.enabled && !l.logo_path.trim().is_empty())
             .map(|l| {
-                let asp = self
+                let (asp, bounds) = self
                     .extra_logo_pixels
                     .get(l.logo_path.trim())
-                    .map(|(_, a)| *a)
-                    .unwrap_or(self.logo_aspect);
-                (l.clone(), asp)
+                    .map(|(_, a, b)| (*a, Some(*b)))
+                    .unwrap_or((self.logo_aspect, None));
+                let mut logo = l.clone();
+                if let Some(bounds) = bounds {
+                    logo.logo_visible_bounds = bounds;
+                }
+                (logo, asp)
             })
             .collect();
         let social_karaoke = if self.settings.export_platform

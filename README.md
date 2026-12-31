@@ -78,7 +78,7 @@ Download [Vellum 2.1.0](https://github.com/saadkhan2003/Vellum/releases/tag/v2.1
 ### 4. Professional `libass` ASSA Designer & 9:16 Kinetic Karaoke
 - **1:1 WYSIWYG Canvas + Broadcast Safe Guides:** Drag, resize, rotate, toggle Action-Safe (90%) / Title-Safe (80%) / Center Crosshair guides, type live custom test text, and inspect generated `[V4+ Styles]` `.ASS` code on the fly.
 - **Complete ASSA V4+ Styling Suite:** Live searchable installed fonts, independent Text/Outline/Box/Shadow/Box-Border colors & alpha opacities, **Text Stroke inside Box**, **Full-Width Cinema Bar**, **Line Spacing (2-Line Gap)**, 1-click Shadow presets, exact `Offset X / Y`, **3D Perspective Tilt (`\frx`/`\fry`) & Faux-Italic Shear (`\fax`/`\fay`)**, non-destructive Case Transform (`UPPER`/`Title`/`lower`), **Bilingual/Music/Speaker Track Styling**, 7 Motion Effects (`Fade`, `Glow`, `Pop-In`, `Slide Up`, `Typewriter`, `Karaoke \kf/\k`) with custom Fade-In/Out ms & `\be` edge softness, and 8 built-in presets.
-- **Logo Watermark Studio:** Multi-layer PNG/WebP logos with drag/resize/rotate, start/end timing, smooth fade-in/out, and an opaque charcoal/crimson backing plate to cover an existing watermark.
+- **Logo Watermark Studio:** Multi-layer PNG/WebP logos with drag, resize, rotation, and timed fades. Each layer can use a background plate fitted to the logo’s visible pixels or positioned independently. Set its color, size, padding, opacity, and corner radius in the live preview before exporting.
 - **Vertical 9:16 Kinetic Karaoke (`.ASS` & MP4):** Frame-accurate active-word pop animations driven directly by Whisper word timestamps (`Hormozi Pop`, `Neon Glow`, `Cinema Clean`, `Urdu Vertical`).
 
 ### 5. Broadcast Mastering, Automation & Client Deliverables

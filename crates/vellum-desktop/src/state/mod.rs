@@ -26,7 +26,8 @@ pub use types::{
     ActiveSplitter, AssaBgMode, AssaDesignTab, BgMessage, CompareFilter, CueDragMode,
     DesignSnapshot, ExportPreviewMode, HistoryEntry, JobStatus, NavPage, QueueItem,
     QueueItemStatus, RecentProjectSummary, RecoverySession, SegmentFilter, SettingsTab, SetupIssue,
-    StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_pixels_from_path, shorten_gpu,
+    StudioDockTab, StudioViewMode, StyleSubTab, ToolsSubTab, load_logo_pixels_from_path,
+    load_pixels_from_path, shorten_gpu,
 };
 pub use workspace_actions::WorkspaceAction;
 
@@ -340,8 +341,9 @@ pub struct State {
     pub batch_summary_note: Option<String>,
     pub assa_bg_mode: AssaBgMode,
     pub logo_preset_name_input: TextEdit,
-    pub active_logo_slot: Option<usize>,
-    pub extra_logo_pixels: std::collections::HashMap<String, (Pixels, f32)>,
+    pub plate_logo_slot: Option<usize>,
+    pub plate_color_input: TextEdit,
+    pub extra_logo_pixels: std::collections::HashMap<String, (Pixels, f32, [f32; 4])>,
     pub sync_max_offset_s: f64,
     pub tm_search: TextEdit,
     pub tm_add_src: TextEdit,
@@ -777,7 +779,8 @@ impl State {
             batch_summary_note: None,
             assa_bg_mode: AssaBgMode::Video,
             logo_preset_name_input: TextEdit::default(),
-            active_logo_slot: None,
+            plate_logo_slot: None,
+            plate_color_input: TextEdit::default(),
             extra_logo_pixels: std::collections::HashMap::new(),
             sync_max_offset_s: 12.0,
             tm_search: TextEdit::default(),
@@ -847,6 +850,7 @@ impl State {
             waker: Arc::new(Mutex::new(None)),
         };
 
+        state.sync_plate_color();
         state.record_project_baseline();
         vellum_core::subtitle::set_active_max_words_per_line(state.settings.max_words_per_line);
         state

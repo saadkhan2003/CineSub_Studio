@@ -1,6 +1,7 @@
 use super::canvas_edit::{logo_target, subtitle_arrange_target};
 use crate::shadcn::{self as ui, BadgeVariant, Palette};
 use crate::state::State;
+use crate::ui::logo_preview;
 use rune::{Color, El, Pixels, SurfaceFit, col, el, row, spacer, text};
 use std::cell::RefCell;
 use vellum_core::subtitle::{
@@ -996,47 +997,36 @@ pub(super) fn wysiwyg_stage_sized(
         );
     }
 
-    let live_logo_op = s
-        .settings
-        .logo
-        .opacity_at(s.player_time_s, s.effective_duration_s());
+    let stage_dur = s.effective_duration_s();
+    let live_logo_op = s.settings.logo.opacity_at(s.player_time_s, stage_dur);
     if s.settings.logo.visible_at(s.player_time_s)
-        && live_logo_op > 0.01
+        && live_logo_op > 0.0
         && let Some(pixels) = &s.logo_pixels
     {
-        let rect @ (x, y, w, h) = s.settings.logo.resolve_rect(vw, vh, s.logo_aspect);
-        let mut target = el().key(format!("{key_prefix}-logo")).pin_frac(
-            Some(x as f32 / vw_f),
-            Some(y as f32 / vh_f),
-            Some(1.0 - (x + w as i32) as f32 / vw_f),
-            Some(1.0 - (y + h as i32) as f32 / vh_f),
-        );
-        if let Some((r, g, b)) = s.settings.logo.resolved_backing_rgb() {
-            target = target
-                .layer_opacity(
-                    s.settings
-                        .logo
-                        .fade_multiplier_at(s.player_time_s, s.effective_duration_s()),
-                )
-                .fill(ui::rgb(r, g, b))
-                .rotate(s.settings.logo.rotation_deg.to_radians())
-                .child(
-                    el().key("logo-image")
-                        .w_full()
-                        .h_full()
-                        .layer_opacity(s.settings.logo.base_opacity())
-                        .pixels_fit(pixels, SurfaceFit::Fill),
-                );
-        } else {
-            target = target.child(
-                el().key("logo-image")
-                    .w_full()
-                    .h_full()
-                    .layer_opacity(live_logo_op.clamp(0.05, 1.0))
-                    .rotate(s.settings.logo.rotation_deg.to_radians())
-                    .pixels_fit(pixels, SurfaceFit::Fill),
-            );
+        let rect = s.settings.logo.resolve_rect(vw, vh, s.logo_aspect);
+        let fade = s
+            .settings
+            .logo
+            .fade_multiplier_at(s.player_time_s, stage_dur);
+        if let Some(plate) = logo_preview::backing_plate_el(
+            format!("{key_prefix}-logo-plate"),
+            &s.settings.logo,
+            vw,
+            vh,
+            s.logo_aspect,
+            fade,
+        ) {
+            frame = frame.child(plate);
         }
+        let target = logo_preview::logo_image_el(
+            format!("{key_prefix}-logo"),
+            &s.settings.logo,
+            vw,
+            vh,
+            s.logo_aspect,
+            pixels,
+            fade,
+        );
         let target = if show_logo_border {
             logo_target(target, rect, p.accent)
         } else {
@@ -1046,17 +1036,16 @@ pub(super) fn wysiwyg_stage_sized(
     }
 
     // Secondary / Extra Watermark Layers (L2, L3, ...) rendered live in exact FFmpeg coordinates!
-    let stage_dur = s.effective_duration_s();
     for (ei, ex) in s.settings.extra_logos.iter().enumerate() {
         let ex_op = ex.opacity_at(s.player_time_s, stage_dur);
-        if !ex.visible_at(s.player_time_s) || ex_op <= 0.01 {
+        if !ex.visible_at(s.player_time_s) || ex_op <= 0.0 {
             continue;
         }
         let ex_path = ex.logo_path.trim();
         let px_pair: Option<(&rune::Pixels, f32)> = s
             .extra_logo_pixels
             .get(ex_path)
-            .map(|(px, asp)| (px, *asp))
+            .map(|(px, asp, _)| (px, *asp))
             .or_else(|| {
                 if ex_path == s.settings.logo.logo_path.trim() {
                     s.logo_pixels.as_ref().map(|px| (px, s.logo_aspect))
@@ -1065,33 +1054,26 @@ pub(super) fn wysiwyg_stage_sized(
                 }
             });
         if let Some((pixels, asp)) = px_pair {
-            let (x, y, w, h) = ex.resolve_rect(vw, vh, asp);
-            let mut layer = el().key(format!("{key_prefix}-extra-logo-{ei}")).pin_frac(
-                Some((x as f32 / vw_f).clamp(0.0, 0.985)),
-                Some((y as f32 / vh_f).clamp(0.0, 0.985)),
-                Some((1.0 - (x + w as i32) as f32 / vw_f).clamp(0.0, 0.985)),
-                Some((1.0 - (y + h as i32) as f32 / vh_f).clamp(0.0, 0.985)),
-            );
-            if let Some((r, g, b)) = ex.resolved_backing_rgb() {
-                layer = layer
-                    .layer_opacity(ex.fade_multiplier_at(s.player_time_s, stage_dur))
-                    .fill(ui::rgb(r, g, b))
-                    .rotate(ex.rotation_deg.to_radians())
-                    .child(
-                        el().w_full()
-                            .h_full()
-                            .layer_opacity(ex.base_opacity())
-                            .pixels_fit(pixels, SurfaceFit::Fill),
-                    );
-            } else {
-                layer = layer.child(
-                    el().w_full()
-                        .h_full()
-                        .layer_opacity(ex_op.clamp(0.05, 1.0))
-                        .rotate(ex.rotation_deg.to_radians())
-                        .pixels_fit(pixels, SurfaceFit::Fill),
-                );
+            let ex_fade = ex.fade_multiplier_at(s.player_time_s, stage_dur);
+            if let Some(plate) = logo_preview::backing_plate_el(
+                format!("{key_prefix}-extra-logo-{ei}-plate"),
+                ex,
+                vw,
+                vh,
+                asp,
+                ex_fade,
+            ) {
+                frame = frame.child(plate);
             }
+            let layer = logo_preview::logo_image_el(
+                format!("{key_prefix}-extra-logo-{ei}"),
+                ex,
+                vw,
+                vh,
+                asp,
+                pixels,
+                ex_fade,
+            );
             frame = frame.child(layer);
         }
     }

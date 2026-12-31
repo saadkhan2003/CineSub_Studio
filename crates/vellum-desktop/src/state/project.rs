@@ -3,7 +3,7 @@ use super::types::{
     read_newer_draft, read_project, save_recovery_session, scan_recent_projects, toggle_html_wrap,
     video_draft_file_path, video_project_file_path,
 };
-use super::{ExportPreviewMode, JobStatus, State, StudioViewMode, load_pixels_from_path};
+use super::{ExportPreviewMode, JobStatus, State, StudioViewMode, load_logo_pixels_from_path};
 use crate::settings::{AccentColor, AppSettings, ThemeMode};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -334,6 +334,7 @@ impl State {
             .replace_text(self.settings.update_manifest_url.clone());
         self.sync_ass_inputs_from_settings();
         self.sync_logo_inputs_from_settings();
+        self.sync_plate_color();
     }
 
     /// Restores the project and settings values used by the navigation guard.
@@ -533,8 +534,11 @@ impl State {
         };
         self.reset_workspace(path);
         let has_saved_project = saved.is_some();
-        if let Some(project) = saved {
+        if let Some(mut project) = saved {
             self.restore_project_content(project.clone());
+            // Measured logo metadata may be absent or stale in older project files.
+            project.logo.logo_visible_bounds = self.settings.logo.logo_visible_bounds;
+            project.extra_logos.clone_from(&self.settings.extra_logos);
             self.saved_project_snapshot = Some(project);
             self.project_saved_permanently = true;
         } else {
@@ -546,6 +550,7 @@ impl State {
                 }
             }
             self.sync_logo_inputs_from_settings();
+            self.sync_plate_color();
             self.cache_all_extra_logo_pixels();
             self.reload_series_memory();
             self.sync_ass_inputs_from_settings();
@@ -628,6 +633,7 @@ impl State {
         self.logo_aspect = 1.0;
         self.settings.logo = LogoOverlayConfig::default();
         self.settings.extra_logos.clear();
+        self.select_plate_logo(None);
         self.settings.blur_masks.clear();
         self.settings.ass_style = AppSettings::default_subtitle_style(self.settings.target_lang);
         self.settings.burn_track_mode = BurnTrackMode::OriginalOnly;
@@ -657,11 +663,12 @@ impl State {
         self.last_rendered_video = proj.rendered_mp4.map(PathBuf::from);
         self.logo_pixels = None;
         self.logo_aspect = 1.0;
-        if let Some((px, aspect)) =
-            load_pixels_from_path(Path::new(&self.settings.logo.logo_path), 256)
+        if let Some((px, aspect, bounds)) =
+            load_logo_pixels_from_path(Path::new(&self.settings.logo.logo_path), 256)
         {
             self.logo_pixels = Some(px);
             self.logo_aspect = aspect;
+            self.settings.logo.logo_visible_bounds = bounds;
         }
         if let Some(first) = self.segments.first().map(|s| s.index) {
             self.select_cue(first);
@@ -672,6 +679,7 @@ impl State {
             self.actor_editor.replace_text("");
         }
         self.sync_logo_inputs_from_settings();
+        self.sync_plate_color();
         self.sync_ass_inputs_from_settings();
         self.cache_all_extra_logo_pixels();
         self.reload_series_memory();
@@ -1396,6 +1404,37 @@ mod tests {
     use super::*;
     use crate::state::NavPage;
     use rune::{Env, Runtime};
+
+    #[test]
+    fn project_round_trips_primary_and_secondary_plate_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project.json");
+        let mut state = State::new();
+        state.settings.logo = LogoOverlayConfig {
+            backing_enabled: true,
+            backing_auto_fit: Some(false),
+            backing_width_pct: 140.0,
+            backing_height_pct: 125.0,
+            backing_offset_x_pct: 2.5,
+            backing_offset_y_pct: -1.5,
+            backing_padding_pct: 15.0,
+            backing_radius_pct: 20.0,
+            ..LogoOverlayConfig::default()
+        };
+        let mut extra = state.settings.logo.clone();
+        extra.backing_follow_logo = false;
+        extra.backing_offset_x_pct = 20.0;
+        extra.backing_opacity_pct = 70;
+        extra.backing_rotation_deg = 9.0;
+        state.settings.extra_logos = vec![extra];
+        let before = state.project_snapshot();
+
+        write_project(&path, &before).unwrap();
+        let mut reopened = State::new();
+        reopened.restore_project_content(read_project(&path).unwrap());
+        assert_eq!(reopened.settings.logo, before.logo);
+        assert_eq!(reopened.settings.extra_logos, before.extra_logos);
+    }
 
     #[test]
     fn sidebar_prompts_only_while_project_or_settings_differ() {

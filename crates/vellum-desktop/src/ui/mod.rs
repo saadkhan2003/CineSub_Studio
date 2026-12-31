@@ -9,6 +9,7 @@ pub mod icons;
 mod inspector;
 mod job_feedback;
 mod launcher;
+pub(crate) mod logo_preview;
 mod monitor;
 mod multilang_card;
 mod notifications;

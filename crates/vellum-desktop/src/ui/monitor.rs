@@ -2,7 +2,8 @@ use super::icons::Icon;
 use super::shell::truncate_middle;
 use super::studio_layouts::MonitorSizing;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
-use crate::state::{State, StudioDockTab};
+use crate::state::{OverlayCanvasAction, OverlayCanvasDrag, State, StudioDockTab};
+use crate::ui::logo_preview;
 use crate::ui_pages::{SubtitleOverlayCfg, subtitle_overlay};
 use rune::{Color, Cursor, Drag, El, Phase, SurfaceFit, Tx, col, el, row, text};
 use vellum_core::subtitle::{BurnTrackMode, format_short_ts};
@@ -323,74 +324,68 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
 
     // Live Logo Watermark rendered directly inside video_frame.
 
+    let mon_unit = if side_by_side {
+        0.24 * p.scale
+    } else {
+        0.19 * p.scale
+    };
     // 1:1 Pixel-Exact Free-Drag Logo Overlay INSIDE video_frame (never in black pillarbox!)
     let primary_logo_op = s.settings.logo.opacity_at(s.player_time_s, dur_s);
     if s.settings.logo.enabled
         && s.settings.logo.visible_at(s.player_time_s)
-        && primary_logo_op > 0.01
+        && primary_logo_op > 0.0
     {
         if let Some(ref lpx) = s.logo_pixels {
-            let (lx, ly, lw, lh) = s.settings.logo.resolve_rect(vw, vh, s.logo_aspect);
-            let left_f = (lx as f32 / vw_f).clamp(0.0, 0.98);
-            let top_f = (ly as f32 / vh_f).clamp(0.0, 0.98);
-            let right_inset = (1.0 - ((lx + lw as i32) as f32 / vw_f)).clamp(0.0, 0.98);
-            let bottom_inset = (1.0 - ((ly + lh as i32) as f32 / vh_f)).clamp(0.0, 0.98);
-            let alpha = s.settings.logo.base_opacity();
-            let logo_fade = s.settings.logo.fade_multiplier_at(s.player_time_s, dur_s);
-            let rot_rad = s.settings.logo.rotation_deg.to_radians();
-            let style_open = s.studio_dock == StudioDockTab::Style;
-
-            let backing = s
-                .settings
-                .logo
-                .resolved_backing_rgb()
-                .map(|(r, g, b)| ui::rgb(r, g, b));
-            let mut logo_el = el()
-                .key("stage-logo-overlay")
-                .pin_frac(
-                    Some(left_f),
-                    Some(top_f),
-                    Some(right_inset),
-                    Some(bottom_inset),
-                )
-                .cursor(Cursor::Grab)
-                .rotate(rot_rad);
-            if let Some(color) = backing {
-                logo_el = logo_el.layer_opacity(logo_fade).fill(color).child(
-                    el().w_full()
-                        .h_full()
-                        .layer_opacity(alpha)
-                        .pixels_fit(lpx, SurfaceFit::Fill),
-                );
-            } else {
-                logo_el = logo_el
-                    .layer_opacity(primary_logo_op)
-                    .pixels_fit(lpx, SurfaceFit::Fill);
+            let rect = s.settings.logo.resolve_rect(vw, vh, s.logo_aspect);
+            let primary_fade = s.settings.logo.fade_multiplier_at(s.player_time_s, dur_s);
+            if let Some(plate) = logo_preview::backing_plate_el(
+                "stage-logo-plate",
+                &s.settings.logo,
+                vw,
+                vh,
+                s.logo_aspect,
+                primary_fade,
+            ) {
+                video_frame = video_frame.child(plate);
             }
+            let style_open = s.studio_dock == StudioDockTab::Style;
+            let mut logo_el = logo_preview::logo_image_el(
+                "stage-logo-overlay",
+                &s.settings.logo,
+                vw,
+                vh,
+                s.logo_aspect,
+                lpx,
+                primary_fade,
+            )
+            .cursor(Cursor::Grab);
             logo_el =
                 logo_el.on_drag(
                     move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
                         Phase::Down => {
-                            let (cx, cy, _, _) = s.settings.logo.resolve_rect(
-                                s.video_size.0,
-                                s.video_size.1,
-                                s.logo_aspect,
-                            );
-                            d.data_xy = [cx as f32, cy as f32];
+                            s.overlay_canvas_drag = Some(OverlayCanvasDrag::Logo {
+                                original: s.settings.logo.clone(),
+                                rect,
+                                action: OverlayCanvasAction::Move,
+                                box_points: [d.w.max(1.0), d.h.max(1.0)],
+                                start: [d.start_x, d.start_y],
+                            });
                         }
-                        Phase::Move => {
-                            if !d.cancelled {
-                                let px_per_pt = (lw as f32) / d.w.max(1.0);
-                                let nx = (d.data_xy[0] + d.dx * px_per_pt).round() as i32;
-                                let ny = (d.data_xy[1] + d.dy * px_per_pt).round() as i32;
-                                s.move_logo_to_video_px(nx, ny);
-                            }
+                        Phase::Move if !d.cancelled() => {
+                            let Some(OverlayCanvasDrag::Logo {
+                                rect: (x, y, w, h),
+                                box_points,
+                                ..
+                            }) = s.overlay_canvas_drag.as_ref()
+                            else {
+                                return;
+                            };
+                            let dx = (d.dx * *w as f32 / box_points[0]).round() as i32;
+                            let dy = (d.dy * *h as f32 / box_points[1]).round() as i32;
+                            s.move_logo_to_video_px(*x + dx, *y + dy);
                         }
-                        Phase::Up => {
-                            if !d.cancelled {
-                                s.mark_project_unsaved();
-                            }
-                        }
+                        Phase::Up => s.finish_logo_canvas_edit(d.cancelled()),
+                        Phase::Move => {}
                     },
                 );
 
@@ -405,14 +400,14 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
     // Secondary / Extra Watermark Layers rendered live inside Studio Monitor!
     for (ei, ex) in s.settings.extra_logos.iter().enumerate() {
         let ex_op = ex.opacity_at(s.player_time_s, dur_s);
-        if !ex.visible_at(s.player_time_s) || ex_op <= 0.01 {
+        if !ex.visible_at(s.player_time_s) || ex_op <= 0.0 {
             continue;
         }
         let ex_path = ex.logo_path.trim();
         let px_pair: Option<(&rune::Pixels, f32)> = s
             .extra_logo_pixels
             .get(ex_path)
-            .map(|(px, asp)| (px, *asp))
+            .map(|(px, asp, _)| (px, *asp))
             .or_else(|| {
                 if ex_path == s.settings.logo.logo_path.trim() {
                     s.logo_pixels.as_ref().map(|px| (px, s.logo_aspect))
@@ -421,44 +416,32 @@ pub(super) fn studio_monitor_pane(s: &State, p: &Palette, sizing: MonitorSizing)
                 }
             });
         if let Some((lpx, asp)) = px_pair {
-            let (lx, ly, lw, lh) = ex.resolve_rect(vw, vh, asp);
-            let mut layer = el().key(format!("stage-extra-logo-{ei}")).pin_frac(
-                Some((lx as f32 / vw_f).clamp(0.0, 0.985)),
-                Some((ly as f32 / vh_f).clamp(0.0, 0.985)),
-                Some((1.0 - ((lx + lw as i32) as f32 / vw_f)).clamp(0.0, 0.985)),
-                Some((1.0 - ((ly + lh as i32) as f32 / vh_f)).clamp(0.0, 0.985)),
-            );
-            if let Some((r, g, b)) = ex.resolved_backing_rgb() {
-                layer = layer
-                    .layer_opacity(ex.fade_multiplier_at(s.player_time_s, dur_s))
-                    .fill(ui::rgb(r, g, b))
-                    .rotate(ex.rotation_deg.to_radians())
-                    .child(
-                        el().w_full()
-                            .h_full()
-                            .layer_opacity(ex.base_opacity())
-                            .pixels_fit(lpx, SurfaceFit::Fill),
-                    );
-            } else {
-                layer = layer.child(
-                    el().w_full()
-                        .h_full()
-                        .layer_opacity(ex_op.clamp(0.05, 1.0))
-                        .rotate(ex.rotation_deg.to_radians())
-                        .pixels_fit(lpx, SurfaceFit::Fill),
-                );
+            let ex_fade = ex.fade_multiplier_at(s.player_time_s, dur_s);
+            if let Some(plate) = logo_preview::backing_plate_el(
+                format!("stage-extra-logo-{ei}-plate"),
+                ex,
+                vw,
+                vh,
+                asp,
+                ex_fade,
+            ) {
+                video_frame = video_frame.child(plate);
             }
+            let layer = logo_preview::logo_image_el(
+                format!("stage-extra-logo-{ei}"),
+                ex,
+                vw,
+                vh,
+                asp,
+                lpx,
+                ex_fade,
+            );
             video_frame = video_frame.child(layer);
         }
     }
 
     // Live 9-Point ASSA Subtitle Preview Overlay INSIDE video_frame — shared renderer with
     // exact .ASS parity (style, effects, real cue text & live editor text; no dummy samples).
-    let mon_unit = if side_by_side {
-        0.24 * p.scale
-    } else {
-        0.19 * p.scale
-    };
     let sub_overlay = subtitle_overlay(
         s,
         &SubtitleOverlayCfg {

@@ -2,9 +2,7 @@ use super::controls::{kv_line, visual_number_control};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::State;
 use rune::{El, col, el, row, text, text_input};
-use vellum_core::edit::{
-    LOGO_BACKING_CHARCOAL, LOGO_BACKING_CRIMSON, LogoPlacementMode, LogoPosition, LogoSizeMode,
-};
+use vellum_core::edit::{LogoPlacementMode, LogoPosition, LogoSizeMode};
 
 // ─── Style Sub-Tab 1: Pixel-Exact & Flexible Logo / Watermark Studio ─────────
 
@@ -411,6 +409,8 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             &format!("{rx},{ry}px · {rw}×{rh} on {vw}×{vh}"),
         ))
         .child(el().py(2.0).child(ui::separator(p)))
+        .child(super::plate_panel::plate_panel(s, p))
+        .child(el().py(2.0).child(ui::separator(p)))
         .child(ui::inspector_header(p, "POSITION MODE", None))
         .child(mode_row)
         .child(placement_controls)
@@ -462,78 +462,6 @@ pub(crate) fn style_logo_tab(s: &State, p: &Palette) -> El {
             ),
         ))
         .child(size_controls)
-        .child(el().py(2.0).child(ui::separator(p)))
-        .child(ui::inspector_header(
-            p,
-            "OPAQUE BACKING PLATE",
-            Some(
-                ui::switch_pill(p, "lg-sw-backing", s.settings.logo.backing_enabled).on_press(
-                    |s: &mut State| {
-                        s.settings.logo.backing_enabled = !s.settings.logo.backing_enabled;
-                        s.settings_dirty = true;
-                    },
-                ),
-            ),
-        ))
-        .child(ui::inspector_row(
-            p,
-            "lg-backing-color",
-            "Plate Color",
-            "Solid plate fills the logo box to cover an existing watermark",
-            row()
-                .gap(4.0)
-                .child(
-                    ui::button_sm(
-                        p,
-                        "lg-backing-charcoal",
-                        "Charcoal",
-                        if s.settings.logo.backing_enabled
-                            && s.settings
-                                .logo
-                                .backing_color_hex
-                                .trim()
-                                .eq_ignore_ascii_case(LOGO_BACKING_CHARCOAL)
-                        {
-                            BtnVariant::AccentSoft
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .on_press(|s: &mut State| {
-                        s.settings.logo.backing_color_hex = LOGO_BACKING_CHARCOAL.to_string();
-                        s.settings.logo.backing_enabled = true;
-                        s.settings_dirty = true;
-                    }),
-                )
-                .child(
-                    ui::button_sm(
-                        p,
-                        "lg-backing-crimson",
-                        "Crimson",
-                        if s.settings.logo.backing_enabled
-                            && s.settings
-                                .logo
-                                .backing_color_hex
-                                .trim()
-                                .eq_ignore_ascii_case(LOGO_BACKING_CRIMSON)
-                        {
-                            BtnVariant::AccentSoft
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .on_press(|s: &mut State| {
-                        s.settings.logo.backing_color_hex = LOGO_BACKING_CRIMSON.to_string();
-                        s.settings.logo.backing_enabled = true;
-                        s.settings_dirty = true;
-                    }),
-                ),
-        ))
-        .child(
-            text("Plate stays opaque while the logo keeps its opacity; both fade together.")
-                .font(p.font_micro())
-                .color(p.fg_muted),
-        )
         .child(el().py(2.0).child(ui::separator(p)))
         .child(ui::inspector_header(p, "OPACITY, ROTATION & TIMING", None))
         .child(ui::inspector_row(

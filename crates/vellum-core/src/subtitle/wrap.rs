@@ -4,6 +4,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub const DEFAULT_MAX_WORDS_PER_LINE: usize = 7;
 pub const DEFAULT_MAX_WORDS_PER_CUE: usize = 14;
 
+/// ASS Auto can keep a line just over the character target if its shaped glyphs fit.
+pub const ASS_LINE_CHAR_TOLERANCE: usize = 4;
+
 static ACTIVE_MAX_WORDS_PER_LINE: AtomicUsize = AtomicUsize::new(DEFAULT_MAX_WORDS_PER_LINE);
 
 /// Updates the active max-words-per-line used by all subtitle exporters (`.SRT`, `.ASS`,
@@ -333,6 +336,42 @@ fn wrap_single_paragraph(text: &str, max_chars: usize, max_words: usize) -> Stri
 mod wrap_tests {
     use super::*;
     use crate::subtitle::{AssStyleConfig, BurnTrackMode, ass_writer::build_ass_script};
+
+    #[test]
+    fn ass_auto_keeps_a_fitting_cue_slightly_over_the_character_target() {
+        let short = "Welcome, everyone! Consider yourselves home.";
+        let long = "Welcome, everyone! Consider yourselves officially home.";
+        assert_eq!(short.chars().count(), 44);
+        let cue = TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 2000,
+            text: long.to_string(),
+            translation: Some(short.to_string()),
+            actor: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            words: Vec::new(),
+        };
+        let style = AssStyleConfig {
+            font_size: 52,
+            font_name: "DejaVu Sans".to_string(),
+            effect: crate::subtitle::AssEffect::None,
+            ..AssStyleConfig::default()
+        };
+        for (track, should_wrap) in [
+            (BurnTrackMode::TranslatedOnly, false),
+            (BurnTrackMode::OriginalOnly, true),
+        ] {
+            let script = build_ass_script(std::slice::from_ref(&cue), track, 42, &style).unwrap();
+            let ass = String::from_utf8(script).unwrap();
+            let dialogue = ass
+                .lines()
+                .find(|line| line.starts_with("Dialogue:"))
+                .unwrap();
+            assert_eq!(dialogue.contains(r"\N"), should_wrap, "{dialogue}");
+        }
+    }
 
     #[test]
     fn one_line_disables_wrapping_for_both_styled_tracks() {

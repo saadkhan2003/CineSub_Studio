@@ -600,7 +600,11 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
                 .collect::<Vec<_>>()
                 .join(" ")
         } else {
-            vellum_core::subtitle::wrap_subtitle_words(raw, chars, max_words)
+            vellum_core::subtitle::wrap_subtitle_words(
+                raw,
+                chars + vellum_core::subtitle::ASS_LINE_CHAR_TOLERANCE,
+                max_words,
+            )
         }
     };
     let main_wrapped = format_line(&main_line_raw, wrap_c);

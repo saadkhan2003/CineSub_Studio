@@ -1,8 +1,8 @@
 use super::ass_render;
 use super::parsers::strip_ass_tags;
 use super::{
-    AssBorderStyle, AssEffect, AssStyleConfig, AssTextTransform, BurnTrackMode, TranscriptSegment,
-    active_max_words_per_line, ass_limits, format_ass_ts,
+    ASS_LINE_CHAR_TOLERANCE, AssBorderStyle, AssEffect, AssStyleConfig, AssTextTransform,
+    BurnTrackMode, TranscriptSegment, active_max_words_per_line, ass_limits, format_ass_ts,
 };
 use anyhow::{Context, Result};
 use std::io::Write;
@@ -444,7 +444,9 @@ fn ass_event_text(
             words[i..].join(" ")
         ))
     });
-    if (total > max_chars || words.len() > max_words)
+    // Let the libass width probe decide close calls. Longer lines still wrap at
+    // the user's reading targets even when a small font could fit them onscreen.
+    if (total > max_chars + ASS_LINE_CHAR_TOLERANCE || words.len() > max_words)
         && let Some(two_lines) = balanced
     {
         (two_lines, None)

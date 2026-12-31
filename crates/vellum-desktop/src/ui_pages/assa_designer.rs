@@ -968,7 +968,7 @@ pub fn page_assa_designer(s: &State, p: &Palette) -> El {
                                     .child(visual_number_control(s, p, "as-wpl", ("Words per Line", "w"), s.settings.max_words_per_line as f64, vellum_core::subtitle::DEFAULT_MAX_WORDS_PER_LINE as f64, 3.0..=20.0, 1.0, |s, value| s.set_max_words_per_line(value as usize))))
                                 .child(col().gap(2.0).grow(1.0)
                                     .child(text("Chars / Line").font(p.font_micro()).color(p.fg_muted))
-                                    .child(visual_number_control(s, p, "as-cpl", ("Characters per Line", "ch"), s.settings.max_wrap_chars as f64, 42.0, 24.0..=84.0, 2.0, |s, value| s.set_max_wrap_chars(value as usize)))),
+                                    .child(visual_number_control(s, p, "as-cpl", ("Target Characters per Line", "ch"), s.settings.max_wrap_chars as f64, 42.0, 24.0..=84.0, 2.0, |s, value| s.set_max_wrap_chars(value as usize)))),
                         )
                         .child(ui::inspector_row(
                             p,

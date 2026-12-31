@@ -431,9 +431,14 @@ where
         merged_extra.as_deref(),
     )?;
 
-    on_event(ProgressEvent::Stage(
-        "Loading Whisper Large-v3-Turbo on Vulkan GPU...".to_string(),
-    ));
+    let model_file = req.whisper_model.file_name().unwrap_or_default();
+    let filename = model_file.to_string_lossy();
+    let model = downloads::DownloadableId::active_whisper_id(&filename)
+        .map(downloads::DownloadableId::whisper_short_label)
+        .unwrap_or(&filename);
+    on_event(ProgressEvent::Stage(format!(
+        "Loading Whisper · {model}..."
+    )));
 
     let cfg = TranscribeConfig {
         model_path: &req.whisper_model,

@@ -42,8 +42,22 @@ impl WorkspaceAction {
 
 impl State {
     pub fn open_page(&mut self, target: NavPage) {
+        if self.extracting_local_audio && self.page != target {
+            self.toast = Some("Wait for audio extraction to finish.".into());
+            return;
+        }
         if self.page != target {
-            self.request_workspace_action(WorkspaceAction::Page(target));
+            let target = if target == NavPage::Studio
+                && self.input_path.text.trim().is_empty()
+                && self.local_media_choice.is_none()
+            {
+                NavPage::Dashboard
+            } else {
+                target
+            };
+            if self.page != target {
+                self.request_workspace_action(WorkspaceAction::Page(target));
+            }
         }
     }
 
@@ -100,13 +114,13 @@ impl State {
     }
 
     fn run_workspace_action(&mut self, action: WorkspaceAction) -> bool {
+        if action.replaces_content() {
+            self.local_media_choice = None;
+            self.local_media_error = None;
+        }
         match action {
             WorkspaceAction::Page(page) => self.navigate_to_page(page),
-            WorkspaceAction::OpenMedia(path) => {
-                if self.open_media_workspace(&path, false) {
-                    self.navigate_to_page(NavPage::Studio);
-                }
-            }
+            WorkspaceAction::OpenMedia(path) => self.select_local_media(path),
             WorkspaceAction::OpenSubtitles(path) => {
                 if self.load_existing_srt(&path) {
                     self.navigate_to_page(NavPage::Studio);
@@ -122,24 +136,14 @@ impl State {
                 self.navigate_to_page(NavPage::BatchQueue);
             }
             WorkspaceAction::OpenDownload(path) => {
-                if self.open_media_workspace(&path, false) {
-                    if self.synopsis_input.text.trim().is_empty() {
-                        if let Some(desc) =
-                            vellum_core::entity_grounding::extract_media_metadata_hint(&path)
-                        {
-                            self.synopsis_input.replace_text(desc);
-                        }
-                    }
-                    self.navigate_to_page(NavPage::Studio);
+                if self.enter_imported_project(&path, true) {
                     let name = path
                         .file_name()
                         .unwrap_or(path.as_os_str())
                         .to_string_lossy();
-                    let summary = format!("Downloaded & opened {name}");
                     self.status = JobStatus::Done {
-                        summary: summary.clone(),
+                        summary: format!("Downloaded and opened {name}"),
                     };
-                    self.toast = Some(summary);
                 }
             }
             WorkspaceAction::RecoverDraft(path) => {
@@ -157,6 +161,11 @@ impl State {
     }
 
     fn navigate_to_page(&mut self, target: NavPage) {
+        if target == NavPage::Dashboard
+            && let Some(player) = &self.player
+        {
+            player.pause();
+        }
         self.page = target;
         if target == NavPage::Translator
             && self.discovered_models.is_empty()

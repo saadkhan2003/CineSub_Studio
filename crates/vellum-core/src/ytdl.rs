@@ -5,6 +5,8 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::Duration;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UrlQuality {
@@ -19,9 +21,9 @@ impl UrlQuality {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Best1080p => "1080p MP4",
-            Self::Hd720p => "720p MP4",
-            Self::AudioOnly => "Audio Only",
+            Self::Best1080p => "Video with audio · 1080p",
+            Self::Hd720p => "Video with audio · 720p",
+            Self::AudioOnly => "Audio only",
         }
     }
 }
@@ -146,11 +148,18 @@ where
         "--newline",
         "--progress",
         "--no-playlist",
-        "--no-warnings",
+        "--no-simulate",
+        "--socket-timeout",
+        "20",
         "--write-description",
         "--print",
-        "after_move:filepath",
+        "after_move:VELLUM_FILE:%(filepath)s",
     ]);
+
+    let ffmpeg = crate::downloads::resolve_ffmpeg_bin();
+    if ffmpeg.is_file() {
+        cmd.arg("--ffmpeg-location").arg(ffmpeg);
+    }
 
     if let Some((rt_name, rt_path)) = detect_js_runtime() {
         cmd.args([
@@ -182,14 +191,16 @@ where
             ]);
         }
         UrlQuality::AudioOnly => {
-            cmd.args(["-x", "--audio-format", "m4a"]);
+            cmd.args(["-f", "bestaudio/best", "-x", "--audio-format", "m4a"]);
         }
     }
 
     let out_tmpl = output_dir.join("%(title).110B [%(id)s].%(ext)s");
     cmd.arg("-o")
         .arg(&out_tmpl)
+        .arg("--")
         .arg(trimmed)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
@@ -213,50 +224,174 @@ where
         err_buf
     });
 
-    let reader = BufReader::new(stdout);
-    let mut final_path: Option<PathBuf> = None;
-    let mut cancelled = false;
-    for line in reader.lines().map_while(Result::ok) {
-        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-            let _ = child.kill();
-            cancelled = true;
-            break;
+    let (sender, lines) = mpsc::sync_channel(64);
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if sender.send(line).is_err() {
+                break;
+            }
         }
-        if let Some(prog) = parse_ytdlp_progress_line(&line) {
-            on_progress(prog);
+    });
+    let mut final_path = None;
+    let mut stdout_closed = false;
+    let status = loop {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("URL download cancelled.");
+        }
+        if stdout_closed {
+            if let Some(status) = child.try_wait().context("Failed to wait on yt-dlp")? {
+                break status;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        }
+        let line = match lines.recv_timeout(Duration::from_millis(100)) {
+            Ok(line) => line,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                stdout_closed = true;
+                continue;
+            }
+        };
+        if let Some(file) = line.strip_prefix("VELLUM_FILE:") {
+            final_path = Some(PathBuf::from(file.trim_end()));
+        } else if let Some(progress) = parse_ytdlp_progress_line(&line) {
+            on_progress(progress);
         } else if line.contains("[Merger]") || line.contains("[ExtractAudio]") {
             on_progress(UrlDownloadProgress {
                 percent: 0.96,
-                detail: "Merging audio & video streams...".to_string(),
+                detail: if quality == UrlQuality::AudioOnly {
+                    "Preparing audio…".into()
+                } else {
+                    "Merging video and audio…".into()
+                },
             });
-        } else {
-            let candidate = PathBuf::from(line.trim());
-            if candidate.is_file() {
-                final_path = Some(candidate);
-            }
         }
-    }
-
-    let status = child.wait().context("Failed to wait on yt-dlp")?;
+    };
     let err_text = stderr_handle.join().unwrap_or_default();
-    if cancelled {
-        bail!("URL download cancelled.");
-    }
     if !status.success() {
         let tail = err_text
             .lines()
             .rev()
             .find(|l| !l.trim().is_empty())
             .unwrap_or("yt-dlp failed");
-        bail!("URL download failed: {tail}");
+        let hint = if tail.contains("ffmpeg") || tail.contains("ffprobe") {
+            " Check FFmpeg and FFprobe in Downloads & Setup."
+        } else if tail.contains("Sign in") || tail.contains("sign in") {
+            " Open the link in your browser to check whether you have access."
+        } else if tail.contains("format") || tail.contains("challenge") {
+            " Check your yt-dlp and JavaScript runtime versions, then retry."
+        } else {
+            ""
+        };
+        bail!("Import failed: {tail}{hint}");
     }
-    let path = final_path.context("yt-dlp finished but did not report output file path")?;
+    let path = final_path.filter(|path| path.is_file()).context(
+        "yt-dlp finished but did not report an existing output file. Update yt-dlp and retry.",
+    )?;
     Ok(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires local FFmpeg and yt-dlp"]
+    fn imports_audio_and_video_from_local_media_url() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("synthetic.mp4");
+        let output = Command::new(crate::downloads::resolve_ffmpeg_bin())
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=s=64x64:d=1",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=48000:cl=stereo",
+                "-shortest",
+                "-c:v",
+                "mpeg4",
+                "-c:a",
+                "aac",
+            ])
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let bytes = std::fs::read(&source).unwrap();
+
+        let extracted = crate::audio::extract_project_audio(&source, &dir.path().join("extracted"))
+            .expect("extract audio from local video");
+        assert!(std::fs::read(extracted).unwrap().starts_with(b"fLaC"));
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let url = format!("http://{address}/synthetic.mp4");
+        let server = std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                let mut head = Vec::new();
+                for byte in BufReader::new(&mut stream).bytes().map_while(Result::ok) {
+                    head.push(byte);
+                    if head.ends_with(b"\r\n\r\n") || head.len() >= 8192 {
+                        break;
+                    }
+                }
+                if head.is_empty() {
+                    break;
+                }
+                let response = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    bytes.len()
+                );
+                if response.is_ok() && head.starts_with(b"GET ") {
+                    let _ = stream.write_all(&bytes);
+                }
+            }
+        });
+        for (quality, extension) in [
+            (UrlQuality::Best1080p, "mp4"),
+            (UrlQuality::AudioOnly, "m4a"),
+        ] {
+            let mut updates = Vec::new();
+            let result = download_media_from_url_with_progress(
+                &url,
+                &dir.path().join(extension),
+                quality,
+                false,
+                None,
+                |update| updates.push(update),
+            )
+            .unwrap();
+            assert_eq!(
+                result.extension().and_then(|ext| ext.to_str()),
+                Some(extension)
+            );
+            assert!(updates.len() > 1);
+        }
+        drop(std::net::TcpStream::connect(address).unwrap());
+        server.join().unwrap();
+        assert!(source.is_file());
+    }
 
     #[test]
     fn test_parse_ytdlp_progress_line() {

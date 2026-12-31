@@ -6,6 +6,7 @@ mod edit_tools;
 mod global_ops;
 mod glossary_ops;
 mod jobs;
+mod media_import;
 mod media_ops;
 mod overlays;
 mod playback;
@@ -282,6 +283,10 @@ pub struct State {
     pub url_quality: UrlQuality,
     pub url_use_firefox_cookies: bool,
     pub url_downloading: bool,
+    pub url_import_error: Option<String>,
+    pub local_media_choice: Option<PathBuf>,
+    pub local_media_error: Option<String>,
+    pub extracting_local_audio: bool,
     pub url_cancel: Option<Arc<AtomicBool>>,
     pub shortcut_capturing_action: Option<String>,
 
@@ -546,7 +551,7 @@ impl State {
 
         let recent_projects = scan_recent_projects();
         let mut recent_thumbs = std::collections::HashMap::new();
-        for rp in &recent_projects {
+        for rp in recent_projects.iter().take(24) {
             let tp = video_thumb_file_path(&rp.media_path);
             if tp.is_file() {
                 if let Some((px, _)) = load_pixels_from_path(&tp, 160) {
@@ -567,7 +572,7 @@ impl State {
             saved_settings: settings.clone(),
             settings,
             settings_dirty: false,
-            page: NavPage::Studio,
+            page: NavPage::Dashboard,
             studio_dock: StudioDockTab::Cue,
             tools_sub_tab: ToolsSubTab::Edit,
             style_sub_tab: StyleSubTab::Logo,
@@ -710,8 +715,12 @@ impl State {
             last_autosave_label: None,
             url_input: TextEdit::default(),
             url_quality: UrlQuality::Best1080p,
-            url_use_firefox_cookies: true,
+            url_use_firefox_cookies: false,
             url_downloading: false,
+            url_import_error: None,
+            local_media_choice: None,
+            local_media_error: None,
+            extracting_local_audio: false,
             url_cancel: None,
             shortcut_capturing_action: None,
             discovered_models: Vec::new(),

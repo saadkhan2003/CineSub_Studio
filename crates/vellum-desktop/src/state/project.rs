@@ -197,7 +197,7 @@ impl State {
             if Some(draft.revision) != self.active_draft_revision {
                 self.recovery_prompt = Some(recovery_summary(media.to_path_buf(), &draft));
                 return Err(
-                    "A newer recovery draft exists. Restore or discard it from Dashboard first."
+                    "A newer recovery draft exists. Restore or discard it from Projects first."
                         .into(),
                 );
             }
@@ -205,7 +205,7 @@ impl State {
         Ok(())
     }
 
-    fn save_project_permanently(&mut self) -> Result<bool, String> {
+    pub(super) fn save_project_permanently(&mut self) -> Result<bool, String> {
         if self.input_path.text.trim().is_empty() {
             if !self.segments.is_empty() || !self.episode_notes.text.is_empty() {
                 return Err("Open a media or subtitle file before saving a project.".into());
@@ -562,6 +562,7 @@ impl State {
         let all_recent: Vec<PathBuf> = self
             .recent_projects
             .iter()
+            .take(24)
             .map(|r| r.media_path.clone())
             .chain(std::iter::once(path.to_path_buf()))
             .collect();
@@ -586,7 +587,7 @@ impl State {
         if let Some(draft) = newer_draft {
             self.recovery_prompt = Some(recovery_summary(path.to_path_buf(), &draft));
             self.toast = Some(format!(
-                "A newer draft for {fname} is available in Dashboard."
+                "A newer draft for {fname} is available in Projects."
             ));
         }
         true
@@ -1396,6 +1397,7 @@ mod tests {
     #[test]
     fn sidebar_prompts_only_while_project_or_settings_differ() {
         let mut state = State::new();
+        state.page = NavPage::Studio;
         state.onboarding_open = false;
         state.walkthrough_active = false;
         state.settings.show_sidebar = true;

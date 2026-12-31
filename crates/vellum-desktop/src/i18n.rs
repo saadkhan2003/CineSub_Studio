@@ -76,12 +76,12 @@ pub fn t(locale: UiLocale, key: &'static str) -> &'static str {
         (_, "grp.system") => "SYSTEM",
 
         // Navigation items
-        (UiLocale::Urdu, "nav.dashboard") => "ڈیش بورڈ",
-        (UiLocale::Arabic, "nav.dashboard") => "لوحة التحكم",
-        (UiLocale::Spanish, "nav.dashboard") => "Panel",
-        (UiLocale::Turkish, "nav.dashboard") => "Ana Sayfa",
-        (UiLocale::French, "nav.dashboard") => "Tableau de bord",
-        (_, "nav.dashboard") => "Dashboard",
+        (UiLocale::Urdu, "nav.dashboard") => "پروجیکٹس",
+        (UiLocale::Arabic, "nav.dashboard") => "المشاريع",
+        (UiLocale::Spanish, "nav.dashboard") => "Proyectos",
+        (UiLocale::Turkish, "nav.dashboard") => "Projeler",
+        (UiLocale::French, "nav.dashboard") => "Projets",
+        (_, "nav.dashboard") => "Projects",
 
         (UiLocale::Urdu, "nav.studio") => "اسٹوڈیو",
         (UiLocale::Arabic, "nav.studio") => "الاستوديو",

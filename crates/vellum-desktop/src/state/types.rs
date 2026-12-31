@@ -31,7 +31,7 @@ pub enum NavPage {
 impl NavPage {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Dashboard => "Dashboard",
+            Self::Dashboard => "Projects",
             Self::Studio => "Studio",
             Self::BatchQueue => "Batch Queue",
             Self::AssaDesigner => "ASSA & Logo Designer",
@@ -377,6 +377,7 @@ pub enum BgMessage {
     DownloadCancelled,
     UrlDownloadProgress(UrlDownloadProgress),
     UrlDownloadDone(PathBuf),
+    AudioImportFinished(Result<PathBuf, String>),
     UrlDownloadFailed(String),
     VoiceGenderDone {
         updates: Vec<(usize, String)>,
@@ -609,12 +610,9 @@ pub struct RecentProjectSummary {
     pub series: SeriesPreset,
     pub cues: usize,
     pub translated: usize,
-    pub has_logo: bool,
-    pub qc_pass_pct: u8,
-    pub has_rendered_mp4: bool,
     pub exists_on_disk: bool,
-    pub file_size_mb: u64,
-    /// `true` = explicitly saved by user in Tier 2 (`projects/`); `false` = auto-expiring Tier 3 draft.
+    pub has_newer_draft: bool,
+    /// Saved project or auto-expiring draft.
     pub is_saved_permanently: bool,
 }
 
@@ -637,7 +635,7 @@ fn collect_projects_from_dir(
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_string();
-        if !seen_hashes.insert(stem) {
+        if seen_hashes.contains(&stem) {
             continue;
         }
         let mtime = entry
@@ -668,23 +666,13 @@ fn collect_projects_from_dir(
                     .is_some_and(|t| !t.trim().is_empty())
             })
             .count();
-        let exists_on_disk = mp.exists();
-        let file_size_mb = std::fs::metadata(&mp)
-            .map(|m| m.len() / (1024 * 1024))
-            .unwrap_or(0);
-        let has_rendered_mp4 = proj
-            .rendered_mp4
-            .as_deref()
-            .is_some_and(|rp| !rp.trim().is_empty() && Path::new(rp).exists());
-        let qc_pass_pct = if proj.segments.is_empty() {
-            0
-        } else if proj.qc_pass_pct > 0 {
-            proj.qc_pass_pct
+        let exists_on_disk = mp.is_file();
+        let has_newer_draft = if is_saved_permanently {
+            read_newer_draft(&mp).is_some()
         } else {
-            let rep = vellum_core::edit::analyze_qc(&proj.segments, 42);
-            let clean = proj.segments.len().saturating_sub(rep.cue_issues.len());
-            ((clean * 100) / proj.segments.len().max(1)).min(100) as u8
+            true
         };
+        seen_hashes.insert(stem);
         items.push((
             mtime,
             RecentProjectSummary {
@@ -693,11 +681,8 @@ fn collect_projects_from_dir(
                 series: proj.series,
                 cues: proj.segments.len(),
                 translated,
-                has_logo: proj.logo.enabled && !proj.logo.logo_path.trim().is_empty(),
-                qc_pass_pct,
-                has_rendered_mp4,
                 exists_on_disk,
-                file_size_mb,
+                has_newer_draft,
                 is_saved_permanently,
             },
         ));
@@ -721,7 +706,7 @@ pub(super) fn scan_recent_projects() -> Vec<RecentProjectSummary> {
         &mut items,
     );
     items.sort_by_key(|a| std::cmp::Reverse(a.0));
-    items.into_iter().take(12).map(|(_, s)| s).collect()
+    items.into_iter().map(|(_, s)| s).collect()
 }
 
 pub fn shorten_gpu(name: &str) -> String {

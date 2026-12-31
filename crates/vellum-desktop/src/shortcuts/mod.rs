@@ -291,6 +291,14 @@ pub fn handle_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
 
+    if s.page == NavPage::Studio && s.local_media_choice.is_some() {
+        if ev.key == Key::Escape {
+            s.cancel_local_media_choice();
+            return true;
+        }
+        return false;
+    }
+
     // ── 0. Escape & Modals ───────────────────────────────────────────────────
     if ev.key == Key::Escape {
         if s.shortcut_capturing_action.is_some() {

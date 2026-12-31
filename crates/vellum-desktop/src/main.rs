@@ -228,6 +228,12 @@ fn scene_studio_empty(s: &mut State) {
     s.status = JobStatus::Idle;
 }
 
+fn scene_studio_media_setup(s: &mut State) {
+    scene_studio_empty(s);
+    s.onboarding_open = false;
+    s.local_media_choice = Some(std::path::PathBuf::from("/example/Episode 01.mp4"));
+}
+
 fn scene_studio_stacked(s: &mut State) {
     scene_studio(s);
     s.settings.studio_layout = StudioLayout::Stacked;
@@ -780,6 +786,7 @@ fn main() {
             ("studio_source", scene_studio_source),
             ("studio_processing", scene_studio_processing),
             ("studio_empty", scene_studio_empty),
+            ("studio_media_setup", scene_studio_media_setup),
             ("studio_stacked", scene_studio_stacked),
             ("studio_140", scene_studio_140),
             ("studio_tools", scene_studio_tools),

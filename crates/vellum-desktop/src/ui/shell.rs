@@ -37,6 +37,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let main_content = match s.page {
         NavPage::Dashboard => page_dashboard(s, &p),
+        NavPage::Studio if s.local_media_choice.is_some() => local_media_setup(s, &p),
         NavPage::Studio => page_studio(s, &p, win_size),
         NavPage::BatchQueue => page_batch_queue(s, &p),
         NavPage::AssaDesigner => page_assa_designer(s, &p),
@@ -162,7 +163,101 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 // ─── Top Header ───────────────────────────────────────────────────────────────
 
+fn local_media_setup(s: &State, p: &Palette) -> El {
+    let Some(path) = &s.local_media_choice else {
+        return el();
+    };
+    let name = path
+        .file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy();
+    let busy = s.extracting_local_audio;
+    let mut card = ui::card_padded(p, "studio-media-choice", 22.0)
+        .w_full()
+        .max_w(p.sz(510.0))
+        .gap(14.0)
+        .child(ui::card_header(p, "Set up your project", &name))
+        .child(text("Keep the video for previewing and timing subtitles, or create a lossless audio copy for an audio-only project.")
+            .font(p.font_body()).color(p.fg_secondary).wrap().w_full());
+    if let Some(error) = &s.local_media_error {
+        card = card.child(
+            text(error)
+                .font(p.font_small())
+                .color(p.destructive)
+                .wrap()
+                .w_full(),
+        );
+    }
+    if busy {
+        card = card.child(
+            text("Extracting audio…")
+                .font(p.font_small())
+                .color(p.fg_secondary),
+        );
+    }
+    card = card.child(
+        row()
+            .gap(8.0)
+            .w_full()
+            .center_y()
+            .child(
+                ui::button_sm(
+                    p,
+                    "studio-media-back",
+                    "Back",
+                    if busy {
+                        BtnVariant::Disabled
+                    } else {
+                        BtnVariant::Ghost
+                    },
+                )
+                .on_press(|s: &mut State| s.cancel_local_media_choice()),
+            )
+            .child(spacer())
+            .child(
+                ui::button_sm(
+                    p,
+                    "studio-media-extract",
+                    "Extract Audio Only",
+                    if busy {
+                        BtnVariant::Disabled
+                    } else {
+                        BtnVariant::Outline
+                    },
+                )
+                .on_press(|s: &mut State| s.extract_local_audio()),
+            )
+            .child(
+                ui::button_sm(
+                    p,
+                    "studio-media-original",
+                    "Use Original Video",
+                    if busy {
+                        BtnVariant::Disabled
+                    } else {
+                        BtnVariant::Primary
+                    },
+                )
+                .on_press(|s: &mut State| s.use_original_media()),
+            ),
+    );
+    el().w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .center()
+        .padding(20.0)
+        .child(card)
+}
+
 fn top_header(s: &State, p: &Palette) -> El {
+    if s.page == NavPage::Studio && s.local_media_choice.is_some() {
+        return row()
+            .key("studio-setup-header")
+            .w_full()
+            .px(20.0)
+            .py(14.0)
+            .child(text("Studio").font(p.font_h2()).color(p.fg));
+    }
     let running = s.is_running();
     let ready = s.models_ready();
     let has_media = !s.input_path.text.trim().is_empty();

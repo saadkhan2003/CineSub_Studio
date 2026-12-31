@@ -7,6 +7,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Vellum starts in Projects with searchable saved projects and separate recovery actions for newer drafts.
+- New local videos open in Studio setup. Choose the original video or create a separate lossless audio project. Saved projects and local audio files open directly in Studio.
+
+### Fixed
+
+- URL import offers audio only or video with audio, uses Vellum’s resolved FFmpeg, and waits for the finished file before opening Studio. Progress, cancellation, and errors are shown in Projects.
+
 ## [2.1.1]
 
 ### Fixed

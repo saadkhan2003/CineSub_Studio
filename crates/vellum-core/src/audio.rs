@@ -239,3 +239,29 @@ fn make_temp_wav_guard(input: &Path, tag: &str) -> crate::storage::ScratchFile {
         .collect();
     crate::storage::scratch_file(&format!("audio_{tag}_{stem}"), "wav")
 }
+
+/// Creates a lossless audio copy in an isolated project directory.
+pub fn extract_project_audio(input: &Path, root: &Path) -> Result<std::path::PathBuf> {
+    std::fs::create_dir_all(root)?;
+    let staging = tempfile::Builder::new().prefix("audio-").tempdir_in(root)?;
+    let name = input
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("Audio");
+    let output = staging.path().join(format!("{name}.flac"));
+    let result = Command::new(crate::downloads::resolve_ffmpeg_bin())
+        .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i"])
+        .arg(input)
+        .args(["-map", "0:a:0", "-vn", "-c:a", "flac"])
+        .arg(&output)
+        .output()
+        .context("Could not start FFmpeg. Check Downloads & Setup.")?;
+    if !result.status.success() || !output.is_file() {
+        bail!(
+            "Could not extract audio: {}",
+            String::from_utf8_lossy(&result.stderr).trim()
+        );
+    }
+    let _ = staging.keep();
+    Ok(output)
+}

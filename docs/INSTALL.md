@@ -22,6 +22,14 @@ Open **Downloads & Setup** to install the Whisper model and other components req
 
 When upgrading from CineSub Studio, Vellum looks for settings, glossaries, saved projects, series memory, and models in the legacy storage folders. It skips files that already exist in the new location. You can also import a legacy `.cinesubprofile` or `.diziprofile` from Settings. Keep a backup of important projects before upgrading.
 
+## Open or create a project
+
+In development builds with the Projects screen, Vellum starts in **Projects**. Search for a saved project, use **Recover draft** to reopen newer work, or select **New Project** to choose a local file.
+
+For a new local video, Studio first asks whether to **Use Original Video** or **Extract Audio Only**. Extraction creates a separate FLAC file in Vellum’s app data folder and keeps the original video intact. Local audio files and saved projects open directly in Studio.
+
+To import a link you have permission to use, paste it into **Import from YouTube or a URL** in Projects. Select **Audio only** or a **Video with audio** quality before choosing **Download & Open**. The importer uses yt-dlp, a JavaScript runtime for YouTube, and FFmpeg for audio extraction or merging. Completed downloads go to your Downloads folder.
+
 ## Verify a download
 
 Compare the file’s SHA-256 hash with the entry for its exact filename in the release’s `SHA256SUMS` asset. Use `sha256sum <file>` on Linux, `shasum -a 256 <file>` on macOS, or `Get-FileHash -Algorithm SHA256 <file>` in Windows PowerShell.
@@ -34,7 +42,7 @@ For silent Windows installs, Intune/SCCM, Linux fleet package deployment, pre-se
 
 ### Recover an unsaved edit
 
-After a crash, open **Dashboard** and choose **Restore Session** when a newer
+After a crash, open **Projects** and choose **Restore Session** when a newer
 draft is available. Vellum keeps the permanent save separate from the draft.
 Choose **Save** to keep the recovered work, or **Discard Draft** if you prefer
 the last permanent save. Drafts are temporary and follow the configured

@@ -406,6 +406,10 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.toast = Some("Download canceled.".into());
             finished_channel = true;
         }
+        BgMessage::AudioImportFinished(result) => {
+            s.finish_local_audio_import(result);
+            finished_channel = true;
+        }
         BgMessage::UrlDownloadProgress(prog) => {
             s.status = JobStatus::Running {
                 stage: format!(
@@ -429,8 +433,14 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
         BgMessage::UrlDownloadFailed(err) => {
             s.url_downloading = false;
             s.url_cancel = None;
-            s.status = JobStatus::Error(err.clone());
-            s.toast = Some(err);
+            if err.contains("cancelled") {
+                s.status = JobStatus::Idle;
+                s.toast = Some("Import cancelled.".into());
+            } else {
+                s.url_import_error = Some(err.clone());
+                s.status = JobStatus::Error(err.clone());
+                s.toast = Some(err);
+            }
             finished_channel = true;
         }
         BgMessage::VoiceGenderDone { updates, report } => {

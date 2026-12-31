@@ -373,9 +373,6 @@ impl Palette {
         base * (1.0 + (self.scale - 1.0) * 0.65)
     }
 
-    pub fn font_kpi(&self) -> rune::tok::TextStyle {
-        rune::tok::TextStyle::new(self.fs(24.0), 600.0)
-    }
     pub fn font_h1(&self) -> rune::tok::TextStyle {
         rune::tok::TextStyle::new(self.fs(19.5), 600.0)
     }
@@ -433,9 +430,6 @@ impl Palette {
     }
     pub fn font_micro(&self) -> rune::tok::TextStyle {
         rune::tok::TextStyle::new(self.fs(10.5), 600.0)
-    }
-    pub fn font_mono(&self) -> rune::tok::TextStyle {
-        rune::tok::TextStyle::new(self.fs(11.5), 500.0).mono()
     }
     pub fn font_mono_sm(&self) -> rune::tok::TextStyle {
         rune::tok::TextStyle::new(self.fs(11.0), 500.0).mono()
@@ -945,28 +939,6 @@ pub fn page_header(p: &Palette, title: &str, subtitle: &str, actions: Option<El>
         header = header.child(act);
     }
     header
-}
-
-pub fn kpi_card(
-    p: &Palette,
-    key: impl Into<String>,
-    label: &str,
-    value: impl Into<String>,
-    sub: impl Into<String>,
-) -> El {
-    card_padded(p, key, 16.0)
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(5.0)
-        .hover_fill(if p.is_light {
-            rgb(250, 252, 255)
-        } else {
-            p.popover
-        })
-        .motion(motion::SNAPPY)
-        .child(text(label).font(p.font_micro()).color(p.fg_muted))
-        .child(text(value.into()).font(p.font_kpi()).color(p.fg))
-        .child(text(sub.into()).font(p.font_small()).color(p.fg_secondary))
 }
 
 /// Responsive 0..1 Google Material 3 linear progress indicator.

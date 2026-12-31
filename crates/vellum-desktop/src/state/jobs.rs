@@ -265,16 +265,17 @@ impl State {
     /// Downloads a video or audio clip from YouTube / TRT1 / direct URL via `yt-dlp`
     /// with auto-detected JS runtime (`node`/`deno`/`bun`) + `ejs:github` solver + optional Firefox cookies.
     pub fn start_url_download(&mut self) {
-        if self.is_running() || self.url_downloading {
+        if self.is_running() || self.url_downloading || self.rx.is_some() {
             self.toast = Some("Wait for the current task to finish first.".to_string());
             return;
         }
         let url = self.url_input.text.trim().to_string();
         if url.is_empty() || !(url.starts_with("http://") || url.starts_with("https://")) {
-            self.toast =
-                Some("Paste a valid YouTube or video URL (https://...) first.".to_string());
+            self.url_import_error =
+                Some("Paste a valid YouTube or media URL (https://...) first.".to_string());
             return;
         }
+        self.url_import_error = None;
         let out_dir = vellum_core::platform::home_dir().join("Downloads");
         let quality = self.url_quality;
         let use_ff = self.url_use_firefox_cookies;
@@ -328,12 +329,8 @@ impl State {
     pub fn cancel_url_download(&mut self) {
         if let Some(ref flag) = self.url_cancel {
             flag.store(true, Ordering::Relaxed);
+            self.toast = Some("Cancelling import…".to_string());
         }
-        self.url_cancel = None;
-        self.url_downloading = false;
-        self.rx = None;
-        self.status = JobStatus::Idle;
-        self.toast = Some("URL download cancelled.".to_string());
     }
 
     pub fn start_burn_mp4(&mut self) {

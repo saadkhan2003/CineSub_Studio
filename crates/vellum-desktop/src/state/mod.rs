@@ -19,7 +19,7 @@ mod types;
 mod video_export;
 mod workspace_actions;
 
-pub use launcher::{LAUNCHER_SIZE, LauncherPage, STUDIO_SIZE};
+pub use launcher::{LAUNCHER_SIZE, LauncherPage, ProjectFilter, STUDIO_SIZE};
 pub use poll::poll;
 pub use types::{
     ActiveSplitter, AssaBgMode, AssaDesignTab, BgMessage, CompareFilter, CueDragMode,
@@ -117,6 +117,10 @@ pub struct State {
     pub page: NavPage,
     pub launcher: Option<LauncherPage>,
     pub launcher_issue: Option<String>,
+    pub launcher_project_name: TextEdit,
+    pub launcher_filter: ProjectFilter,
+    pub launcher_sort_by_name: bool,
+    pub project_name: String,
     expand_studio_window: bool,
     pub studio_dock: StudioDockTab,
     pub tools_sub_tab: ToolsSubTab,
@@ -580,6 +584,10 @@ impl State {
             page: NavPage::Dashboard,
             launcher: None,
             launcher_issue: None,
+            launcher_project_name: TextEdit::default(),
+            launcher_filter: ProjectFilter::All,
+            launcher_sort_by_name: false,
+            project_name: String::new(),
             expand_studio_window: false,
             studio_dock: StudioDockTab::Cue,
             tools_sub_tab: ToolsSubTab::Edit,

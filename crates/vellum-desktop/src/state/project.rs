@@ -68,6 +68,7 @@ impl State {
                 .as_ref()
                 .map_or(0, |saved| saved.revision),
             media_path: self.input_path.text.trim().to_string(),
+            project_name: self.project_name.clone(),
             series: self.series,
             target_lang: self.settings.target_lang,
             logo: self.settings.logo.clone(),
@@ -594,6 +595,7 @@ impl State {
     }
 
     pub(super) fn reset_workspace(&mut self, path: &Path) {
+        self.project_name.clear();
         self.active_draft_revision = None;
         self.last_autosave_now = 0.0;
         self.last_autosave_label = None;
@@ -641,6 +643,7 @@ impl State {
     }
 
     fn restore_project_content(&mut self, proj: VideoProjectState) {
+        self.project_name = proj.project_name;
         self.series = proj.series;
         self.settings.target_lang = proj.target_lang;
         self.settings.logo = proj.logo;

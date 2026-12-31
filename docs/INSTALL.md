@@ -24,7 +24,9 @@ When upgrading from CineSub Studio, Vellum looks for settings, glossaries, saved
 
 ## Open or create a project
 
-Vellum starts in a compact **Projects** window. Search for a saved project and open it, use **Recover draft** to reopen newer work, or select **New Project** to choose a local video, audio, or subtitle file. The same window expands into Studio when the project opens. **Downloads & Setup** is available from the startup window.
+Vellum starts in a compact **Projects** window. Search or filter the library, sort by name or last update, and double-click a project to open it. Use **Recover draft** for newer work, or **Open Project** to find a saved project by choosing its source file.
+
+Choose **New Project** to give it an optional name and select a local video, audio, or subtitle file, or import from a link. The same window expands into Studio when the project opens. **Downloads & Setup** is available from the startup window.
 
 For a new local video, the startup window first asks whether to **Use Original Video** or **Extract Audio Only**. Extraction creates a separate FLAC file in Vellum’s app data folder and keeps the original video intact. Local audio files and saved projects open directly in Studio.
 

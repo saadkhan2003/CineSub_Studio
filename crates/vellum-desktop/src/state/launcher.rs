@@ -6,8 +6,16 @@ pub const STUDIO_SIZE: (f32, f32) = (1380.0, 840.0);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LauncherPage {
     Projects,
+    NewProject,
     ImportLink,
     Setup,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProjectFilter {
+    All,
+    Saved,
+    Recovery,
 }
 
 impl State {
@@ -32,6 +40,9 @@ impl State {
             return;
         }
         self.launcher_issue = None;
+        if page != LauncherPage::ImportLink {
+            self.launcher_project_name.replace_text("");
+        }
         self.launcher = Some(page);
         self.page = NavPage::Dashboard;
     }
@@ -42,6 +53,20 @@ impl State {
         } else {
             WorkspaceAction::OpenMedia(path)
         });
+    }
+
+    pub(super) fn open_saved_project_for_source(&mut self, path: std::path::PathBuf) {
+        use super::types::{read_newer_draft, read_project, video_project_file_path};
+
+        if read_project(&video_project_file_path(&path)).is_some() {
+            self.open_library_project(path, false);
+        } else if read_newer_draft(&path).is_some() {
+            self.open_library_project(path, true);
+        } else {
+            self.project_open_failed(
+                "No Vellum project matches this file. Choose New Project to use it.".into(),
+            );
+        }
     }
 
     pub(super) fn project_open_failed(&mut self, message: String) {
@@ -133,6 +158,35 @@ mod tests {
 
         std::fs::remove_file(saved).unwrap();
         std::fs::remove_file(draft).unwrap();
+    }
+
+    #[test]
+    fn new_project_name_is_saved_and_browse_reopens_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("New launcher project.srt");
+        write_subtitles(&path);
+
+        let mut rt = launcher_runtime();
+        rt.click("launcher-new");
+        rt.frame(0.05);
+        assert_eq!(rt.state.launcher_page(), Some(LauncherPage::NewProject));
+        assert_eq!(rt.viewport(), LAUNCHER_SIZE);
+        rt.update(|state, _| {
+            state.launcher_project_name.replace_text("Caption Review");
+            state.handle_dropped_files(std::slice::from_ref(&path));
+        });
+        rt.frame(0.10);
+        assert_eq!(rt.state.project_name, "Caption Review");
+        assert_eq!(rt.state.launcher_page(), None);
+
+        let mut reopened = launcher_runtime();
+        reopened.state.open_saved_project_for_source(path.clone());
+        assert_eq!(reopened.state.project_name, "Caption Review");
+        assert_eq!(reopened.state.launcher_page(), None);
+        assert!(reopened.state.recent_projects.iter().any(|project| {
+            project.media_path == path && project.project_name == "Caption Review"
+        }));
+        std::fs::remove_file(video_project_file_path(&path)).unwrap();
     }
 
     #[test]

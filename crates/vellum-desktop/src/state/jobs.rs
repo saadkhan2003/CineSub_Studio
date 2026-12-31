@@ -438,6 +438,20 @@ impl State {
     }
 
     pub fn start_file_picker(&mut self, pick_srt: bool, multi: bool) {
+        self.start_project_file_dialog(if pick_srt {
+            DialogKind::Subtitle
+        } else if multi {
+            DialogKind::MediaMulti
+        } else {
+            DialogKind::MediaSingle
+        });
+    }
+
+    pub fn browse_saved_project(&mut self) {
+        self.start_project_file_dialog(DialogKind::SavedProject);
+    }
+
+    fn start_project_file_dialog(&mut self, kind: DialogKind) {
         if self.is_running() || self.rx.is_some() {
             return;
         }
@@ -446,19 +460,11 @@ impl State {
         let waker = Arc::clone(&self.waker);
 
         std::thread::spawn(move || {
-            let msg = if pick_srt {
-                BgMessage::PickedSrt(
-                    run_native_file_dialog(DialogKind::Subtitle)
-                        .into_iter()
-                        .next(),
-                )
-            } else {
-                let kind = if multi {
-                    DialogKind::MediaMulti
-                } else {
-                    DialogKind::MediaSingle
-                };
-                BgMessage::PickedMedia(run_native_file_dialog(kind))
+            let paths = run_native_file_dialog(kind);
+            let msg = match kind {
+                DialogKind::Subtitle => BgMessage::PickedSrt(paths.into_iter().next()),
+                DialogKind::SavedProject => BgMessage::PickedSavedProject(paths.into_iter().next()),
+                _ => BgMessage::PickedMedia(paths),
             };
             let _ = tx.send(msg);
             if let Ok(g) = waker.lock() {

@@ -27,6 +27,19 @@ impl State {
     }
 
     pub(super) fn enter_imported_project(&mut self, path: &Path, from_url: bool) -> bool {
+        let project_name = if matches!(
+            self.launcher,
+            Some(super::LauncherPage::NewProject | super::LauncherPage::ImportLink)
+        ) {
+            self.launcher_project_name
+                .text
+                .trim()
+                .chars()
+                .take(120)
+                .collect()
+        } else {
+            String::new()
+        };
         let new_project = read_project(&video_project_file_path(path)).is_none()
             && read_newer_draft(path).is_none();
         if !self.open_media_workspace(path, false) {
@@ -36,6 +49,7 @@ impl State {
         self.local_media_choice = None;
         self.local_media_error = None;
         if new_project {
+            self.project_name = project_name;
             if from_url
                 && self.synopsis_input.text.trim().is_empty()
                 && let Some(hint) = vellum_core::entity_grounding::extract_media_metadata_hint(path)

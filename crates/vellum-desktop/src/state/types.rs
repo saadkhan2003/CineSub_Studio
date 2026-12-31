@@ -332,6 +332,7 @@ pub enum BgMessage {
     },
     SingleCueAiFailed(String),
     PickedMedia(Vec<PathBuf>),
+    PickedSavedProject(Option<PathBuf>),
     PickedSrt(Option<PathBuf>),
     PickedAppendSub(Option<PathBuf>),
     PickedBurnSub(Option<PathBuf>),
@@ -429,6 +430,7 @@ pub enum BgMessage {
 pub(super) struct VideoProjectState {
     pub(super) revision: u64,
     pub(super) media_path: String,
+    pub(super) project_name: String,
     pub(super) series: SeriesPreset,
     pub(super) target_lang: TargetLanguage,
     pub(super) logo: LogoOverlayConfig,
@@ -452,6 +454,7 @@ impl Default for VideoProjectState {
         Self {
             revision: 0,
             media_path: String::new(),
+            project_name: String::new(),
             series: SeriesPreset::HollywoodCinema,
             target_lang: TargetLanguage::English,
             logo: LogoOverlayConfig::default(),
@@ -631,6 +634,8 @@ pub(super) fn promote_draft_to_saved_project(media_path: &Path) -> Result<(), St
 pub struct RecentProjectSummary {
     pub media_path: PathBuf,
     pub filename: String,
+    pub project_name: String,
+    pub modified: std::time::SystemTime,
     pub series: SeriesPreset,
     pub cues: usize,
     pub translated: usize,
@@ -702,6 +707,8 @@ fn collect_projects_from_dir(
             RecentProjectSummary {
                 media_path: mp,
                 filename,
+                project_name: proj.project_name,
+                modified: mtime,
                 series: proj.series,
                 cues: proj.segments.len(),
                 translated,
@@ -779,6 +786,7 @@ pub(super) fn toggle_html_wrap(s: &str, tag: &str) -> String {
 #[derive(Copy, Clone)]
 pub(super) enum DialogKind {
     MediaSingle,
+    SavedProject,
     MediaMulti,
     Subtitle,
     LogoImage,
@@ -827,8 +835,12 @@ pub(super) fn run_native_file_dialog(kind: DialogKind) -> Vec<PathBuf> {
             "Select Episodes to Add to Batch Queue",
             "Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
         ),
-        DialogKind::MediaSingle => (
-            "Choose video, audio, or subtitles",
+        DialogKind::MediaSingle | DialogKind::SavedProject => (
+            if matches!(kind, DialogKind::SavedProject) {
+                "Choose the source file for a saved Vellum project"
+            } else {
+                "Choose video, audio, or subtitles"
+            },
             "Project media | *.mp4 *.mkv *.webm *.mov *.avi *.m4v *.mpeg *.mpg *.ts *.mts *.m2ts *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus *.srt *.vtt *.ass *.ssa",
         ),
     };

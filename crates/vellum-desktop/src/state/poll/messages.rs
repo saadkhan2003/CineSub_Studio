@@ -17,6 +17,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             }
             finished_channel = true;
         }
+        BgMessage::PickedSavedProject(path) => {
+            if let Some(path) = path {
+                s.open_saved_project_for_source(path);
+            }
+            finished_channel = true;
+        }
         BgMessage::PickedSrt(Some(path)) => {
             s.request_workspace_action(super::super::WorkspaceAction::OpenSubtitles(path));
             finished_channel = true;

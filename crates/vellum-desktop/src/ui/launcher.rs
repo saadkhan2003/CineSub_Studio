@@ -1,9 +1,9 @@
 use super::dashboard::{project_library, url_import_card};
 use super::shell::{drop_overlay, local_media_setup, unsaved_navigation_overlay};
 use crate::shadcn::{self as ui, BtnVariant, Palette};
-use crate::state::{LauncherPage, State};
+use crate::state::{LauncherPage, ProjectFilter, State};
 use crate::ui_pages::page_downloads;
-use rune::{El, Key, KeyEvent, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
 
 pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
     let choosing_media = s.local_media_choice.is_some();
@@ -22,12 +22,17 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
         if page == LauncherPage::Projects {
             header = header
                 .child(
+                    ui::button_sm(p, "launcher-open", "Open Project", BtnVariant::Ghost)
+                        .help("Choose the source file for a saved Vellum project")
+                        .on_press(|s: &mut State| s.browse_saved_project()),
+                )
+                .child(
                     ui::button_sm(p, "launcher-link", "Import from Link", BtnVariant::Outline)
                         .on_press(|s: &mut State| s.show_launcher_page(LauncherPage::ImportLink)),
                 )
                 .child(
                     ui::button_sm(p, "launcher-new", "New Project", BtnVariant::Primary)
-                        .on_press(|s: &mut State| s.start_file_picker(false, false)),
+                        .on_press(begin_new_project),
                 );
         } else {
             header = header.child(
@@ -51,10 +56,15 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
     } else if page == LauncherPage::Setup {
         page_downloads(s, p)
     } else {
-        let panel = if page == LauncherPage::ImportLink {
-            url_import_card(s, p)
-        } else {
-            project_library(s, p, true)
+        let panel = match page {
+            LauncherPage::Projects => col()
+                .w_full()
+                .gap(12.0)
+                .child(library_toolbar(s, p))
+                .child(project_library(s, p, true)),
+            LauncherPage::NewProject => new_project_form(s, p),
+            LauncherPage::ImportLink => url_import_card(s, p),
+            LauncherPage::Setup => unreachable!("setup has its own scroll area"),
         };
         col()
             .key("launcher-content")
@@ -82,7 +92,7 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
 
     let message = s.launcher_issue.as_deref().or_else(|| {
         s.toast.as_deref().filter(|toast| match page {
-            LauncherPage::Projects => false,
+            LauncherPage::Projects | LauncherPage::NewProject => false,
             LauncherPage::ImportLink => s.url_downloading || toast.starts_with("Import cancelled"),
             LauncherPage::Setup => true,
         })
@@ -133,6 +143,113 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
     root
 }
 
+fn library_toolbar(s: &State, p: &Palette) -> El {
+    let mut toolbar = row().w_full().gap(6.0).center_y();
+    for (filter, key, label) in [
+        (ProjectFilter::All, "launcher-filter-all", "All projects"),
+        (ProjectFilter::Saved, "launcher-filter-saved", "Saved"),
+        (
+            ProjectFilter::Recovery,
+            "launcher-filter-recovery",
+            "Recovery",
+        ),
+    ] {
+        toolbar = toolbar.child(
+            ui::button_sm(
+                p,
+                key,
+                label,
+                if s.launcher_filter == filter {
+                    BtnVariant::AccentSoft
+                } else {
+                    BtnVariant::Ghost
+                },
+            )
+            .on_press(move |s: &mut State| s.launcher_filter = filter),
+        );
+    }
+
+    toolbar.child(spacer()).child(
+        ui::button_sm(
+            p,
+            "launcher-sort",
+            if s.launcher_sort_by_name {
+                "Name (A–Z)"
+            } else {
+                "Recently updated"
+            },
+            BtnVariant::Outline,
+        )
+        .help("Switch between sorting by name and last update")
+        .on_press(|s: &mut State| s.launcher_sort_by_name = !s.launcher_sort_by_name),
+    )
+}
+
+fn new_project_form(s: &State, p: &Palette) -> El {
+    ui::card_padded(p, "launcher-create", 20.0)
+        .w_full()
+        .gap(12.0)
+        .child(ui::card_header(
+            p,
+            "New Project",
+            "Choose a local file or import from a link.",
+        ))
+        .child(
+            col()
+                .gap(5.0)
+                .w_full()
+                .child(text("Project name").font(p.font_label()).color(p.fg))
+                .child(
+                    text_input(&s.launcher_project_name, p.font_body())
+                        .key("launcher-project-name")
+                        .label("Project name")
+                        .placeholder("Optional · defaults to the source filename", p.fg_muted)
+                        .color(p.fg)
+                        .w_full()
+                        .h(p.sz(34.0))
+                        .px(10.0)
+                        .py(5.0)
+                        .radius(p.r_sm)
+                        .fill(p.input_bg)
+                        .border(1.0, p.border)
+                        .focus_border(p.ring)
+                        .on_edit(|s: &mut State| &mut s.launcher_project_name)
+                        .on_submit(|s: &mut State, _| s.start_file_picker(false, false)),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    ui::button_sm(
+                        p,
+                        "launcher-choose-file",
+                        "Choose Local File",
+                        BtnVariant::Primary,
+                    )
+                    .on_press(|s: &mut State| s.start_file_picker(false, false)),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "launcher-new-link",
+                        "Import from Link",
+                        BtnVariant::Outline,
+                    )
+                    .on_press(|s: &mut State| s.show_launcher_page(LauncherPage::ImportLink)),
+                ),
+        )
+}
+
+fn begin_new_project(s: &mut State, tx: &mut Tx) {
+    s.show_launcher_page(LauncherPage::NewProject);
+    if s.launcher_page() == Some(LauncherPage::NewProject) {
+        tx.focus_when_shown("launcher-project-name", false);
+    }
+}
+
 fn launcher_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key == Key::Escape {
         if s.pending_workspace_action.is_some() {
@@ -146,6 +263,23 @@ fn launcher_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
             tx.blur();
         }
         return true;
+    }
+    if s.pending_workspace_action.is_none()
+        && s.local_media_choice.is_none()
+        && s.launcher_page() == Some(LauncherPage::Projects)
+    {
+        if event.is_command('n') {
+            begin_new_project(s, tx);
+            return true;
+        }
+        if event.is_command('o') {
+            s.browse_saved_project();
+            return true;
+        }
+        if event.is_command('f') {
+            tx.focus("dash-recent-search", true);
+            return true;
+        }
     }
     false
 }

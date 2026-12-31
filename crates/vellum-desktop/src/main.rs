@@ -229,6 +229,10 @@ fn scene_studio_empty(s: &mut State) {
     s.status = JobStatus::Idle;
 }
 
+fn scene_launcher_new(s: &mut State) {
+    s.launcher = Some(LauncherPage::NewProject);
+}
+
 fn scene_launcher_link(s: &mut State) {
     s.launcher = Some(LauncherPage::ImportLink);
 }
@@ -791,6 +795,7 @@ fn main() {
     rune::App::new(AppSpec::<State> {
         scenes: &[
             ("default", |_| {}),
+            ("launcher_new", scene_launcher_new),
             ("launcher_link", scene_launcher_link),
             ("launcher_setup", scene_launcher_setup),
             ("dashboard", scene_dashboard),

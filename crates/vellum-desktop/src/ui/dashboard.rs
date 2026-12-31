@@ -1,18 +1,13 @@
 use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
-use crate::state::{NavPage, State};
-use rune::{El, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
+use crate::state::{NavPage, ProjectFilter, RecentProjectSummary, State};
+use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use vellum_core::ytdl::{UrlQuality, detect_js_runtime, resolve_ytdlp_bin};
 
 // ─── Projects ────────────────────────────────────────────────────────
 
 pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
-    let rq = s.recent_search.text.trim().to_lowercase();
-    let filtered_recent: Vec<_> = s
-        .recent_projects
-        .iter()
-        .filter(|project| matches_project(project, &rq))
-        .collect();
+    let filtered_recent = filtered_library(s, compact);
     let mut recent_list = col().w_full();
     if filtered_recent.is_empty() {
         recent_list = recent_list.child(
@@ -24,17 +19,25 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                 .child(
                     text(if s.recent_projects.is_empty() {
                         "No projects yet"
+                    } else if compact && s.recent_search.text.trim().is_empty() {
+                        match s.launcher_filter {
+                            ProjectFilter::All => "No projects yet",
+                            ProjectFilter::Saved => "No saved projects",
+                            ProjectFilter::Recovery => "No drafts to recover",
+                        }
                     } else {
                         "No matching projects"
                     })
                     .font(p.font_label())
                     .color(p.fg_secondary),
                 )
-                .child(
+                .child(if s.recent_projects.is_empty() {
                     text("Choose New Project or drop a media file here.")
                         .font(p.font_small())
-                        .color(p.fg_muted),
-                ),
+                        .color(p.fg_muted)
+                } else {
+                    el()
+                }),
         );
     } else {
         for (idx, proj) in filtered_recent.iter().enumerate() {
@@ -52,6 +55,11 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                 format!("{} cues · {} translated", proj.cues, proj.translated)
             } else {
                 format!("{} cues", proj.cues)
+            };
+            let project_title = if proj.project_name.is_empty() {
+                &proj.filename
+            } else {
+                &proj.project_name
             };
             let thumb_box = if let Some(px) = s.recent_thumbs.get(&proj.media_path) {
                 el().w(p.sz(68.0))
@@ -93,16 +101,17 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                             col()
                                 .grow(1.0)
                                 .min_w(0.0)
+                                .clip_x()
                                 .gap(2.0)
                                 .help(proj.media_path.display().to_string())
-                                .on_press(move |s: &mut State, tx: &mut Tx| {
-                                    if tx.press_clicks() == 2 && exists {
+                                .on_double_press(move |s: &mut State| {
+                                    if exists {
                                         s.open_library_project(p_double.clone(), !saved_perm);
                                     }
                                 })
                                 .child(
                                     text(truncate_middle(
-                                        &proj.filename,
+                                        project_title,
                                         if compact { 38 } else { 50 },
                                     ))
                                     .font(p.font_label())
@@ -124,7 +133,11 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                                         .child(if draft {
                                             ui::badge(
                                                 p,
-                                                "Recovery available",
+                                                if compact {
+                                                    "Draft"
+                                                } else {
+                                                    "Recovery available"
+                                                },
                                                 BadgeVariant::Warning,
                                             )
                                         } else {
@@ -133,7 +146,9 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                                 ),
                         )
                         .child(if compact {
-                            el().w(0.0)
+                            text(updated_label(proj.modified))
+                                .font(p.font_small())
+                                .color(p.fg_muted)
                         } else {
                             ui::badge(p, short_preset_name(proj.series), BadgeVariant::Secondary)
                         })
@@ -232,10 +247,10 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                         .focus_border(p.ring)
                         .on_edit(|s: &mut State| &mut s.recent_search)
                         .on_submit(move |s: &mut State, _| {
-                            let query = s.recent_search.text.trim().to_lowercase();
-                            if let Some(project) = s.recent_projects.iter().find(|project| {
-                                project.exists_on_disk && matches_project(project, &query)
-                            }) {
+                            if let Some(project) = filtered_library(s, compact)
+                                .into_iter()
+                                .find(|project| project.exists_on_disk)
+                            {
                                 s.open_library_project(
                                     project.media_path.clone(),
                                     !project.is_saved_permanently,
@@ -245,7 +260,7 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                 )
                 .child(ui::badge(
                     p,
-                    format!("{}", s.recent_projects.len()),
+                    format!("{}", filtered_recent.len()),
                     BadgeVariant::Secondary,
                 )),
         )
@@ -253,12 +268,48 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
         .child(recent_list)
 }
 
-fn matches_project(project: &crate::state::RecentProjectSummary, query: &str) -> bool {
-    query.is_empty()
-        || project.filename.to_lowercase().contains(query)
-        || short_preset_name(project.series)
+fn filtered_library(s: &State, compact: bool) -> Vec<&RecentProjectSummary> {
+    let query = s.recent_search.text.trim().to_lowercase();
+    let mut projects: Vec<_> = s
+        .recent_projects
+        .iter()
+        .filter(|project| {
+            query.is_empty()
+                || project.filename.to_lowercase().contains(&query)
+                || project.project_name.to_lowercase().contains(&query)
+                || short_preset_name(project.series)
+                    .to_lowercase()
+                    .contains(&query)
+        })
+        .filter(|project| {
+            !compact
+                || match s.launcher_filter {
+                    ProjectFilter::All => true,
+                    ProjectFilter::Saved => project.is_saved_permanently,
+                    ProjectFilter::Recovery => project.has_newer_draft,
+                }
+        })
+        .collect();
+    if compact && s.launcher_sort_by_name {
+        projects.sort_by_cached_key(|project| {
+            if project.project_name.is_empty() {
+                &project.filename
+            } else {
+                &project.project_name
+            }
             .to_lowercase()
-            .contains(query)
+        });
+    }
+    projects
+}
+
+fn updated_label(modified: std::time::SystemTime) -> String {
+    let days = modified.elapsed().unwrap_or_default().as_secs() / 86_400;
+    match days {
+        0 => "Past day".into(),
+        1 => "1 day ago".into(),
+        n => format!("{n} days ago"),
+    }
 }
 
 pub(super) fn url_import_card(s: &State, p: &Palette) -> El {

@@ -2,7 +2,10 @@ use super::shell::{job_status_banner, short_preset_name, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, ProjectFilter, RecentProjectSummary, State};
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
-use vellum_core::ytdl::{UrlQuality, detect_js_runtime, resolve_ytdlp_bin};
+use vellum_core::downloads::DownloadableId;
+use vellum_core::ytdl::{
+    UrlQuality, compatible_js_runtime, is_youtube_url, managed_ytdlp_path, resolve_ytdlp_bin,
+};
 
 // ─── Projects ────────────────────────────────────────────────────────
 
@@ -126,9 +129,13 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                                         .gap(5.0)
                                         .center_y()
                                         .child(
-                                            text(subtitle_status)
-                                                .font(p.font_small())
-                                                .color(p.fg_muted),
+                                            text(if exists {
+                                                subtitle_status
+                                            } else {
+                                                "Missing source".into()
+                                            })
+                                            .font(p.font_small())
+                                            .color(p.fg_muted),
                                         )
                                         .child(if draft {
                                             ui::badge(
@@ -169,7 +176,7 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                                 p,
                                 format!("dash-proj-open-{idx}"),
                                 if !exists {
-                                    "Missing file"
+                                    "Locate file"
                                 } else if saved_perm {
                                     "Open"
                                 } else {
@@ -178,12 +185,14 @@ pub(super) fn project_library(s: &State, p: &Palette, compact: bool) -> El {
                                 if exists {
                                     BtnVariant::AccentSoft
                                 } else {
-                                    BtnVariant::Disabled
+                                    BtnVariant::Outline
                                 },
                             )
                             .on_press(move |s: &mut State| {
                                 if exists {
                                     s.open_library_project(p_open.clone(), !saved_perm);
+                                } else {
+                                    s.choose_replacement_media(p_open.clone());
                                 }
                             }),
                         )
@@ -314,7 +323,15 @@ fn updated_label(modified: std::time::SystemTime) -> String {
 
 pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
     let has_ytdlp = resolve_ytdlp_bin().is_some();
-    let js_rt = detect_js_runtime().map(|(name, _)| name);
+    let js_ready = compatible_js_runtime().is_some();
+    let youtube = is_youtube_url(&s.url_input.text);
+    let installing = s.download_running
+        && (s.download_current == Some(DownloadableId::YtDlp)
+            || s.download_progress
+                .as_ref()
+                .is_some_and(|progress| progress.id == DownloadableId::YtDlp));
+    let busy = s.is_running();
+    let can_install = !managed_ytdlp_path().is_file();
     let mut url_q_row = row().gap(4.0).center_y();
     for &uq in UrlQuality::ALL {
         let active = s.url_quality == uq;
@@ -394,7 +411,7 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                         p,
                         "dash-url-go",
                         "Download & Open →",
-                        if has_ytdlp {
+                        if has_ytdlp && !busy {
                             BtnVariant::Primary
                         } else {
                             BtnVariant::Disabled
@@ -437,16 +454,64 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                 ),
         );
 
-    if !has_ytdlp || js_rt.is_none() {
-        let hint = if !has_ytdlp {
-            "Install yt-dlp and restart Vellum to enable URL import."
-        } else {
-            "YouTube may need Deno or Node.js. Direct media links are still available."
-        };
+    if can_install || installing {
         url_card = url_card.child(
-            text(hint)
+            row()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    ui::button_sm(
+                        p,
+                        "dash-url-install",
+                        if installing {
+                            "Cancel install"
+                        } else {
+                            "Install verified yt-dlp"
+                        },
+                        if installing {
+                            BtnVariant::Destructive
+                        } else if busy {
+                            BtnVariant::Disabled
+                        } else {
+                            BtnVariant::Outline
+                        },
+                    )
+                    .on_press(|s: &mut State| {
+                        let ytdlp_running = s.download_running
+                            && (s.download_current == Some(DownloadableId::YtDlp)
+                                || s.download_progress
+                                    .as_ref()
+                                    .is_some_and(|progress| progress.id == DownloadableId::YtDlp));
+                        if ytdlp_running {
+                            s.cancel_download();
+                        } else if !s.download_running {
+                            s.url_import_error = None;
+                            s.start_download_item(DownloadableId::YtDlp);
+                        }
+                    }),
+                )
+                .child(
+                    text(DownloadableId::YtDlp.approx_size_label())
+                        .font(p.font_small())
+                        .color(p.fg_muted),
+                ),
+        );
+    }
+    if youtube && !js_ready {
+        url_card = url_card.child(
+            text("Install Node.js 22+ or Deno 2.3+ for YouTube. Direct media URLs can be imported without either.")
+                .font(p.font_small()).color(p.fg_secondary).wrap().w_full(),
+        );
+    }
+    if let crate::state::JobStatus::DownloadError {
+        id: DownloadableId::YtDlp,
+        detail,
+    } = &s.status
+    {
+        url_card = url_card.child(
+            text(detail)
                 .font(p.font_small())
-                .color(p.fg_secondary)
+                .color(p.destructive)
                 .wrap()
                 .w_full(),
         );
@@ -460,7 +525,7 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                 .w_full()
                 .wrap(),
         );
-    } else if s.url_downloading
+    } else if (s.url_downloading || installing)
         && let Some(banner) = job_status_banner(s, p)
     {
         url_card = url_card.child(banner);

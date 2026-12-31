@@ -397,6 +397,6 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
 
-    let checkpoint_changed = s.checkpoint_workspace(now);
+    let checkpoint_changed = s.launcher_save_error.is_none() && s.checkpoint_workspace(now);
     s.poll_video_export_picker() || checkpoint_changed || changed
 }

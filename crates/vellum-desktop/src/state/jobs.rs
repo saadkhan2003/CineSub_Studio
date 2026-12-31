@@ -111,7 +111,7 @@ impl State {
     }
 
     pub fn start_download_item(&mut self, id: DownloadableId) {
-        if self.is_running() || self.download_running {
+        if self.is_running() || self.download_running || self.rx.is_some() {
             return;
         }
         self.start_download_batch(vec![id]);
@@ -158,6 +158,7 @@ impl State {
         let cancel = Arc::new(AtomicBool::new(false));
         self.download_cancel = Some(Arc::clone(&cancel));
         self.download_running = true;
+        self.download_current = ids.first().copied();
         self.download_progress = None;
         self.toast = None;
         let first_title = ids.first().map(|i| i.title()).unwrap_or("Component");

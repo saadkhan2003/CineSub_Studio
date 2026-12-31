@@ -18,6 +18,7 @@ pub enum DownloadableId {
     FontJameelNastaleeq,
     FontNotoNastaliq,
     FfmpegSuite,
+    YtDlp,
     OllamaModel,
 }
 
@@ -81,6 +82,7 @@ impl DownloadableId {
             Self::FontJameelNastaleeq => "Jameel Noori Nastaleeq Font",
             Self::FontNotoNastaliq => "Noto Nastaliq Urdu Font",
             Self::FfmpegSuite => "Portable FFmpeg + FFprobe (Cross-Platform)",
+            Self::YtDlp => "YouTube download tool (yt-dlp)",
             Self::OllamaModel => "Ollama Local Translator Model",
         }
     }
@@ -115,6 +117,7 @@ impl DownloadableId {
             Self::FfmpegSuite => {
                 "Self-contained FFmpeg + FFprobe with libass for audio, waveforms & MP4 burn-in (~95 MB)"
             }
+            Self::YtDlp => "Verified downloader for public links and direct media URLs",
             Self::OllamaModel => "100% offline free AI translator model via local Ollama server",
         }
     }
@@ -161,6 +164,18 @@ impl DownloadableId {
                     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz"
                 }
             }
+            #[cfg(target_os = "windows")]
+            Self::YtDlp => {
+                "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"
+            }
+            #[cfg(target_os = "macos")]
+            Self::YtDlp => {
+                "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos"
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            Self::YtDlp => {
+                "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux"
+            }
             Self::OllamaModel => "",
         }
     }
@@ -195,6 +210,12 @@ impl DownloadableId {
             Self::FfmpegSuite => "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             Self::FfmpegSuite => "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da",
+            #[cfg(target_os = "windows")]
+            Self::YtDlp => "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+            #[cfg(target_os = "macos")]
+            Self::YtDlp => "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619",
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            Self::YtDlp => "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a",
             Self::FontJameelNastaleeq | Self::OllamaModel => return None,
         })
     }
@@ -220,6 +241,7 @@ impl DownloadableId {
                     30 * 1024 * 1024
                 }
             }
+            Self::YtDlp => 20 * 1024 * 1024,
             Self::OllamaModel => 0,
         }
     }
@@ -236,6 +258,7 @@ impl DownloadableId {
             Self::FontJameelNastaleeq => "~10.3 MB",
             Self::FontNotoNastaliq => "~440 KB",
             Self::FfmpegSuite => "~95 MB",
+            Self::YtDlp => "23–42 MB",
             Self::OllamaModel => "~4.7 GB",
         }
     }
@@ -522,6 +545,7 @@ pub fn target_path_for(
         }
         DownloadableId::FontNotoNastaliq => user_fonts_dir().join("NotoNastaliqUrdu-Regular.ttf"),
         DownloadableId::FfmpegSuite => managed_tools_bin_dir().join(ffmpeg_binary_name("ffmpeg")),
+        DownloadableId::YtDlp => crate::ytdl::managed_ytdlp_path(),
         DownloadableId::OllamaModel => PathBuf::new(),
         _ => whisper_catalog_path(id, project_root, whisper_path),
     }
@@ -1018,6 +1042,12 @@ fn download_verified(
             "Checksum mismatch for {}. The existing file was kept.",
             id.title()
         );
+    }
+    #[cfg(unix)]
+    if id == DownloadableId::YtDlp {
+        use std::os::unix::fs::PermissionsExt;
+        file.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o700))?;
     }
     file.as_file().sync_all()?;
     file.persist(dest_path)

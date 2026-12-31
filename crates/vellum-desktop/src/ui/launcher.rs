@@ -7,6 +7,7 @@ use rune::{El, Key, KeyEvent, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, 
 
 pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
     let choosing_media = s.local_media_choice.is_some();
+    let failed_to_save = s.launcher_save_error.as_deref();
     let mut header = row().w_full().px(20.0).py(12.0).gap(10.0).center_y();
     if let Some(icon) = &s.brand_icon {
         header = header.child(
@@ -18,7 +19,7 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
     header = header
         .child(text("Vellum").font(p.font_h2()).color(p.fg))
         .child(spacer());
-    if !choosing_media {
+    if !choosing_media && failed_to_save.is_none() {
         if page == LauncherPage::Projects {
             header = header
                 .child(
@@ -51,7 +52,9 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
         }
     }
 
-    let body = if choosing_media {
+    let body = if let Some(error) = failed_to_save {
+        first_save_error(p, error)
+    } else if choosing_media {
         local_media_setup(s, p)
     } else if page == LauncherPage::Setup {
         page_downloads(s, p)
@@ -98,7 +101,7 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
         })
     });
     let mut footer = row().w_full().center_y().px(20.0).py(8.0).gap(10.0);
-    if page == LauncherPage::Projects && !choosing_media {
+    if page == LauncherPage::Projects && !choosing_media && failed_to_save.is_none() {
         footer = footer.child(
             ui::button_sm(p, "launcher-setup", "Downloads & Setup", BtnVariant::Ghost)
                 .on_press(|s: &mut State| s.show_launcher_page(LauncherPage::Setup)),
@@ -130,7 +133,7 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
     }
     if message.is_some()
         || page == LauncherPage::Setup && s.download_running
-        || page == LauncherPage::Projects && !choosing_media
+        || page == LauncherPage::Projects && !choosing_media && failed_to_save.is_none()
     {
         root = root.child(ui::separator(p)).child(footer);
     }
@@ -141,6 +144,59 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage) -> El {
         root = root.child(unsaved_navigation_overlay(s, p, action));
     }
     root
+}
+
+fn first_save_error(p: &Palette, error: &str) -> El {
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .padding(20.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(
+            ui::card_padded(p, "launcher-save-error", 20.0)
+                .w_full()
+                .gap(14.0)
+                .child(ui::card_header(
+                    p,
+                    "Couldn’t save the project",
+                    "Fix the error, then retry to open Studio.",
+                ))
+                .child(
+                    text(error)
+                        .font(p.font_body())
+                        .color(p.destructive)
+                        .wrap()
+                        .w_full(),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            ui::button_sm(
+                                p,
+                                "launcher-save-back",
+                                "Back to Projects",
+                                BtnVariant::Ghost,
+                            )
+                            .on_press(|s: &mut State| s.cancel_launcher_save()),
+                        )
+                        .child(spacer())
+                        .child(
+                            ui::button_sm(
+                                p,
+                                "launcher-save-retry",
+                                "Retry Save",
+                                BtnVariant::Primary,
+                            )
+                            .on_press(|s: &mut State| s.retry_launcher_save()),
+                        ),
+                ),
+        )
 }
 
 fn library_toolbar(s: &State, p: &Palette) -> El {
@@ -254,6 +310,8 @@ fn launcher_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key == Key::Escape {
         if s.pending_workspace_action.is_some() {
             s.cancel_workspace_action();
+        } else if s.launcher_save_error.is_some() {
+            return true;
         } else if s.local_media_choice.is_some() {
             s.cancel_local_media_choice();
         } else if s.url_downloading {

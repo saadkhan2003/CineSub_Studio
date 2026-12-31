@@ -35,7 +35,7 @@ impl State {
     }
 
     pub fn show_launcher_page(&mut self, page: LauncherPage) {
-        if self.is_running() || self.rx.is_some() {
+        if self.is_running() || self.rx.is_some() || self.launcher_save_error.is_some() {
             return;
         }
         self.launcher_issue = None;
@@ -73,8 +73,29 @@ impl State {
         self.toast = Some(message);
     }
 
+    pub fn retry_launcher_save(&mut self) {
+        if self.launcher_save_error.is_none() {
+            return;
+        }
+        match self.save_project_permanently() {
+            Ok(true) => self.show_ready_project(),
+            Ok(false) => {
+                self.launcher_save_error = Some("The project source is unavailable.".into())
+            }
+            Err(error) => self.launcher_save_error = Some(error),
+        }
+    }
+
+    pub fn cancel_launcher_save(&mut self) {
+        if self.launcher_save_error.take().is_some() {
+            self.reset_workspace(std::path::Path::new(""));
+            self.show_launcher_page(LauncherPage::Projects);
+        }
+    }
+
     pub(super) fn show_ready_project(&mut self) {
         self.launcher_issue = None;
+        self.launcher_save_error = None;
         self.expand_studio_window |= self.launcher.take().is_some();
         self.page = NavPage::Studio;
     }
@@ -213,6 +234,42 @@ mod tests {
         assert_eq!(rt.state.launcher_page(), None);
         assert_eq!(rt.state.input_path.text, video.to_string_lossy());
         std::fs::remove_file(video_project_file_path(&video)).unwrap();
+    }
+
+    #[test]
+    fn retry_first_save_opens_studio_and_cancel_returns_to_projects() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Retry project.srt");
+        write_subtitles(&path);
+
+        let mut rt = launcher_runtime();
+        assert!(rt.state.open_media_workspace(&path, false));
+        rt.state.project_name = "Retry project".into();
+        rt.state.launcher_save_error = Some("Disk full".into());
+        rt.state.page = NavPage::Dashboard;
+        rt.frame(0.05);
+        assert_eq!(rt.state.launcher_page(), Some(LauncherPage::Projects));
+        rt.click("launcher-save-retry");
+        rt.frame(0.10);
+        assert_eq!(rt.state.launcher_save_error, None);
+        assert_eq!(rt.state.page, NavPage::Studio);
+        assert_eq!(rt.state.launcher_page(), None);
+        assert!(rt.state.project_saved_permanently);
+        std::fs::remove_file(video_project_file_path(&path)).unwrap();
+
+        let second = dir.path().join("Cancel project.srt");
+        write_subtitles(&second);
+        let mut rt = launcher_runtime();
+        assert!(rt.state.open_media_workspace(&second, false));
+        rt.state.launcher_save_error = Some("Disk full".into());
+        rt.state.page = NavPage::Dashboard;
+        rt.frame(0.05);
+        rt.click("launcher-save-back");
+        rt.frame(0.10);
+        assert_eq!(rt.state.launcher_save_error, None);
+        assert_eq!(rt.state.page, NavPage::Dashboard);
+        assert_eq!(rt.state.launcher_page(), Some(LauncherPage::Projects));
+        assert!(rt.state.input_path.text.is_empty());
     }
 
     #[test]

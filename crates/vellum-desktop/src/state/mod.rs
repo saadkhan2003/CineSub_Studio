@@ -13,6 +13,7 @@ mod overlays;
 mod playback;
 mod poll;
 mod project;
+mod relink;
 mod studio_ops;
 mod system_ops;
 mod types;
@@ -41,7 +42,9 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use vellum_core::SystemInfo;
 use vellum_core::acp::DiscoveredModel;
-use vellum_core::downloads::{DependencyHealth, DownloadProgress, detect_dependency_health};
+use vellum_core::downloads::{
+    DependencyHealth, DownloadProgress, DownloadableId, detect_dependency_health,
+};
 use vellum_core::edit::{BurnProgress, LogoOverlayConfig};
 use vellum_core::glossary::SeriesPreset;
 use vellum_core::subtitle::{BurnTrackMode, SourceViewFormat, TranscriptSegment};
@@ -117,6 +120,7 @@ pub struct State {
     pub page: NavPage,
     pub launcher: Option<LauncherPage>,
     pub launcher_issue: Option<String>,
+    pub launcher_save_error: Option<String>,
     pub launcher_project_name: TextEdit,
     pub launcher_filter: ProjectFilter,
     pub launcher_sort_by_name: bool,
@@ -255,6 +259,7 @@ pub struct State {
     // Self-Contained Downloads & Dependency Health Center
     pub deps: DependencyHealth,
     pub download_running: bool,
+    pub download_current: Option<DownloadableId>,
     pub download_progress: Option<DownloadProgress>,
     pub download_cancel: Option<Arc<AtomicBool>>,
 
@@ -584,6 +589,7 @@ impl State {
             page: NavPage::Dashboard,
             launcher: None,
             launcher_issue: None,
+            launcher_save_error: None,
             launcher_project_name: TextEdit::default(),
             launcher_filter: ProjectFilter::All,
             launcher_sort_by_name: false,
@@ -706,6 +712,7 @@ impl State {
             last_rendered_video: None,
             deps,
             download_running: false,
+            download_current: None,
             download_progress: None,
             download_cancel: None,
             ai_running: false,

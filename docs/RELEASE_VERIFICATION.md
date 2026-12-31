@@ -90,16 +90,14 @@ gh attestation verify <downloaded-file> --repo saadkhan2003/Vellum
 Use **Run workflow** on the release workflow against the candidate commit to
 build and check packages without publishing. The workflow runs the source CI
 on that commit, checks the installers on their target operating systems, and
-tests upgrading from the signed v2.1.0 packages. As part of publishing a version
-tag, it verifies both signed metadata files using the public key embedded in
-Vellum and compares the signed checksums with the packaged files.
+tests upgrading from the signed v2.1.0 packages. Both candidate runs and tagged
+releases verify signed metadata against the updater public key and package bytes.
+Candidate runs upload the signed metadata beside the platform package artifacts.
 
-Set the repository Actions variable `REQUIRE_NATIVE_SIGNING=true` for a release
-that requires native trust on both platforms. That enables Authenticode
-validation on Windows and Developer ID, notarization, and Gatekeeper checks on
-macOS. The signing credentials are listed in [Signing](SIGNING.md). A workflow
-run with optional native signing does not establish that the installers are
-accepted by an enterprise deployment policy.
+Tagged releases require Authenticode on Windows and Developer ID signing,
+notarization, and Gatekeeper checks on macOS. To check that same requirement
+without publishing, enable native signing in the workflow’s candidate options.
+The signing credentials are listed in [Signing](SIGNING.md).
 
 Before tagging, also smoke test the desktop UI and the in-app upgrade on a
 fresh Linux, Windows, and macOS environment. Open a project, make and revert an

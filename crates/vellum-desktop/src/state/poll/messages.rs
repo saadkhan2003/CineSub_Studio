@@ -23,6 +23,15 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             }
             finished_channel = true;
         }
+        BgMessage::PickedReplacementMedia { old, replacement } => {
+            if let Some(replacement) = replacement {
+                s.request_workspace_action(super::super::WorkspaceAction::Relink {
+                    old,
+                    replacement,
+                });
+            }
+            finished_channel = true;
+        }
         BgMessage::PickedSrt(Some(path)) => {
             s.request_workspace_action(super::super::WorkspaceAction::OpenSubtitles(path));
             finished_channel = true;
@@ -373,6 +382,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
         }
         BgMessage::DownloadDone { label } => {
             s.download_running = false;
+            s.download_current = None;
             s.download_cancel = None;
             s.download_progress = None;
             s.refresh_dependency_health();
@@ -390,6 +400,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
         }
         BgMessage::DownloadFailed { id, detail } => {
             s.download_running = false;
+            s.download_current = None;
             s.download_cancel = None;
             s.download_progress = None;
             s.refresh_dependency_health();
@@ -405,6 +416,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
         }
         BgMessage::DownloadCancelled => {
             s.download_running = false;
+            s.download_current = None;
             s.download_cancel = None;
             s.download_progress = None;
             s.refresh_dependency_health();

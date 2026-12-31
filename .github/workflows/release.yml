@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      require_native_signing:
+        description: Require Authenticode and macOS Developer ID notarization for this candidate
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -15,7 +20,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   SMOKE_UPGRADE_FROM: v2.1.0
-  REQUIRE_NATIVE_SIGNING: ${{ vars.REQUIRE_NATIVE_SIGNING }}
+  REQUIRE_NATIVE_SIGNING: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.require_native_signing == true || vars.REQUIRE_NATIVE_SIGNING == 'true' }}
   # 100% Universal CPU portability across ALL 64-bit Intel/AMD PCs (including budget
   # Celeron/Pentium laptops & VMs without AVX/AVX2) while Vulkan/Metal GPU runs full speed.
   GGML_NATIVE: "OFF"
@@ -27,11 +32,43 @@ env:
   GGML_F16C: "OFF"
 
 jobs:
+  signing-readiness:
+    name: Check release signing credentials
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check required secrets
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          required=(UPDATE_SIGNING_KEY)
+          if [[ "$REQUIRE_NATIVE_SIGNING" == true ]]; then
+            required+=(WINDOWS_CERT_BASE64 WINDOWS_CERT_PASSWORD APPLE_CERTIFICATE_BASE64
+                       APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID
+                       APPLE_APP_PASSWORD APPLE_TEAM_ID)
+          fi
+          missing=0
+          for name in "${required[@]}"; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required release secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
   verify-source:
     name: Verify the release commit
     uses: ./.github/workflows/ci.yml
 
   build-linux:
+    needs: signing-readiness
     name: Linux x86_64 (.deb + .AppImage + .tar.gz)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -114,6 +151,7 @@ jobs:
             dist/*.tar.gz
 
   build-windows:
+    needs: signing-readiness
     name: Windows x86_64 (Installer .exe + Portable .zip)
     runs-on: windows-latest
     timeout-minutes: 50
@@ -289,6 +327,7 @@ jobs:
             dist/*.zip
 
   build-macos:
+    needs: signing-readiness
     name: macOS Apple Silicon arm64 (.app + .dmg)
     runs-on: macos-latest
     timeout-minutes: 45
@@ -425,9 +464,8 @@ jobs:
           path: dist/*.dmg
 
   publish-release:
-    name: Publish GitHub Release + SHA256SUMS + latest.json
+    name: Verify signed package metadata and publish tagged releases
     needs: [verify-source, build-linux, build-windows, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -441,7 +479,7 @@ jobs:
           GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
         run: |
           VER="$(grep '^version' Cargo.toml | head -n1 | cut -d'"' -f2)"
-          if [ "$GITHUB_REF_NAME" != "v$VER" ]; then
+          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v$VER" ]]; then
             echo "::error::Release tag $GITHUB_REF_NAME does not match Cargo.toml version $VER"
             exit 1
           fi
@@ -484,7 +522,19 @@ jobs:
           ls -l artifacts/SHA256SUMS.sig artifacts/latest.json.sig
       - name: Verify signed metadata against the app public key and packaged bytes
         run: python3 scripts/verify-release-metadata.py artifacts --manifest
+      - name: Upload signed candidate metadata
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-metadata
+          path: |
+            artifacts/SHA256SUMS
+            artifacts/SHA256SUMS.sig
+            artifacts/SHA256SUMS.asc
+            artifacts/latest.json
+            artifacts/latest.json.sig
       - name: Extract release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           python3 - <<'PY'
           import os, pathlib, re
@@ -508,6 +558,7 @@ jobs:
           out.write_text(body + "\n", encoding="utf-8")
           PY
       - name: Attest release artifacts (SLSA provenance)
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
@@ -518,6 +569,7 @@ jobs:
             artifacts/*.zip
             artifacts/*.dmg
       - name: Publish to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           name: "Vellum ${{ github.ref_name }}"

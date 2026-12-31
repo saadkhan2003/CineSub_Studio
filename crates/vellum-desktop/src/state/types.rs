@@ -333,6 +333,10 @@ pub enum BgMessage {
     SingleCueAiFailed(String),
     PickedMedia(Vec<PathBuf>),
     PickedSavedProject(Option<PathBuf>),
+    PickedReplacementMedia {
+        old: PathBuf,
+        replacement: Option<PathBuf>,
+    },
     PickedSrt(Option<PathBuf>),
     PickedAppendSub(Option<PathBuf>),
     PickedBurnSub(Option<PathBuf>),
@@ -787,6 +791,7 @@ pub(super) fn toggle_html_wrap(s: &str, tag: &str) -> String {
 pub(super) enum DialogKind {
     MediaSingle,
     SavedProject,
+    ReplacementMedia,
     MediaMulti,
     Subtitle,
     LogoImage,
@@ -835,11 +840,11 @@ pub(super) fn run_native_file_dialog(kind: DialogKind) -> Vec<PathBuf> {
             "Select Episodes to Add to Batch Queue",
             "Media files | *.mp4 *.mkv *.webm *.mov *.avi *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus",
         ),
-        DialogKind::MediaSingle | DialogKind::SavedProject => (
-            if matches!(kind, DialogKind::SavedProject) {
-                "Choose the source file for a saved Vellum project"
-            } else {
-                "Choose video, audio, or subtitles"
+        DialogKind::MediaSingle | DialogKind::SavedProject | DialogKind::ReplacementMedia => (
+            match kind {
+                DialogKind::SavedProject => "Choose the source file for a saved Vellum project",
+                DialogKind::ReplacementMedia => "Locate the original project source",
+                _ => "Choose video, audio, or subtitles",
             },
             "Project media | *.mp4 *.mkv *.webm *.mov *.avi *.m4v *.mpeg *.mpg *.ts *.mts *.m2ts *.wav *.mp3 *.m4a *.flac *.ogg *.aac *.opus *.srt *.vtt *.ass *.ssa",
         ),

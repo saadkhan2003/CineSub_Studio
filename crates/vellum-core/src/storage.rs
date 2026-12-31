@@ -565,6 +565,8 @@ pub fn clear_unsaved_drafts() -> CleanupResult {
 
 /// Prunes unsaved draft files whose source video no longer exists on disk.
 /// Permanent user-saved projects in `saved_projects_dir()` are never touched.
+/// A draft that still has a saved project snapshot is kept so the project can be
+/// relinked to a moved source without losing newer recovery work.
 pub fn prune_missing_video_drafts() -> CleanupResult {
     let mut res = CleanupResult::default();
     let Ok(entries) = std::fs::read_dir(drafts_dir()) else {
@@ -586,7 +588,7 @@ pub fn prune_missing_video_drafts() -> CleanupResult {
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .trim();
-        if !media.is_empty() && !Path::new(media).exists() {
+        if draft_source_missing(&path, media) {
             if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
                 let thumb = thumbs_dir().join(format!("{stem}.png"));
                 if thumb.is_file() {
@@ -597,6 +599,16 @@ pub fn prune_missing_video_drafts() -> CleanupResult {
         }
     }
     res
+}
+
+fn draft_source_missing(draft_path: &Path, media: &str) -> bool {
+    if media.is_empty() || Path::new(media).exists() {
+        return false;
+    }
+    let Some(name) = draft_path.file_name() else {
+        return true;
+    };
+    !saved_projects_dir().join(name).is_file()
 }
 
 /// Computes live disk usage breakdown across all CineSub Studio storage tiers.
@@ -771,6 +783,25 @@ mod tests {
         assert_eq!(format_bytes(512), "512 B");
         assert_eq!(format_bytes(2048), "2.0 KB");
         assert_eq!(format_bytes(5 * 1024 * 1024), "5.0 MB");
+    }
+
+    #[test]
+    fn missing_source_drafts_survive_when_a_saved_project_can_be_relinked() {
+        let name = format!(
+            "{:016x}.json",
+            0xfeed_face_dead_beef ^ u64::from(std::process::id())
+        );
+        let draft = drafts_dir().join(&name);
+        let saved = saved_projects_dir().join(&name);
+        std::fs::create_dir_all(drafts_dir()).unwrap();
+        std::fs::create_dir_all(saved_projects_dir()).unwrap();
+        let missing = "/definitely/missing/vellum-relink-source.mp4";
+        assert!(draft_source_missing(&draft, missing));
+        std::fs::write(&saved, b"{}").unwrap();
+        assert!(!draft_source_missing(&draft, missing));
+        std::fs::remove_file(&saved).unwrap();
+        assert!(draft_source_missing(&draft, missing));
+        assert!(!draft_source_missing(&draft, ""));
     }
 
     #[test]

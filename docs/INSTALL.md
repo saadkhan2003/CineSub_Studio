@@ -14,7 +14,7 @@ Open `Vellum-2.1.0-windows-x86_64-setup.exe` for the installed version. For the 
 
 ## macOS Apple Silicon
 
-Open `Vellum-2.1.0-macos-arm64.dmg` and drag Vellum into Applications. Windows Authenticode and Apple Developer ID/notarization signing are only active when the corresponding release secrets are configured; see the [release signing guide](SIGNING.md). If macOS reports a signing issue on an unsigned build, consult that guide.
+Open `Vellum-2.1.0-macos-arm64.dmg` and drag Vellum into Applications. New tagged releases require Windows Authenticode and Apple Developer ID signatures and notarization. For development packages, see the [release signing guide](SIGNING.md).
 
 ## First launch and upgrades
 
@@ -24,13 +24,13 @@ When upgrading from CineSub Studio, Vellum looks for settings, glossaries, saved
 
 ## Open or create a project
 
-Vellum starts in a compact **Projects** window. Search or filter the library, sort by name or last update, and double-click a project to open it. Use **Recover draft** for newer work, or **Open Project** to find a saved project by choosing its source file.
+Vellum starts in a compact **Projects** window. Search or filter the library, sort by name or last update, and double-click a project to open it. Use **Recover draft** for newer work, **Open Project** to find a saved project by its source file, or **Locate file** to reconnect an existing project after moving its source.
 
 Choose **New Project** to give it an optional name and select a local video, audio, or subtitle file, or import from a link. The same window expands into Studio when the project opens. **Downloads & Setup** is available from the startup window.
 
 For a new local video, the startup window first asks whether to **Use Original Video** or **Extract Audio Only**. Extraction creates a separate FLAC file in Vellum’s app data folder and keeps the original video intact. Local audio files and saved projects open directly in Studio.
 
-To import a link you have permission to use, choose **Import from Link** in Projects and paste it there. Select **Audio only** or a **Video with audio** quality before choosing **Download & Open**. The importer uses yt-dlp, a JavaScript runtime for YouTube, and FFmpeg for audio extraction or merging. Completed downloads go to your Downloads folder.
+To import a link you have permission to use, choose **Import from Link** in Projects and paste it there. Select **Audio only** or a **Video with audio** quality before choosing **Download & Open**. Use **Install verified yt-dlp** in the import screen if the downloader is missing or outdated. Public YouTube links use a signed-out session by default with Node.js 22+ or Deno 2.3+ and the upstream EJS solver. Links that require sign-in may be unavailable in this mode. Audio extraction and merging use FFmpeg. Completed downloads go to your Downloads folder.
 
 ## Verify a download
 

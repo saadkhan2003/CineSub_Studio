@@ -10,6 +10,7 @@ pub enum WorkspaceAction {
     QueueFiles(Vec<PathBuf>),
     OpenDownload(PathBuf),
     RecoverDraft(PathBuf),
+    Relink { old: PathBuf, replacement: PathBuf },
     Transcribe { full_auto: bool },
     Close,
 }
@@ -34,6 +35,7 @@ impl WorkspaceAction {
             Self::OpenLogo(path) => format!("opening the logo {}", filename(path)),
             Self::QueueFiles(_) => "opening Batch Queue".into(),
             Self::RecoverDraft(path) => format!("recovering the draft for {}", filename(path)),
+            Self::Relink { old, .. } => format!("relinking {}", filename(old)),
             Self::Transcribe { .. } => "starting transcription".into(),
             Self::Close => "closing Vellum".into(),
         }
@@ -63,6 +65,9 @@ impl State {
 
     /// Returns true when the host can close the window immediately.
     pub fn request_workspace_action(&mut self, action: WorkspaceAction) -> bool {
+        if self.launcher_save_error.is_some() && action != WorkspaceAction::Close {
+            return false;
+        }
         if self.pending_workspace_action.is_some() {
             return false;
         }
@@ -163,6 +168,7 @@ impl State {
                     self.show_ready_project();
                 }
             }
+            WorkspaceAction::Relink { old, replacement } => self.relink_project(&old, &replacement),
             WorkspaceAction::Transcribe { full_auto } => {
                 self.run_transcription(full_auto);
             }

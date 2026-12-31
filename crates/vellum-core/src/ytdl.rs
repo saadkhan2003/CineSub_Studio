@@ -34,49 +34,115 @@ pub struct UrlDownloadProgress {
     pub detail: String,
 }
 
-/// Detects an installed JS runtime (`deno`, `node`, or `bun`) so `yt-dlp` solves YouTube's
-/// EJS `n` challenge cleanly without missing formats or reload errors.
-pub fn detect_js_runtime() -> Option<(&'static str, PathBuf)> {
+pub const MANAGED_YTDLP_VERSION: &str = "2026.12.12";
+
+fn js_runtimes() -> impl Iterator<Item = (&'static str, PathBuf)> {
     let home = crate::platform::home_dir();
-    let extra_dirs = [
-        home.join(".proto/bin"),
-        home.join(".local/node/bin"),
-        home.join(".local/bin"),
-        home.join(".deno/bin"),
-        home.join(".bun/bin"),
-        PathBuf::from("/usr/local/bin"),
-        PathBuf::from("/usr/bin"),
-    ];
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<_> = std::env::split_paths(&path)
+        .chain([
+            home.join(".proto/bin"),
+            home.join(".local/node/bin"),
+            home.join(".local/bin"),
+            home.join(".deno/bin"),
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/usr/bin"),
+        ])
+        .collect();
+    ["deno", "node"]
+        .into_iter()
+        .flat_map(move |name| {
+            let binary = if cfg!(windows) {
+                format!("{name}.exe")
+            } else {
+                name.into()
+            };
+            dirs.clone()
+                .into_iter()
+                .map(move |dir| (name, dir.join(&binary)))
+        })
+        .filter(|(_, path)| path.is_file())
+}
 
-    #[cfg(target_os = "windows")]
-    let runtimes = [
-        ("deno", "deno.exe"),
-        ("node", "node.exe"),
-        ("bun", "bun.exe"),
-    ];
-    #[cfg(not(target_os = "windows"))]
-    let runtimes = [("deno", "deno"), ("node", "node"), ("bun", "bun")];
+pub fn detect_js_runtime() -> Option<(&'static str, PathBuf)> {
+    js_runtimes().next()
+}
 
-    for &(name, bin) in &runtimes {
-        if let Some(path_env) = std::env::var_os("PATH") {
-            for dir in std::env::split_paths(&path_env) {
-                let p = dir.join(bin);
-                if p.is_file() {
-                    return Some((name, p));
+pub fn compatible_js_runtime() -> Option<(&'static str, PathBuf)> {
+    js_runtimes().find(|(name, path)| {
+        let Some(version) = executable_version(path) else {
+            return false;
+        };
+        let token = version
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .split_whitespace()
+            .find(|token| numeric_version(token).is_some());
+        token.and_then(numeric_version).is_some_and(|version| {
+            version
+                >= if *name == "deno" {
+                    (2, 3, 0)
+                } else {
+                    (22, 0, 0)
                 }
-            }
-        }
-        for dir in &extra_dirs {
-            let p = dir.join(bin);
-            if p.is_file() {
-                return Some((name, p));
-            }
-        }
-    }
-    None
+        })
+    })
+}
+
+fn executable_version(path: &Path) -> Option<String> {
+    let output = Command::new(path)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn numeric_version(value: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = value.trim_start_matches('v').split('.');
+    Some((
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    ))
+}
+
+pub fn is_youtube_url(url: &str) -> bool {
+    let Ok(uri) = url.trim().parse::<ureq::http::Uri>() else {
+        return false;
+    };
+    let Some(host) = uri.host() else { return false };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    ["youtube.com", "youtu.be", "youtube-nocookie.com"]
+        .iter()
+        .any(|domain| {
+            host == *domain
+                || host
+                    .strip_suffix(domain)
+                    .is_some_and(|prefix| prefix.ends_with('.'))
+        })
+}
+
+pub fn managed_ytdlp_path() -> PathBuf {
+    crate::storage::managed_bin_dir()
+        .join(format!("yt-dlp-{MANAGED_YTDLP_VERSION}"))
+        .join(if cfg!(windows) {
+            "yt-dlp.exe"
+        } else {
+            "yt-dlp"
+        })
 }
 
 pub fn resolve_ytdlp_bin() -> Option<PathBuf> {
+    let managed = managed_ytdlp_path();
+    if managed.is_file() {
+        return Some(managed);
+    }
     let home = crate::platform::home_dir();
     #[cfg(target_os = "windows")]
     let bin = "yt-dlp.exe";
@@ -120,7 +186,7 @@ pub fn parse_ytdlp_progress_line(line: &str) -> Option<UrlDownloadProgress> {
 }
 
 /// Downloads a video or audio file from YouTube / TRT1 / direct media URL using `yt-dlp`,
-/// auto-configuring a JS runtime (`node` / `deno` / `bun`) + `ejs:github` solver and optional
+/// auto-configuring a supported Node.js or Deno runtime, the EJS solver, and optional
 /// Firefox cookies, streaming live progress, and returning the final downloaded file path.
 pub fn download_media_from_url_with_progress<F>(
     url: &str,
@@ -138,13 +204,36 @@ where
         bail!("Enter a valid http:// or https:// video URL.");
     }
     let ytdlp = resolve_ytdlp_bin().context(
-        "yt-dlp not found on PATH. Install it (e.g. `pipx install yt-dlp` or `/usr/bin/yt-dlp`).",
+        "yt-dlp not found on PATH. Install it (use “Install yt-dlp” in Projects or install it on PATH).",
     )?;
+    let youtube = is_youtube_url(trimmed);
+    let js_runtime = if youtube {
+        let min_version = numeric_version(MANAGED_YTDLP_VERSION).expect("valid release version");
+        if executable_version(&ytdlp)
+            .as_deref()
+            .and_then(numeric_version)
+            .is_none_or(|version| version < min_version)
+        {
+            bail!(
+                "YouTube needs yt-dlp {MANAGED_YTDLP_VERSION} or newer. Install the verified build from Projects."
+            );
+        }
+        Some(compatible_js_runtime().context(
+            "Install Node.js 22+ or Deno 2.3+ to import YouTube links. Direct media URLs do not need a JavaScript runtime.",
+        )?)
+    } else {
+        None
+    };
     std::fs::create_dir_all(output_dir)
         .with_context(|| format!("Failed to create download folder {}", output_dir.display()))?;
 
     let mut cmd = Command::new(&ytdlp);
     cmd.args([
+        "--ignore-config",
+        "--no-plugin-dirs",
+        "--no-cookies",
+        "--no-cookies-from-browser",
+        "--no-js-runtimes",
         "--newline",
         "--progress",
         "--no-playlist",
@@ -161,7 +250,7 @@ where
         cmd.arg("--ffmpeg-location").arg(ffmpeg);
     }
 
-    if let Some((rt_name, rt_path)) = detect_js_runtime() {
+    if let Some((rt_name, rt_path)) = js_runtime {
         cmd.args([
             "--js-runtimes",
             &format!("{rt_name}:{}", rt_path.display()),
@@ -279,8 +368,10 @@ where
             .unwrap_or("yt-dlp failed");
         let hint = if tail.contains("ffmpeg") || tail.contains("ffprobe") {
             " Check FFmpeg and FFprobe in Downloads & Setup."
-        } else if tail.contains("Sign in") || tail.contains("sign in") {
-            " Open the link in your browser to check whether you have access."
+        } else if youtube && tail.to_ascii_lowercase().contains("sign in") && !use_firefox_cookies {
+            bail!(
+                "YouTube requested sign-in for this link or connection. Try a public link you can play while signed out."
+            );
         } else if tail.contains("format") || tail.contains("challenge") {
             " Check your yt-dlp and JavaScript runtime versions, then retry."
         } else {
@@ -391,6 +482,40 @@ mod tests {
         drop(std::net::TcpStream::connect(address).unwrap());
         server.join().unwrap();
         assert!(source.is_file());
+    }
+
+    #[test]
+    fn detects_youtube_hosts_but_not_lookalikes() {
+        for url in [
+            "https://www.youtube.com/watch?v=abc",
+            "https://youtu.be/abc",
+            "https://music.youtube.com/watch?v=abc",
+            "https://WWW.YOUTUBE-NOCOOKIE.COM/embed/abc",
+            "https://youtube.com./watch?v=abc",
+        ] {
+            assert!(is_youtube_url(url), "{url} should be treated as YouTube");
+        }
+        for url in [
+            "https://youtube.com.example/watch?v=abc",
+            "https://notyoutube.com/watch?v=abc",
+            "https://example.com/youtube.com/watch?v=abc",
+            "http://127.0.0.1:8080/media.mp4",
+            "not a url",
+        ] {
+            assert!(
+                !is_youtube_url(url),
+                "{url} should not be treated as YouTube"
+            );
+        }
+    }
+
+    #[test]
+    fn parses_release_and_runtime_versions() {
+        assert_eq!(numeric_version("2026.12.12"), Some((2026, 12, 12)));
+        assert_eq!(numeric_version("v22.4.1"), Some((22, 4, 1)));
+        assert_eq!(numeric_version("2.3.0"), Some((2, 3, 0)));
+        assert_eq!(numeric_version("nightly"), None);
+        assert_eq!(numeric_version("2.3"), None);
     }
 
     #[test]

@@ -59,6 +59,11 @@ impl State {
             if let Err(error) = self.save_project_permanently() {
                 self.saved_project_snapshot = None;
                 self.mark_project_unsaved();
+                if self.launcher.is_some() {
+                    self.launcher_save_error = Some(error);
+                    self.page = NavPage::Dashboard;
+                    return false;
+                }
                 self.toast = Some(format!(
                     "Opened the file, but could not create the project: {error}"
                 ));

@@ -2,7 +2,7 @@
 
 The [Vellum release workflow](../.github/workflows/release.yml) reads the secrets below from **GitHub → Settings → Secrets and variables → Actions**.
 
-**Ed25519 update signing is required.** Tagged releases fail if `UPDATE_SIGNING_KEY` is missing, because the in-app updater refuses updates without a valid signature over `SHA256SUMS`/`latest.json`. Windows Authenticode and macOS Developer ID/notarization credentials are optional; without them the workflow produces unsigned Windows packages and an ad hoc signed macOS app. Linux GPG signing is enabled when `GPG_PRIVATE_KEY`/`GPG_KEY_ID` are configured.
+**Tagged releases require Ed25519 update signatures, Windows Authenticode, and macOS Developer ID signing and notarization.** A manual candidate run also verifies signed update metadata. Enable **Require Authenticode and macOS Developer ID notarization for this candidate** to check native signing before tagging. Unchecked candidate runs may produce development packages without native signatures. Linux GPG signing is enabled when `GPG_PRIVATE_KEY` and `GPG_KEY_ID` are configured.
 
 ## 1. Ed25519 Update Signing (required)
 

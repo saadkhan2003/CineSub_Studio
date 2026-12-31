@@ -15,7 +15,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Locate a moved source from Projects while preserving the saved version and newer recovery draft. Retry a failed first save in the launcher before opening Studio.
-- Project link import offers a verified yt-dlp build and uses an isolated, signed-out session by default. Tagged releases require native installer signatures, and candidate builds verify signed update metadata without publishing.
+- Project link import offers a verified yt-dlp build and uses an isolated, signed-out session by default. Update yt-dlp in place to the latest official release after verifying its published SHA-256 checksum, and see plain-language causes for stale-downloader errors. Tagged releases require native installer signatures, and candidate builds verify signed update metadata without publishing.
 - Opening a project from the launcher maximizes Studio within the current monitor’s usable area so the controls stay on screen.
 - URL import offers audio only or video with audio, uses Vellum’s resolved FFmpeg, and waits for the finished file before opening Studio. Progress, cancellation, and errors are shown in Projects.
 

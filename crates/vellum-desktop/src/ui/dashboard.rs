@@ -4,7 +4,7 @@ use crate::state::{NavPage, ProjectFilter, RecentProjectSummary, State};
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use vellum_core::downloads::DownloadableId;
 use vellum_core::ytdl::{
-    UrlQuality, compatible_js_runtime, is_youtube_url, managed_ytdlp_path, resolve_ytdlp_bin,
+    UrlQuality, compatible_js_runtime, installed_managed_ytdlp, is_youtube_url, resolve_ytdlp_bin,
 };
 
 // ─── Projects ────────────────────────────────────────────────────────
@@ -331,7 +331,7 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                 .as_ref()
                 .is_some_and(|progress| progress.id == DownloadableId::YtDlp));
     let busy = s.is_running();
-    let can_install = !managed_ytdlp_path().is_file();
+    let managed_version = installed_managed_ytdlp().map(|(version, _)| version);
     let mut url_q_row = row().gap(4.0).center_y();
     for &uq in UrlQuality::ALL {
         let active = s.url_quality == uq;
@@ -454,49 +454,53 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                 ),
         );
 
-    if can_install || installing {
-        url_card = url_card.child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    ui::button_sm(
-                        p,
-                        "dash-url-install",
-                        if installing {
-                            "Cancel install"
-                        } else {
-                            "Install verified yt-dlp"
-                        },
-                        if installing {
-                            BtnVariant::Destructive
-                        } else if busy {
-                            BtnVariant::Disabled
-                        } else {
-                            BtnVariant::Outline
-                        },
-                    )
-                    .on_press(|s: &mut State| {
-                        let ytdlp_running = s.download_running
-                            && (s.download_current == Some(DownloadableId::YtDlp)
-                                || s.download_progress
-                                    .as_ref()
-                                    .is_some_and(|progress| progress.id == DownloadableId::YtDlp));
-                        if ytdlp_running {
-                            s.cancel_download();
-                        } else if !s.download_running {
-                            s.url_import_error = None;
-                            s.start_download_item(DownloadableId::YtDlp);
-                        }
-                    }),
+    let install_label = if installing {
+        "Cancel install"
+    } else if managed_version.is_some() {
+        "Update verified yt-dlp"
+    } else {
+        "Install verified yt-dlp"
+    };
+    let status_label = if installing {
+        "Downloading latest release…".to_string()
+    } else if let Some(version) = &managed_version {
+        format!("Installed {version} · checksum-verified")
+    } else {
+        DownloadableId::YtDlp.approx_size_label().to_string()
+    };
+    url_card = url_card.child(
+        row()
+            .gap(8.0)
+            .center_y()
+            .child(
+                ui::button_sm(
+                    p,
+                    "dash-url-install",
+                    install_label,
+                    if installing {
+                        BtnVariant::Destructive
+                    } else if busy {
+                        BtnVariant::Disabled
+                    } else {
+                        BtnVariant::Outline
+                    },
                 )
-                .child(
-                    text(DownloadableId::YtDlp.approx_size_label())
-                        .font(p.font_small())
-                        .color(p.fg_muted),
-                ),
-        );
-    }
+                .on_press(|s: &mut State| {
+                    let ytdlp_running = s.download_running
+                        && (s.download_current == Some(DownloadableId::YtDlp)
+                            || s.download_progress
+                                .as_ref()
+                                .is_some_and(|progress| progress.id == DownloadableId::YtDlp));
+                    if ytdlp_running {
+                        s.cancel_download();
+                    } else if !s.download_running {
+                        s.url_import_error = None;
+                        s.start_download_item(DownloadableId::YtDlp);
+                    }
+                }),
+            )
+            .child(text(status_label).font(p.font_small()).color(p.fg_muted)),
+    );
     if youtube && !js_ready {
         url_card = url_card.child(
             text("Install Node.js 22+ or Deno 2.3+ for YouTube. Direct media URLs can be imported without either.")

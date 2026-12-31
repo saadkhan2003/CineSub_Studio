@@ -1,3 +1,4 @@
+use crate::downloads::{DownloadProgress, DownloadableId};
 use anyhow::{Context, Result, bail};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -128,26 +129,57 @@ pub fn is_youtube_url(url: &str) -> bool {
         })
 }
 
-pub fn managed_ytdlp_path() -> PathBuf {
+pub fn managed_ytdlp_path_for(version: &str) -> PathBuf {
     crate::storage::managed_bin_dir()
-        .join(format!("yt-dlp-{MANAGED_YTDLP_VERSION}"))
-        .join(if cfg!(windows) {
-            "yt-dlp.exe"
-        } else {
-            "yt-dlp"
-        })
+        .join(format!("yt-dlp-{version}"))
+        .join(ytdlp_binary_name())
+}
+
+pub fn managed_ytdlp_path() -> PathBuf {
+    managed_ytdlp_path_for(MANAGED_YTDLP_VERSION)
+}
+
+fn ytdlp_binary_name() -> &'static str {
+    if cfg!(windows) {
+        "yt-dlp.exe"
+    } else {
+        "yt-dlp"
+    }
+}
+
+/// Returns the newest installed managed yt-dlp build, if any.
+pub fn installed_managed_ytdlp() -> Option<(String, PathBuf)> {
+    let entries = std::fs::read_dir(crate::storage::managed_bin_dir()).ok()?;
+    let mut best: Option<((u32, u32, u32), String, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(version) = name.strip_prefix("yt-dlp-") else {
+            continue;
+        };
+        let Some(parsed) = numeric_version(version) else {
+            continue;
+        };
+        let path = entry.path().join(ytdlp_binary_name());
+        if !path.is_file() {
+            continue;
+        }
+        if best
+            .as_ref()
+            .is_none_or(|(current, _, _)| parsed > *current)
+        {
+            best = Some((parsed, version.to_string(), path));
+        }
+    }
+    best.map(|(_, version, path)| (version, path))
 }
 
 pub fn resolve_ytdlp_bin() -> Option<PathBuf> {
-    let managed = managed_ytdlp_path();
-    if managed.is_file() {
+    if let Some((_, managed)) = installed_managed_ytdlp() {
         return Some(managed);
     }
     let home = crate::platform::home_dir();
-    #[cfg(target_os = "windows")]
-    let bin = "yt-dlp.exe";
-    #[cfg(not(target_os = "windows"))]
-    let bin = "yt-dlp";
+    let bin = ytdlp_binary_name();
 
     if let Some(path_env) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path_env) {
@@ -168,6 +200,144 @@ pub fn resolve_ytdlp_bin() -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn ytdlp_asset_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "yt-dlp.exe"
+    } else if cfg!(target_os = "macos") {
+        "yt-dlp_macos"
+    } else {
+        "yt-dlp_linux"
+    }
+}
+
+fn checksum_for_asset(sums: &str, asset: &str) -> Option<String> {
+    sums.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        let hash = parts.next()?;
+        let name = parts.next()?;
+        (name == asset && hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then(|| hash.to_ascii_lowercase())
+    })
+}
+
+#[derive(Deserialize)]
+struct LatestRelease {
+    tag_name: String,
+}
+
+/// Fetches the latest official yt-dlp release metadata and its published checksum.
+pub fn latest_ytdlp_release() -> Result<(String, String, String)> {
+    let agent = crate::http::agent_builder()
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_global(Some(Duration::from_secs(30)))
+        .build()
+        .new_agent();
+    let mut resp = agent
+        .get("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
+        .header("User-Agent", "Vellum/2.1")
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .context("Could not check the latest yt-dlp release on GitHub")?;
+    let body = resp
+        .body_mut()
+        .read_to_string()
+        .context("Could not read the yt-dlp release metadata")?;
+    let release: LatestRelease =
+        serde_json::from_str(&body).context("GitHub returned invalid yt-dlp release metadata")?;
+    let tag = release.tag_name.trim();
+    let version = tag.trim_start_matches('v');
+    if version.is_empty() || numeric_version(version).is_none() {
+        bail!("GitHub returned an unexpected yt-dlp release tag: {tag}");
+    }
+    let sums_url = format!("https://github.com/yt-dlp/yt-dlp/releases/download/{tag}/SHA2-256SUMS");
+    let mut sums_resp = agent
+        .get(&sums_url)
+        .header("User-Agent", "Vellum/2.1")
+        .call()
+        .with_context(|| format!("Could not fetch checksums for yt-dlp {version}"))?;
+    let sums = sums_resp
+        .body_mut()
+        .read_to_string()
+        .with_context(|| format!("Could not read checksums for yt-dlp {version}"))?;
+    let asset = ytdlp_asset_name();
+    let sha256 = checksum_for_asset(&sums, asset)
+        .with_context(|| format!("yt-dlp {version} does not publish a checksum for {asset}"))?;
+    let url = format!("https://github.com/yt-dlp/yt-dlp/releases/download/{tag}/{asset}");
+    Ok((version.to_string(), url, sha256))
+}
+
+/// Downloads and installs the latest official yt-dlp build after verifying its published checksum.
+pub fn download_latest_ytdlp_with_progress<F>(
+    cancel: Option<&AtomicBool>,
+    mut on_progress: F,
+) -> Result<PathBuf>
+where
+    F: FnMut(DownloadProgress),
+{
+    on_progress(DownloadProgress {
+        id: DownloadableId::YtDlp,
+        label: DownloadableId::YtDlp.title().to_string(),
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        percent: 0.01,
+        speed_mbps: 0.0,
+        eta_s: 0.0,
+        status_text: "Checking latest yt-dlp release...".to_string(),
+    });
+    let (version, url, sha256) = latest_ytdlp_release()?;
+    let dest = managed_ytdlp_path_for(&version);
+    crate::downloads::download_verified_ytdlp(&url, &sha256, &dest, cancel, on_progress)
+}
+
+fn friendly_import_failure(tail: &str, youtube: bool, using_cookies: bool) -> String {
+    let low = tail.to_ascii_lowercase();
+    if low.contains("ffmpeg") || low.contains("ffprobe") {
+        return format!(
+            "Import failed because FFmpeg or FFprobe is unavailable. Check Downloads & Setup. yt-dlp said: {tail}"
+        );
+    }
+    if low.contains("sign in") || low.contains("not a bot") || low.contains("confirm you") {
+        return if using_cookies {
+            format!(
+                "YouTube rejected the Firefox session for this link. Sign in again in Firefox or try another link. yt-dlp said: {tail}"
+            )
+        } else {
+            format!(
+                "YouTube requested sign-in or bot verification. Try a public link, enable Firefox cookies if you are signed in there, update yt-dlp, or retry later. yt-dlp said: {tail}"
+            )
+        };
+    }
+    if low.contains("unsupported url") {
+        return format!("This site or URL is not supported by yt-dlp. yt-dlp said: {tail}");
+    }
+    if low.contains("http error 429") || low.contains("too many requests") {
+        return format!(
+            "The site rate-limited this download. Wait a few minutes and retry. yt-dlp said: {tail}"
+        );
+    }
+    if low.contains("http error 403") || low.contains("403: forbidden") || low.contains("forbidden")
+    {
+        return format!(
+            "The site refused access to this download. The link may be private, age-restricted, region-blocked, or expired. yt-dlp said: {tail}"
+        );
+    }
+    if low.contains("unable to extract")
+        || low.contains("failed to parse")
+        || low.contains("player response")
+        || low.contains("challenge")
+        || low.contains("requested format is not available")
+        || low.contains("no video formats found")
+    {
+        let hint = if youtube {
+            " YouTube may have changed or the downloader may be outdated. Click Update verified yt-dlp and retry, and make sure Node.js 22+ or Deno 2.3+ is installed."
+        } else {
+            " The downloader may be outdated or the link may have changed. Click Update verified yt-dlp and retry."
+        };
+        return format!("{hint} yt-dlp said: {tail}");
+    }
+    format!("Import failed: {tail}")
 }
 
 /// Parses a `yt-dlp --newline` progress line (e.g. `[download]  42.3% of  150.2MiB at 4.82MiB/s ETA 00:18`).
@@ -364,20 +534,13 @@ where
         let tail = err_text
             .lines()
             .rev()
-            .find(|l| !l.trim().is_empty())
+            .find(|line| !line.trim().is_empty())
+            .map(str::trim)
             .unwrap_or("yt-dlp failed");
-        let hint = if tail.contains("ffmpeg") || tail.contains("ffprobe") {
-            " Check FFmpeg and FFprobe in Downloads & Setup."
-        } else if youtube && tail.to_ascii_lowercase().contains("sign in") && !use_firefox_cookies {
-            bail!(
-                "YouTube requested sign-in for this link or connection. Try a public link you can play while signed out."
-            );
-        } else if tail.contains("format") || tail.contains("challenge") {
-            " Check your yt-dlp and JavaScript runtime versions, then retry."
-        } else {
-            ""
-        };
-        bail!("Import failed: {tail}{hint}");
+        bail!(
+            "{}",
+            friendly_import_failure(tail, youtube, use_firefox_cookies)
+        );
     }
     let path = final_path.filter(|path| path.is_file()).context(
         "yt-dlp finished but did not report an existing output file. Update yt-dlp and retry.",
@@ -516,6 +679,47 @@ mod tests {
         assert_eq!(numeric_version("2.3.0"), Some((2, 3, 0)));
         assert_eq!(numeric_version("nightly"), None);
         assert_eq!(numeric_version("2.3"), None);
+    }
+
+    #[test]
+    fn parses_published_ytdlp_checksum_for_current_platform() {
+        let sums = "aaaa  yt-dlp\n4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6  yt-dlp.exe\n57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a  yt-dlp_linux\n";
+        assert_eq!(
+            checksum_for_asset(sums, "yt-dlp_linux").as_deref(),
+            Some("57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a")
+        );
+        assert_eq!(checksum_for_asset(sums, "missing"), None);
+        assert_eq!(
+            checksum_for_asset("not-a-hash  yt-dlp_linux\n", "yt-dlp_linux"),
+            None
+        );
+    }
+
+    #[test]
+    fn explains_common_stale_downloader_failures() {
+        let challenge = friendly_import_failure(
+            "ERROR: [youtube] abc: Unable to extract player response",
+            true,
+            false,
+        );
+        assert!(challenge.contains("YouTube may have changed"));
+        assert!(challenge.contains("Update verified yt-dlp"));
+        assert!(challenge.contains("Unable to extract player response"));
+        let bot = friendly_import_failure(
+            "ERROR: [youtube] abc: Sign in to confirm you're not a bot",
+            true,
+            false,
+        );
+        assert!(bot.contains("enable Firefox cookies"));
+        assert!(bot.contains("Sign in to confirm"));
+        assert!(
+            friendly_import_failure("ERROR: Unsupported URL: https://example.com", false, false)
+                .contains("not supported")
+        );
+        assert!(
+            friendly_import_failure("ERROR: HTTP Error 429: Too Many Requests", false, false)
+                .contains("rate-limited")
+        );
     }
 
     #[test]

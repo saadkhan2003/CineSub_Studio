@@ -914,6 +914,24 @@ pub fn download_managed_asset(
     )
 }
 
+/// Downloads a yt-dlp build from a release with its published checksum verified.
+pub fn download_verified_ytdlp(
+    url: &str,
+    expected_sha256: &str,
+    destination: &Path,
+    cancel_flag: Option<&AtomicBool>,
+    progress: impl FnMut(DownloadProgress),
+) -> Result<PathBuf> {
+    download_verified(
+        DownloadableId::YtDlp,
+        url,
+        destination,
+        (DownloadableId::YtDlp.min_valid_bytes(), expected_sha256),
+        cancel_flag,
+        progress,
+    )
+}
+
 fn download_verified(
     id: DownloadableId,
     url: &str,

@@ -207,6 +207,16 @@ impl State {
                     })
                     .map(|_| ())
                     .map_err(|e| format!("{e:#}"))
+                } else if id == DownloadableId::YtDlp {
+                    vellum_core::ytdl::download_latest_ytdlp_with_progress(
+                        Some(cancel.as_ref()),
+                        |prog| {
+                            let _ = tx.send(BgMessage::DownloadProgress(prog));
+                            notify();
+                        },
+                    )
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:#}"))
                 } else {
                     let dest = target_path_for(id, &root, &wm, &vm, &km);
                     download_managed_asset(id, &dest, Some(cancel.as_ref()), |prog| {

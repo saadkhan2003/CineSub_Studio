@@ -757,21 +757,11 @@ fn unsaved_close_confirm_overlay(s: &State, p: &Palette) -> El {
                         BtnVariant::Primary,
                     )
                     .on_press(|s: &mut State, tx: &mut Tx| {
-                        if !s.segments.is_empty()
-                            && matches!(
-                                s.page,
-                                NavPage::Studio
-                                    | NavPage::SyncTiming
-                                    | NavPage::EditQc
-                                    | NavPage::CompareMerge
-                            )
-                        {
-                            s.export_current(s.settings.output_format);
-                        } else {
-                            s.save_all_changes("workspace");
+                        s.save_all_changes("workspace");
+                        if !s.has_unsaved_changes() {
+                            s.close_confirm_open = false;
+                            tx.close_window();
                         }
-                        s.close_confirm_open = false;
-                        tx.close_window();
                     }),
                 ),
         );

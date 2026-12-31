@@ -146,10 +146,11 @@ impl DownloadableId {
             Self::FontNotoNastaliq => {
                 "https://raw.githubusercontent.com/google/fonts/900d04478c1245a3474c056d095eae15cdb3c8fd/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf"
             }
+            // The upstream month-end build is retained longer than the daily snapshots.
             Self::FfmpegSuite => {
                 #[cfg(target_os = "windows")]
                 {
-                    "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-30-12-43/ffmpeg-n8.1.4-54-gc9f829d653-win64-gpl-8.1.zip"
+                    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip"
                 }
                 #[cfg(target_os = "macos")]
                 {
@@ -157,7 +158,7 @@ impl DownloadableId {
                 }
                 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
                 {
-                    "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-30-12-43/ffmpeg-n8.1.4-54-gc9f829d653-linux64-gpl-8.1.tar.xz"
+                    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz"
                 }
             }
             Self::OllamaModel => "",
@@ -189,11 +190,11 @@ impl DownloadableId {
                 "98a4787f34eb6fde57fb9a1121a8f216301196ab0da98ea110cad581be8abbcd"
             }
             #[cfg(target_os = "windows")]
-            Self::FfmpegSuite => "c73e71ea3aa313fdb5c222eb9bd16b910b94a996c187794eb94b0362ed844c11",
+            Self::FfmpegSuite => "69f58130894c67902d03a475cc3faec8ed621118f803b32a954d430035762264",
             #[cfg(target_os = "macos")]
             Self::FfmpegSuite => "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-            Self::FfmpegSuite => "a37057ab6d55a4ca87edb8e70f3edb3a3c722aa1d42df18037aa7c901110ebbc",
+            Self::FfmpegSuite => "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da",
             Self::FontJameelNastaleeq | Self::OllamaModel => return None,
         })
     }

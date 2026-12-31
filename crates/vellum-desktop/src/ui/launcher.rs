@@ -107,16 +107,6 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage, win_size: (f32, f
             ui::button_sm(p, "launcher-setup", "Downloads & Setup", BtnVariant::Ghost)
                 .on_press(|s: &mut State| s.show_launcher_page(LauncherPage::Setup)),
         );
-    } else if page == LauncherPage::Setup && s.download_running {
-        footer = footer.child(
-            ui::button_sm(
-                p,
-                "launcher-cancel-setup",
-                "Cancel download",
-                BtnVariant::Destructive,
-            )
-            .on_press(|s: &mut State| s.cancel_download()),
-        );
     }
     if let Some(message) = message {
         footer = footer.child(
@@ -133,7 +123,6 @@ pub(super) fn view(s: &State, p: &Palette, page: LauncherPage, win_size: (f32, f
         );
     }
     if message.is_some()
-        || page == LauncherPage::Setup && s.download_running
         || page == LauncherPage::Projects && !choosing_media && failed_to_save.is_none()
     {
         root = root.child(ui::separator(p)).child(footer);

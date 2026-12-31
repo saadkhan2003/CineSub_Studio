@@ -1,6 +1,6 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{JobStatus, State};
-use crate::ui::{download_error_banner, job_error_banner, setup_issue_banner};
+use crate::ui::{download_error_banner, job_error_banner, job_status_banner, setup_issue_banner};
 use rune::{El, ScrollSpec, col, el, row, text};
 use vellum_core::downloads::{DownloadableId, ItemHealth, dir_total_bytes};
 
@@ -73,18 +73,12 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
             .on_press(|s: &mut State| s.start_download_all_missing()),
         );
     }
-    let header_subtitle =
-        if let Some(dp) = s.download_progress.as_ref().filter(|_| s.download_running) {
-            let pct = (dp.percent * 100.0).round() as i32;
-            format!("Downloading · {pct}% · {:.1} MB/s", dp.speed_mbps)
-        } else {
-            "Manage local models, subtitle fonts, and media tools.".to_string()
-        };
+    let header_subtitle = "Manage local models, subtitle fonts, and media tools.";
     page = if s.launcher_page().is_some() {
         page.child(ui::page_header(
             p,
             "Downloads & Setup",
-            &header_subtitle,
+            header_subtitle,
             None,
         ))
         .child(header_actions)
@@ -92,12 +86,37 @@ pub fn page_downloads(s: &State, p: &Palette) -> El {
         page.child(ui::page_header(
             p,
             "Downloads & Setup",
-            &header_subtitle,
+            header_subtitle,
             Some(header_actions),
         ))
     };
 
-    if !s.download_running {
+    if s.download_running {
+        if let Some(banner) = job_status_banner(s, p) {
+            let cancelling = s.download_cancel_requested();
+            page = page.child(
+                banner.child(
+                    row().w_full().justify_end().child(
+                        ui::button_sm(
+                            p,
+                            "dl-cancel",
+                            if cancelling {
+                                "Cancelling…"
+                            } else {
+                                "Cancel download"
+                            },
+                            if cancelling {
+                                BtnVariant::Disabled
+                            } else {
+                                BtnVariant::Destructive
+                            },
+                        )
+                        .on_press(|s: &mut State| s.cancel_download()),
+                    ),
+                ),
+            );
+        }
+    } else {
         if let JobStatus::DownloadError { id, detail } = &s.status {
             page = page.child(download_error_banner(p, *id, detail));
         } else {

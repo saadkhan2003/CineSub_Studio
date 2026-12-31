@@ -83,10 +83,17 @@ impl State {
         }
     }
 
+    pub fn download_cancel_requested(&self) -> bool {
+        self.download_cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    }
+
     pub fn cancel_download(&mut self) {
-        if let Some(ref flag) = self.download_cancel {
-            flag.store(true, Ordering::Relaxed);
-            self.toast = Some("Cancelling download...".to_string());
+        if let Some(ref flag) = self.download_cancel
+            && !flag.swap(true, Ordering::Relaxed)
+        {
+            self.toast = Some("Cancelling download…".to_string());
         }
     }
 

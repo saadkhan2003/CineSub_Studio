@@ -5,7 +5,6 @@ use rune::{Pixels, Tx};
 
 pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    let mut finished_channel = false;
 
     if !s.urdu_font_configured {
         static NOTO_NASKH_REGULAR: &[u8] =
@@ -363,10 +362,35 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         s.set_waveform_span_s(15.0);
     }
 
+    changed |= poll_background_job(s);
+
+    if std::mem::take(&mut s.expand_studio_window) {
+        if !tx.window_maximized() {
+            // The window manager fits Studio to the current display's work area.
+            tx.toggle_maximized();
+        }
+        changed = true;
+    }
+
+    let checkpoint_changed = s.launcher_save_error.is_none() && s.checkpoint_workspace(now);
+    s.poll_video_export_picker() || checkpoint_changed || changed
+}
+
+fn poll_background_job(s: &mut State) -> bool {
+    let mut changed = false;
+    let mut finished_channel = false;
     let mut pending = Vec::new();
+    let mut disconnected = false;
     if let Some(ref rx) = s.rx {
-        while let Ok(msg) = rx.try_recv() {
-            pending.push(msg);
+        loop {
+            match rx.try_recv() {
+                Ok(msg) => pending.push(msg),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    disconnected = true;
+                    break;
+                }
+            }
         }
     }
 
@@ -375,6 +399,24 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         if messages::handle_bg_message(s, msg) {
             finished_channel = true;
         }
+    }
+
+    if disconnected
+        && !finished_channel
+        && s.download_running
+        && let Some(id) = s.download_current
+    {
+        let message = if s.download_cancel_requested() {
+            BgMessage::DownloadCancelled
+        } else {
+            BgMessage::DownloadFailed {
+                id,
+                detail: "The download stopped before it finished. Try again in Downloads & Setup."
+                    .into(),
+            }
+        };
+        finished_channel = messages::handle_bg_message(s, message);
+        changed = true;
     }
 
     if finished_channel {
@@ -389,14 +431,43 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         }
     }
 
-    if std::mem::take(&mut s.expand_studio_window) {
-        if !tx.window_maximized() {
-            // The window manager fits Studio to the current display's work area.
-            tx.toggle_maximized();
-        }
-        changed = true;
-    }
+    changed
+}
 
-    let checkpoint_changed = s.launcher_save_error.is_none() && s.checkpoint_workspace(now);
-    s.poll_video_export_picker() || checkpoint_changed || changed
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::JobStatus;
+    use std::sync::{Arc, atomic::AtomicBool, mpsc};
+    use vellum_core::downloads::DownloadableId;
+
+    #[test]
+    fn disconnected_download_releases_job_and_reports_failure() {
+        let mut state = State::new();
+        let (tx, rx) = mpsc::channel();
+        state.rx = Some(rx);
+        state.download_running = true;
+        state.download_current = Some(DownloadableId::YtDlp);
+        state.download_cancel = Some(Arc::new(AtomicBool::new(false)));
+        state.status = JobStatus::Running {
+            stage: "Downloading yt-dlp".into(),
+            progress: 0.34,
+            detail: String::new(),
+        };
+        assert!(!poll_background_job(&mut state));
+        assert!(state.download_running);
+
+        drop(tx);
+        assert!(poll_background_job(&mut state));
+        assert!(!state.download_running);
+        assert!(state.rx.is_none());
+        assert!(state.download_cancel.is_none());
+        assert!(matches!(
+            state.status,
+            JobStatus::DownloadError {
+                id: DownloadableId::YtDlp,
+                ..
+            }
+        ));
+    }
 }

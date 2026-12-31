@@ -383,6 +383,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 progress: prog.percent,
                 detail,
             };
+            s.download_current = Some(prog.id);
             s.download_progress = Some(prog);
         }
         BgMessage::DownloadDone { label } => {

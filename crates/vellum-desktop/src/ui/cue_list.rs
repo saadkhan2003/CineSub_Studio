@@ -1,6 +1,6 @@
 use super::dashboard::setup_missing_banner;
 use super::icons::{Icon, icon_el};
-use super::shell::{job_status_banner, truncate_middle};
+use super::shell::{background_download_page, job_status_banner, truncate_middle};
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{JobStatus, NavPage, SegmentFilter, State, StudioViewMode};
 use rune::tok::motion;
@@ -336,8 +336,9 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
         out = out.child(el().w_full().px(10.0).py(5.0).child(setup_b));
     }
 
+    let foreground_job = background_download_page(s).is_none();
     let show_center_processing =
-        s.segments.is_empty() && matches!(s.status, JobStatus::Running { .. });
+        foreground_job && s.segments.is_empty() && matches!(s.status, JobStatus::Running { .. });
     if !show_center_processing
         && matches!(
             s.status,
@@ -699,7 +700,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec {
-            stick_bottom: s.is_running(),
+            stick_bottom: s.is_running() && foreground_job,
         });
 
     if s.segments.is_empty() {
@@ -708,6 +709,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
             progress,
             ref detail,
         } = s.status
+            && show_center_processing
         {
             rows_col = rows_col.child(studio_processing_state(s, p, stage, progress, detail));
         } else {

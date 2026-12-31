@@ -314,7 +314,7 @@ fn top_header(s: &State, p: &Palette) -> El {
         );
 
     let loc = s.settings.ui_locale;
-    let start_label = if running {
+    let start_label = if running && background_download_page(s).is_none() {
         "Working..."
     } else if !ready {
         "No Models"
@@ -429,11 +429,6 @@ fn top_header(s: &State, p: &Palette) -> El {
             ui::button(p, "hdr-cancel-burn", "Cancel Burn", BtnVariant::Destructive)
                 .on_press(|s: &mut State| s.cancel_burn_mp4()),
         );
-    } else if s.download_running {
-        bar = bar.child(
-            ui::button(p, "hdr-cancel-dl", "Cancel DL", BtnVariant::Destructive)
-                .on_press(|s: &mut State| s.cancel_download()),
-        );
     } else if show_transcribe_cta {
         bar = bar.child(
             ui::button_icon(
@@ -497,7 +492,32 @@ fn top_header(s: &State, p: &Palette) -> El {
 
 // ─── Shared Helpers ───────────────────────────────────────────────────────────
 
-pub(super) fn job_status_banner(s: &State, p: &Palette) -> Option<El> {
+/// The page that owns the active download controls, when it is in the background.
+pub(super) fn background_download_page(s: &State) -> Option<NavPage> {
+    let current = if s.launcher_page() == Some(crate::state::LauncherPage::Setup) {
+        NavPage::Downloads
+    } else {
+        s.page
+    };
+    let page = if s.url_downloading {
+        NavPage::Dashboard
+    } else if s.download_running {
+        if current == NavPage::Dashboard
+            && s.download_current == Some(vellum_core::downloads::DownloadableId::YtDlp)
+        {
+            return None;
+        }
+        NavPage::Downloads
+    } else {
+        return None;
+    };
+    (current != page).then_some(page)
+}
+
+pub(crate) fn job_status_banner(s: &State, p: &Palette) -> Option<El> {
+    if background_download_page(s).is_some() {
+        return None;
+    }
     match &s.status {
         JobStatus::Idle => None,
         JobStatus::Running {
@@ -520,7 +540,13 @@ pub(super) fn job_status_banner(s: &State, p: &Palette) -> Option<El> {
                         ),
                 )
                 .child(ui::progress_bar(p, *progress, p.accent, 4.0))
-                .child(text(detail).font(p.font_mono_sm()).color(p.fg_muted)),
+                .child(
+                    text(detail)
+                        .font(p.font_mono_sm())
+                        .color(p.fg_muted)
+                        .w_full()
+                        .wrap(),
+                ),
         ),
         JobStatus::Done { summary } => Some(ui::alert(
             p,
@@ -538,27 +564,49 @@ pub(super) fn job_status_banner(s: &State, p: &Palette) -> Option<El> {
 }
 
 fn bottom_status_bar(s: &State, p: &Palette) -> El {
-    let msg = match &s.status {
-        JobStatus::Running { stage, detail, .. } => {
-            if detail.is_empty() {
-                stage.clone()
-            } else {
-                format!("{stage} — {detail}")
-            }
+    let download_page = background_download_page(s);
+    let msg = if download_page.is_some() {
+        if s.download_cancel_requested() {
+            "Cancelling download…".to_string()
+        } else if let JobStatus::Running { stage, .. } = &s.status {
+            format!("{stage} · in background")
+        } else {
+            "Download in background".to_string()
         }
-        _ => s
-            .toast
-            .clone()
-            .or_else(|| match &s.status {
-                JobStatus::Idle => Some("Ready".to_string()),
-                JobStatus::Running { stage, .. } => Some(stage.clone()),
-                JobStatus::Done { summary } => Some(summary.clone()),
-                JobStatus::Error(e) => e.lines().next().map(str::to_owned),
-                JobStatus::SetupRequired(issue) => Some(issue.title().into()),
-                JobStatus::DownloadError { .. } => Some("Download failed".into()),
-            })
-            .unwrap_or_default(),
+    } else {
+        match &s.status {
+            JobStatus::Running { stage, detail, .. } => {
+                if detail.is_empty() {
+                    stage.clone()
+                } else {
+                    format!("{stage} — {detail}")
+                }
+            }
+            _ => s
+                .toast
+                .clone()
+                .or_else(|| match &s.status {
+                    JobStatus::Idle => Some("Ready".to_string()),
+                    JobStatus::Running { stage, .. } => Some(stage.clone()),
+                    JobStatus::Done { summary } => Some(summary.clone()),
+                    JobStatus::Error(e) => e.lines().next().map(str::to_owned),
+                    JobStatus::SetupRequired(issue) => Some(issue.title().into()),
+                    JobStatus::DownloadError { .. } => Some("Download failed".into()),
+                })
+                .unwrap_or_default(),
+        }
     };
+
+    let mut status_text = text(truncate_middle(&msg, 90))
+        .font(p.font_small())
+        .color(p.fg_secondary);
+    if let Some(page) = download_page {
+        status_text = status_text
+            .key("status-background-download")
+            .cursor(Cursor::Pointer)
+            .help(format!("Show download in {}", page.title()))
+            .on_press(move |s: &mut State| s.open_page(page));
+    }
 
     let dot_color = match &s.status {
         JobStatus::Idle => p.fg_muted,
@@ -720,11 +768,7 @@ fn bottom_status_bar(s: &State, p: &Palette) -> El {
         .center_y()
         .fill(p.sidebar)
         .child(el().w(7.0).h(7.0).radius(3.5).fill(dot_color))
-        .child(
-            text(truncate_middle(&msg, 90))
-                .font(p.font_small())
-                .color(p.fg_secondary),
-        )
+        .child(status_text)
         .child(spacer())
         .child(tour_ctrl)
         .child(el().w(1.0).h(12.0).fill(p.border))
@@ -899,4 +943,70 @@ pub(super) fn truncate_middle(s: &str, max_chars: usize) -> String {
     let left: String = chars[..head].iter().collect();
     let right: String = chars[chars.len() - tail..].iter().collect();
     format!("{left}...{right}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{LAUNCHER_SIZE, LauncherPage};
+    use rune::{Env, Runtime};
+    use std::sync::{Arc, atomic::AtomicBool};
+    use vellum_core::downloads::DownloadableId;
+
+    fn mark_ytdlp_download_active(s: &mut State) {
+        s.download_running = true;
+        s.download_current = Some(DownloadableId::YtDlp);
+        s.download_cancel = Some(Arc::new(AtomicBool::new(false)));
+        s.status = JobStatus::Running {
+            stage: "Downloading yt-dlp · 34%".into(),
+            progress: 0.34,
+            detail: "ETA 2m 47s".into(),
+        };
+    }
+
+    #[test]
+    fn task_continues_while_download_controls_stay_off_the_studio_page() {
+        let mut init = State::new();
+        init.page = NavPage::Dashboard;
+        init.onboarding_open = false;
+        init.settings.show_sidebar = true;
+        init.settings.show_status_bar = true;
+        init.input_path.replace_text("example.mp4");
+        mark_ytdlp_download_active(&mut init);
+
+        let mut rt = Runtime::new(init, view, (1440.0, 900.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        assert!(rt.find("dash-url-install").is_some());
+        assert!(rt.find("status-running").is_some());
+
+        rt.click("nav-studio");
+        rt.frame(0.016);
+        assert_eq!(rt.state.page, NavPage::Studio);
+        assert!(rt.state.download_running);
+        assert!(!rt.state.download_cancel_requested());
+        assert!(rt.find("hdr-cancel-dl").is_none());
+        assert!(rt.find("dl-cancel").is_none());
+        assert!(rt.find("status-running").is_none());
+        assert!(rt.find("studio-processing").is_none());
+
+        rt.click("status-background-download");
+        rt.frame(0.016);
+        assert_eq!(rt.state.page, NavPage::Downloads);
+        assert!(rt.find("status-running").is_some());
+        rt.click("dl-cancel");
+        assert!(rt.state.download_cancel_requested());
+    }
+
+    #[test]
+    fn compact_setup_keeps_its_download_controls() {
+        let mut init = State::new_launcher();
+        init.show_launcher_page(LauncherPage::Setup);
+        mark_ytdlp_download_active(&mut init);
+        init.download_current = Some(DownloadableId::WhisperTurbo);
+
+        let mut rt = Runtime::new(init, view, LAUNCHER_SIZE, Env::new(true, 1.0));
+        rt.frame(0.0);
+        assert!(rt.find("dl-cancel").is_some());
+        assert!(rt.find("status-running").is_some());
+    }
 }

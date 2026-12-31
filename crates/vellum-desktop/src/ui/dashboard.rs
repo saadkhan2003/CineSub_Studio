@@ -326,11 +326,8 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
     let has_ytdlp = resolve_ytdlp_bin().is_some();
     let js_ready = compatible_js_runtime().is_some();
     let youtube = is_youtube_url(&s.url_input.text);
-    let installing = s.download_running
-        && (s.download_current == Some(DownloadableId::YtDlp)
-            || s.download_progress
-                .as_ref()
-                .is_some_and(|progress| progress.id == DownloadableId::YtDlp));
+    let installing = s.download_running && s.download_current == Some(DownloadableId::YtDlp);
+    let cancelling = installing && s.download_cancel_requested();
     let busy = s.is_running();
     let managed_version = installed_managed_ytdlp().map(|(version, _)| version);
     let mut url_q_row = row().gap(4.0).center_y();
@@ -458,16 +455,16 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                 ),
         );
 
-    let install_label = if installing {
+    let install_label = if cancelling {
+        "Cancelling…"
+    } else if installing {
         "Cancel install"
     } else if managed_version.is_some() {
         "Update verified yt-dlp"
     } else {
         "Install verified yt-dlp"
     };
-    let status_label = if installing {
-        "Downloading latest release…".to_string()
-    } else if let Some(version) = &managed_version {
+    let status_label = if let Some(version) = &managed_version {
         format!("Installed {version} · checksum-verified")
     } else {
         DownloadableId::YtDlp.approx_size_label().to_string()
@@ -481,7 +478,9 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                     p,
                     "dash-url-install",
                     install_label,
-                    if installing {
+                    if cancelling {
+                        BtnVariant::Disabled
+                    } else if installing {
                         BtnVariant::Destructive
                     } else if busy {
                         BtnVariant::Disabled
@@ -490,12 +489,7 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                     },
                 )
                 .on_press(|s: &mut State| {
-                    let ytdlp_running = s.download_running
-                        && (s.download_current == Some(DownloadableId::YtDlp)
-                            || s.download_progress
-                                .as_ref()
-                                .is_some_and(|progress| progress.id == DownloadableId::YtDlp));
-                    if ytdlp_running {
+                    if s.download_running && s.download_current == Some(DownloadableId::YtDlp) {
                         s.cancel_download();
                     } else if !s.download_running {
                         s.url_import_error = None;
@@ -503,7 +497,11 @@ pub(super) fn url_import_card(s: &State, p: &Palette) -> El {
                     }
                 }),
             )
-            .child(text(status_label).font(p.font_small()).color(p.fg_muted)),
+            .child(if installing {
+                el().w(0.0)
+            } else {
+                text(status_label).font(p.font_small()).color(p.fg_muted)
+            }),
     );
     if youtube && !js_ready {
         url_card = url_card.child(

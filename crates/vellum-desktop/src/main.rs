@@ -561,6 +561,11 @@ fn scene_page_downloads(s: &mut State) {
     };
 }
 
+fn scene_studio_background_download(s: &mut State) {
+    scene_page_downloads(s);
+    s.page = NavPage::Studio;
+}
+
 fn scene_page_downloads_setup(s: &mut State) {
     scene_dashboard(s);
     s.page = NavPage::Downloads;
@@ -833,6 +838,10 @@ fn main() {
             ("studio", scene_studio),
             ("studio_source", scene_studio_source),
             ("studio_processing", scene_studio_processing),
+            (
+                "studio_background_download",
+                scene_studio_background_download,
+            ),
             ("studio_empty", scene_studio_empty),
             ("studio_media_setup", scene_studio_media_setup),
             ("studio_stacked", scene_studio_stacked),

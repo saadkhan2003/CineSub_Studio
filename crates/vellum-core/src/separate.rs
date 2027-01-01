@@ -2,11 +2,11 @@ use anyhow::{Context, Result, bail};
 use ort::session::Session;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::value::TensorRef;
-use rustfft::FftPlanner;
 use rustfft::num_complex::Complex32;
+use rustfft::{Fft, FftPlanner};
 use std::f32::consts::PI;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
 /// ONNX Runtime allows only ONE global `Environment` per process.
@@ -62,186 +62,235 @@ pub fn separate_vocals_mdx<F>(
     left: &[f32],
     right: &[f32],
     model_path: &Path,
-    intra_threads: usize,
-    use_gpu: bool,
-    gpu_device: i32,
-    gpu_yield_ms: u64,
-    mut on_progress: F,
+    _intra_threads: usize,
+    _use_gpu: bool,
+    _gpu_device: i32,
+    _gpu_yield_ms: u64,
+    on_progress: F,
 ) -> Result<SeparatedStems>
 where
     F: FnMut(usize, usize, f64, f64),
 {
-    if !model_path.exists() {
-        bail!(
-            "Vocal separation model not found at: {}\nRun `./scripts/download-models.sh` first.",
-            model_path.display()
-        );
-    }
-    if left.len() != right.len() {
-        bail!("Left and right audio channels have different lengths");
-    }
+    VocalSeparator::new(model_path).separate(left, right, None, on_progress)
+}
 
-    let orig_len = left.len();
-    if orig_len == 0 {
-        return Ok(SeparatedStems {
-            sample_rate: 44_100,
-            vocals_l: Vec::new(),
-            vocals_r: Vec::new(),
-            music_l: Vec::new(),
-            music_r: Vec::new(),
-            elapsed_s: 0.0,
-            used_gpu: false,
-        });
+/// Holds one lazy ONNX session and spectral workspace for a transcription job.
+/// Silent and clean speech chunks can pass through without allocating the engine.
+pub(crate) struct VocalSeparator<'a> {
+    model_path: &'a Path,
+    engine: Option<MdxEngine>,
+}
+
+impl<'a> VocalSeparator<'a> {
+    pub(crate) fn new(model_path: &'a Path) -> Self {
+        Self {
+            model_path,
+            engine: None,
+        }
     }
 
-    let start = Instant::now();
-    let env = shared_ort_env()?;
-
-    // Use all physical CPU cores (logical / 2, leaving SMT sibling threads free for Wayland/UI)
-    // with native ORT spin barriers enabled for 2.5–3× faster Conv2d U-Net execution.
-    let _ = (use_gpu, gpu_device, gpu_yield_ms);
-    let used_gpu = false;
-    let logical_cpus = std::thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(4);
-    let phys_cores = (logical_cpus / 2).clamp(2, 8);
-    let effective_threads = intra_threads.max(phys_cores).clamp(1, phys_cores);
-    let mut session = build_cpu_ort_session(env, model_path, effective_threads)?;
-
-    let mut planner = FftPlanner::<f32>::new();
-    let fft_fwd = planner.plan_fft_forward(N_FFT);
-    let fft_inv = planner.plan_fft_inverse(N_FFT);
-
-    let window: Vec<f32> = (0..N_FFT)
-        .map(|i| 0.5 * (1.0 - (2.0 * PI * i as f32 / N_FFT as f32).cos()))
-        .collect();
-
-    let n_chunks = orig_len.div_ceil(GEN_SIZE);
-    let padded_len = TRIM + n_chunks * GEN_SIZE + TRIM;
-
-    let mut pad_l = vec![0.0f32; padded_len];
-    let mut pad_r = vec![0.0f32; padded_len];
-    pad_l[TRIM..TRIM + orig_len].copy_from_slice(left);
-    pad_r[TRIM..TRIM + orig_len].copy_from_slice(right);
-
-    let mut vocals_l = Vec::with_capacity(n_chunks * GEN_SIZE);
-    let mut vocals_r = Vec::with_capacity(n_chunks * GEN_SIZE);
-
-    let mut fft_buf = vec![Complex32::new(0.0, 0.0); N_FFT];
-    let mut input_tensor = vec![0.0f32; 4 * DIM_F * DIM_T];
-    let mut istft_y = vec![0.0f32; CHUNK_SIZE + N_FFT];
-    let mut istft_win_sq = vec![0.0f32; CHUNK_SIZE + N_FFT];
-    let mut recon_l = vec![0.0f32; CHUNK_SIZE];
-    let mut recon_r = vec![0.0f32; CHUNK_SIZE];
-
-    for chunk_idx in 0..n_chunks {
-        let offset = chunk_idx * GEN_SIZE;
-        let chunk_l = &pad_l[offset..offset + CHUNK_SIZE];
-        let chunk_r = &pad_r[offset..offset + CHUNK_SIZE];
-
-        match classify_chunk(
-            &chunk_l[TRIM..TRIM + GEN_SIZE],
-            &chunk_r[TRIM..TRIM + GEN_SIZE],
-        ) {
-            ChunkKind::Silence => {
-                vocals_l.extend(std::iter::repeat_n(0.0f32, GEN_SIZE));
-                vocals_r.extend(std::iter::repeat_n(0.0f32, GEN_SIZE));
-            }
-            ChunkKind::CleanSpeech => {
-                vocals_l.extend_from_slice(&chunk_l[TRIM..TRIM + GEN_SIZE]);
-                vocals_r.extend_from_slice(&chunk_r[TRIM..TRIM + GEN_SIZE]);
-            }
-            ChunkKind::MusicOrMixed => {
-                compute_stft_into(
-                    chunk_l,
-                    &window,
-                    &*fft_fwd,
-                    &mut fft_buf,
-                    &mut input_tensor,
-                    0,
-                );
-                compute_stft_into(
-                    chunk_r,
-                    &window,
-                    &*fft_fwd,
-                    &mut fft_buf,
-                    &mut input_tensor,
-                    2,
-                );
-
-                let tensor = TensorRef::from_array_view((
-                    [1usize, 4, DIM_F, DIM_T],
-                    input_tensor.as_slice(),
-                ))
-                .context("Failed to construct ONNX input tensor view")?;
-                let outputs = session
-                    .run(ort::inputs![tensor])
-                    .context("Kim_Vocal_2.onnx inference failed")?;
-
-                let (_out_shape, out_data) = outputs[0]
-                    .try_extract_tensor::<f32>()
-                    .context("Failed to extract float32 output tensor from Kim_Vocal_2.onnx")?;
-
-                compute_istft_into(
-                    out_data,
-                    0,
-                    &window,
-                    &*fft_inv,
-                    &mut fft_buf,
-                    &mut istft_y,
-                    &mut istft_win_sq,
-                    &mut recon_l,
-                );
-                compute_istft_into(
-                    out_data,
-                    2,
-                    &window,
-                    &*fft_inv,
-                    &mut fft_buf,
-                    &mut istft_y,
-                    &mut istft_win_sq,
-                    &mut recon_r,
-                );
-
-                for i in TRIM..TRIM + GEN_SIZE {
-                    vocals_l.push((recon_l[i] * COMPENSATE).clamp(-1.0, 1.0));
-                    vocals_r.push((recon_r[i] * COMPENSATE).clamp(-1.0, 1.0));
-                }
-
-                // Gentle 4ms yield between chunks keeps Wayland/X11 desktop UI responsive
-                std::thread::sleep(Duration::from_millis(4));
-            }
+    pub(crate) fn separate(
+        &mut self,
+        left: &[f32],
+        right: &[f32],
+        cancel: Option<&AtomicBool>,
+        mut on_progress: impl FnMut(usize, usize, f64, f64),
+    ) -> Result<SeparatedStems> {
+        let model_path = self.model_path;
+        if !model_path.exists() {
+            bail!(
+                "Vocal separation model not found at: {}\nRun `./scripts/download-models.sh` first.",
+                model_path.display()
+            );
+        }
+        if left.len() != right.len() {
+            bail!("Left and right audio channels have different lengths");
         }
 
-        let done = chunk_idx + 1;
-        let elapsed = start.elapsed().as_secs_f64();
-        let eta = elapsed * (n_chunks - done) as f64 / done as f64;
-        on_progress(done, n_chunks, elapsed, eta);
+        let orig_len = left.len();
+        if orig_len == 0 {
+            return Ok(SeparatedStems {
+                sample_rate: 44_100,
+                vocals_l: Vec::new(),
+                vocals_r: Vec::new(),
+                music_l: Vec::new(),
+                music_r: Vec::new(),
+                elapsed_s: 0.0,
+                used_gpu: false,
+            });
+        }
+
+        let start = Instant::now();
+
+        let n_chunks = orig_len.div_ceil(GEN_SIZE);
+        let padded_len = TRIM + n_chunks * GEN_SIZE + TRIM;
+
+        let mut pad_l = vec![0.0f32; padded_len];
+        let mut pad_r = vec![0.0f32; padded_len];
+        pad_l[TRIM..TRIM + orig_len].copy_from_slice(left);
+        pad_r[TRIM..TRIM + orig_len].copy_from_slice(right);
+
+        let mut vocals_l = Vec::with_capacity(n_chunks * GEN_SIZE);
+        let mut vocals_r = Vec::with_capacity(n_chunks * GEN_SIZE);
+
+        for chunk_idx in 0..n_chunks {
+            crate::check_transcription_cancelled(cancel)?;
+            let offset = chunk_idx * GEN_SIZE;
+            let chunk_l = &pad_l[offset..offset + CHUNK_SIZE];
+            let chunk_r = &pad_r[offset..offset + CHUNK_SIZE];
+
+            match classify_chunk(
+                &chunk_l[TRIM..TRIM + GEN_SIZE],
+                &chunk_r[TRIM..TRIM + GEN_SIZE],
+            ) {
+                ChunkKind::Silence => {
+                    vocals_l.extend(std::iter::repeat_n(0.0f32, GEN_SIZE));
+                    vocals_r.extend(std::iter::repeat_n(0.0f32, GEN_SIZE));
+                }
+                ChunkKind::CleanSpeech => {
+                    vocals_l.extend_from_slice(&chunk_l[TRIM..TRIM + GEN_SIZE]);
+                    vocals_r.extend_from_slice(&chunk_r[TRIM..TRIM + GEN_SIZE]);
+                }
+                ChunkKind::MusicOrMixed => {
+                    if self.engine.is_none() {
+                        self.engine = Some(MdxEngine::new(model_path)?);
+                    }
+                    let engine = self.engine.as_mut().expect("the engine was initialized");
+                    engine.separate_chunk(chunk_l, chunk_r)?;
+                    for i in TRIM..TRIM + GEN_SIZE {
+                        vocals_l.push((engine.recon_l[i] * COMPENSATE).clamp(-1.0, 1.0));
+                        vocals_r.push((engine.recon_r[i] * COMPENSATE).clamp(-1.0, 1.0));
+                    }
+
+                    // Gentle 4ms yield between chunks keeps Wayland/X11 desktop UI responsive
+                    std::thread::sleep(Duration::from_millis(4));
+                }
+            }
+
+            let done = chunk_idx + 1;
+            let elapsed = start.elapsed().as_secs_f64();
+            let eta = elapsed * (n_chunks - done) as f64 / done as f64;
+            on_progress(done, n_chunks, elapsed, eta);
+        }
+
+        crate::check_transcription_cancelled(cancel)?;
+        vocals_l.truncate(orig_len);
+        vocals_r.truncate(orig_len);
+
+        let music_l: Vec<f32> = left
+            .iter()
+            .zip(vocals_l.iter())
+            .map(|(o, v)| (o - v).clamp(-1.0, 1.0))
+            .collect();
+        let music_r: Vec<f32> = right
+            .iter()
+            .zip(vocals_r.iter())
+            .map(|(o, v)| (o - v).clamp(-1.0, 1.0))
+            .collect();
+
+        Ok(SeparatedStems {
+            sample_rate: 44_100,
+            vocals_l,
+            vocals_r,
+            music_l,
+            music_r,
+            elapsed_s: start.elapsed().as_secs_f64(),
+            used_gpu: false,
+        })
+    }
+}
+
+struct MdxEngine {
+    session: Session,
+    fft_fwd: Arc<dyn Fft<f32>>,
+    fft_inv: Arc<dyn Fft<f32>>,
+    window: Vec<f32>,
+    window_overlap: Vec<f32>,
+    fft_buf: Vec<Complex32>,
+    fft_scratch: Vec<Complex32>,
+    input_tensor: Vec<f32>,
+    istft_y: Vec<f32>,
+    recon_l: Vec<f32>,
+    recon_r: Vec<f32>,
+}
+
+impl MdxEngine {
+    fn new(model_path: &Path) -> Result<Self> {
+        let logical_cpus = std::thread::available_parallelism()
+            .map(usize::from)
+            .unwrap_or(4);
+        let phys_cores = (logical_cpus / 2).clamp(2, 8);
+        let session = build_cpu_ort_session(shared_ort_env()?, model_path, phys_cores)?;
+        let mut planner = FftPlanner::new();
+        let fft_fwd = planner.plan_fft_forward(N_FFT);
+        let fft_inv = planner.plan_fft_inverse(N_FFT);
+        let mut window_overlap = vec![0.0; CHUNK_SIZE + N_FFT];
+        let window: Vec<f32> = (0..N_FFT)
+            .map(|i| 0.5 * (1.0 - (2.0 * PI * i as f32 / N_FFT as f32).cos()))
+            .collect();
+        for frame in 0..DIM_T {
+            for (sum, &w) in window_overlap[frame * HOP_LENGTH..].iter_mut().zip(&window) {
+                *sum += w * w;
+            }
+        }
+        let fft_scratch_len = fft_fwd
+            .get_inplace_scratch_len()
+            .max(fft_inv.get_inplace_scratch_len());
+        Ok(Self {
+            session,
+            fft_fwd,
+            fft_inv,
+            window,
+            window_overlap,
+            fft_buf: vec![Complex32::new(0.0, 0.0); N_FFT],
+            fft_scratch: vec![Complex32::new(0.0, 0.0); fft_scratch_len],
+            input_tensor: vec![0.0; 4 * DIM_F * DIM_T],
+            istft_y: vec![0.0; CHUNK_SIZE + N_FFT],
+            recon_l: vec![0.0; CHUNK_SIZE],
+            recon_r: vec![0.0; CHUNK_SIZE],
+        })
     }
 
-    vocals_l.truncate(orig_len);
-    vocals_r.truncate(orig_len);
+    fn separate_chunk(&mut self, left: &[f32], right: &[f32]) -> Result<()> {
+        for (channel, samples) in [(0, left), (2, right)] {
+            compute_stft_into(
+                samples,
+                &self.window,
+                &*self.fft_fwd,
+                &mut self.fft_buf,
+                &mut self.fft_scratch,
+                &mut self.input_tensor,
+                channel,
+            );
+        }
 
-    let music_l: Vec<f32> = left
-        .iter()
-        .zip(vocals_l.iter())
-        .map(|(o, v)| (o - v).clamp(-1.0, 1.0))
-        .collect();
-    let music_r: Vec<f32> = right
-        .iter()
-        .zip(vocals_r.iter())
-        .map(|(o, v)| (o - v).clamp(-1.0, 1.0))
-        .collect();
+        let tensor =
+            TensorRef::from_array_view(([1usize, 4, DIM_F, DIM_T], self.input_tensor.as_slice()))
+                .context("Failed to construct ONNX input tensor view")?;
+        let outputs = self
+            .session
+            .run(ort::inputs![tensor])
+            .context("Kim_Vocal_2.onnx inference failed")?;
+        let (_shape, data) = outputs[0]
+            .try_extract_tensor::<f32>()
+            .context("Failed to extract float32 output tensor from Kim_Vocal_2.onnx")?;
 
-    Ok(SeparatedStems {
-        sample_rate: 44_100,
-        vocals_l,
-        vocals_r,
-        music_l,
-        music_r,
-        elapsed_s: start.elapsed().as_secs_f64(),
-        used_gpu,
-    })
+        for (channel, output) in [(0, &mut self.recon_l), (2, &mut self.recon_r)] {
+            compute_istft_into(
+                data,
+                channel,
+                &self.window,
+                &*self.fft_inv,
+                &mut self.fft_buf,
+                &mut self.fft_scratch,
+                &mut self.istft_y,
+                &self.window_overlap,
+                output,
+            );
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -346,8 +395,9 @@ fn build_cpu_ort_session(
 fn compute_stft_into(
     chunk: &[f32],
     window: &[f32],
-    fft_fwd: &dyn rustfft::Fft<f32>,
+    fft_fwd: &dyn Fft<f32>,
     buf: &mut [Complex32],
+    scratch: &mut [Complex32],
     out: &mut [f32],
     ch_base: usize,
 ) {
@@ -369,7 +419,7 @@ fn compute_stft_into(
             buf[i] = Complex32::new(sample * window[i], 0.0);
         }
 
-        fft_fwd.process(buf);
+        fft_fwd.process_with_scratch(buf, scratch);
 
         for f in 0..DIM_F {
             let c = buf[f];
@@ -385,15 +435,15 @@ fn compute_istft_into(
     spec: &[f32],
     ch_base: usize,
     window: &[f32],
-    fft_inv: &dyn rustfft::Fft<f32>,
+    fft_inv: &dyn Fft<f32>,
     buf: &mut [Complex32],
+    scratch: &mut [Complex32],
     y: &mut [f32],
-    win_sq: &mut [f32],
+    win_sq: &[f32],
     out: &mut [f32],
 ) {
     let half = N_FFT / 2;
     y.fill(0.0);
-    win_sq.fill(0.0);
 
     let ch_re_offset = ch_base * DIM_F * DIM_T;
     let ch_im_offset = (ch_base + 1) * DIM_F * DIM_T;
@@ -411,13 +461,12 @@ fn compute_istft_into(
             buf[N_FFT - f] = buf[f].conj();
         }
 
-        fft_inv.process(buf);
+        fft_inv.process_with_scratch(buf, scratch);
 
         let frame_start = t * HOP_LENGTH;
         for i in 0..N_FFT {
             let w = window[i];
             y[frame_start + i] += (buf[i].re * inv_n) * w;
-            win_sq[frame_start + i] += w * w;
         }
     }
 
@@ -440,6 +489,31 @@ mod tests {
         let e1 = shared_ort_env().expect("1st ORT init should succeed");
         let e2 = shared_ort_env().expect("2nd ORT init in same process must reuse singleton");
         assert!(std::ptr::eq(e1, e2));
+    }
+
+    #[test]
+    fn silent_chunks_skip_engine_initialization_and_honor_cancellation() {
+        let directory = tempfile::tempdir().unwrap();
+        let model = directory.path().join("unused.onnx");
+        std::fs::write(&model, []).unwrap();
+        let mut separator = VocalSeparator::new(&model);
+        let silent = vec![0.0; GEN_SIZE + 1];
+        let cancel = AtomicBool::new(false);
+
+        let outputs = separator.separate(&silent, &silent, Some(&cancel), |done, _, _, _| {
+            if done == 1 {
+                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
+        assert!(outputs.is_err());
+        assert!(separator.engine.is_none());
+
+        let output = separator
+            .separate(&silent, &silent, None, |_, _, _, _| {})
+            .unwrap();
+        assert_eq!(output.vocals_l, silent);
+        assert_eq!(output.vocals_r, silent);
+        assert!(separator.engine.is_none());
     }
 
     #[test]

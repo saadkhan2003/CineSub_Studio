@@ -52,6 +52,20 @@ For a new local video, the startup window first asks whether to **Use Original V
 
 To import a link you have permission to use, choose **Import from Link** in Projects and paste it there. Select **Audio only** or a **Video with audio** quality before choosing **Download & Open**. Use **Install verified yt-dlp** in the import screen if the downloader is missing, or **Update verified yt-dlp** if YouTube changes and imports start failing. The update fetches the latest official release and verifies its published SHA-256 checksum before replacing the installed build. Public YouTube links use a signed-out session by default with Node.js 22+ or Deno 2.3+ and the upstream EJS solver. If a link requires sign-in, choose an installed browser under **YouTube cookies** where you already use YouTube. The picker defaults to **Off**. Audio extraction and merging use FFmpeg. Completed downloads go to your Downloads folder.
 
+## Transcription speed
+
+Use **Smart Auto** for dialogue mixed with music or noise. It runs Whisper
+first and rescues uncovered audio gaps with vocal isolation when needed.
+**Full Vocals** runs isolation across the clip. Isolation uses the CPU, while
+Whisper can run on the GPU.
+
+When the whole clip is spoken in one language, use **Settings → Whisper →
+Source Audio Language** to skip automatic language detection. Keep **Auto** for clips
+with dialogue or recitation in more than one language. In the CLI, the equivalent
+setting is `--source-language tr` for Turkish or `--source-language auto` for
+automatic detection. The CLI reports main Whisper time and Smart Auto gap rescue
+time separately.
+
 ## Verify a download
 
 Compare the file’s SHA-256 hash with the entry for its exact filename in the release’s `SHA256SUMS` asset. Use `sha256sum <file>` on Linux, `shasum -a 256 <file>` on macOS, or `Get-FileHash -Algorithm SHA256 <file>` in Windows PowerShell.

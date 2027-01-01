@@ -3,6 +3,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use std::io::Write;
 use std::path::PathBuf;
 use vellum_core::glossary::SeriesPreset;
+use vellum_core::languages::SourceLanguage;
 use vellum_core::subtitle::{
     OutputFormat, parse_srt, write_outputs_with_wrap, write_translated_srt,
 };
@@ -11,6 +12,16 @@ use vellum_core::translate::{
     translate_segments,
 };
 use vellum_core::{PipelineRequest, ProgressEvent, SystemInfo, format_eta, run_pipeline};
+
+fn parse_source_language(value: &str) -> Result<SourceLanguage, String> {
+    let language = SourceLanguage::from_code(value);
+    if language == SourceLanguage::Auto && !value.trim().eq_ignore_ascii_case("auto") {
+        return Err(format!(
+            "Unsupported source language {value:?}. Enter a language code or 'auto'."
+        ));
+    }
+    Ok(language)
+}
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
 enum CliLang {
@@ -132,6 +143,10 @@ enum Commands {
 
         #[arg(short, long, value_enum, default_value_t = CliSeries::HollywoodCinema)]
         series: CliSeries,
+
+        /// Spoken language (e.g. tr, en, ar). Use auto for mixed-language audio.
+        #[arg(long, default_value = "auto", value_parser = parse_source_language)]
+        source_language: SourceLanguage,
 
         #[arg(long)]
         glossary_file: Option<PathBuf>,
@@ -305,6 +320,7 @@ fn main() -> Result<()> {
             output,
             format,
             series,
+            source_language,
             glossary_file,
             prompt,
             model,
@@ -329,7 +345,7 @@ fn main() -> Result<()> {
                 input,
                 output_base: output,
                 format: format.into(),
-                source_lang: vellum_core::languages::SourceLanguage::Auto,
+                source_lang: source_language,
                 series: series.into(),
                 glossary_file,
                 extra_prompt: prompt,
@@ -437,6 +453,9 @@ fn main() -> Result<()> {
                 );
             }
             println!("  Whisper:    {:.1}s", res.whisper_s);
+            if res.smart_rescue_s > 0.0 {
+                println!("  Gap rescue: {:.1}s", res.smart_rescue_s);
+            }
             println!("  Total time: {:.1}s", res.total_s);
             for p in &res.saved_files {
                 println!("  Saved:      {}", p.display());

@@ -55,20 +55,11 @@ pub fn transcribe_samples<F>(
 where
     F: FnMut(ProgressEvent),
 {
-    transcribe_samples_cancellable(samples, audio_duration_s, cfg, None, on_event)
+    let ctx = load_whisper_context(cfg)?;
+    transcribe_samples_cancellable(samples, audio_duration_s, cfg, &ctx, None, on_event)
 }
 
-pub(crate) fn transcribe_samples_cancellable<F>(
-    samples: &[f32],
-    audio_duration_s: f64,
-    cfg: &TranscribeConfig<'_>,
-    cancel: Option<&std::sync::atomic::AtomicBool>,
-    mut on_event: F,
-) -> Result<TranscribeStats>
-where
-    F: FnMut(ProgressEvent),
-{
-    crate::check_transcription_cancelled(cancel)?;
+pub(crate) fn load_whisper_context(cfg: &TranscribeConfig<'_>) -> Result<WhisperContext> {
     if !cfg.model_path.exists() {
         bail!("Whisper model not found at: {}", cfg.model_path.display());
     }
@@ -107,9 +98,22 @@ where
         });
     }
 
-    let ctx = WhisperContext::new_with_params(cfg.model_path, ctx_params)
-        .with_context(|| format!("Failed to load Whisper model: {}", cfg.model_path.display()))?;
+    WhisperContext::new_with_params(cfg.model_path, ctx_params)
+        .with_context(|| format!("Failed to load Whisper model: {}", cfg.model_path.display()))
+}
 
+pub(crate) fn transcribe_samples_cancellable<F>(
+    samples: &[f32],
+    audio_duration_s: f64,
+    cfg: &TranscribeConfig<'_>,
+    ctx: &WhisperContext,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    mut on_event: F,
+) -> Result<TranscribeStats>
+where
+    F: FnMut(ProgressEvent),
+{
+    crate::check_transcription_cancelled(cancel)?;
     let mut state = ctx
         .create_state()
         .context("Failed to create Whisper state")?;
@@ -156,7 +160,7 @@ where
             let prev_len = raw_segments.len();
             for seg in state.as_iter() {
                 extract_sentence_segments(
-                    &ctx,
+                    ctx,
                     &seg,
                     chunk.start_ms,
                     chunk.end_ms,
@@ -190,7 +194,7 @@ where
 
         let max_end_ms = (audio_duration_s * 1000.0).round() as i64;
         for seg in state.as_iter() {
-            extract_sentence_segments(&ctx, &seg, 0, max_end_ms, &mut raw_segments)?;
+            extract_sentence_segments(ctx, &seg, 0, max_end_ms, &mut raw_segments)?;
         }
         for s in &raw_segments {
             on_event(ProgressEvent::LiveSegment(s.clone()));
@@ -757,11 +761,10 @@ fn extract_mono_16k_slice(
 fn extract_separated_vocals_16k_slice(
     ffmpeg_bin: &Path,
     media_path: &Path,
-    model_path: &Path,
+    separator: &mut crate::separate::VocalSeparator<'_>,
     ss_s: f64,
     dur_s: f64,
-    cfg: &TranscribeConfig<'_>,
-    vocal: &RescueVocalOptions<'_>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<Option<Vec<f32>>> {
     let out = std::process::Command::new(ffmpeg_bin)
         .args([
@@ -789,19 +792,7 @@ fn extract_separated_vocals_16k_slice(
         left.push(i16::from_le_bytes([frame[0], frame[1]]) as f32 / 32768.0);
         right.push(i16::from_le_bytes([frame[2], frame[3]]) as f32 / 32768.0);
     }
-    let stems = match crate::separate::separate_vocals_mdx(
-        &left,
-        &right,
-        model_path,
-        cfg.n_threads.max(1) as usize,
-        vocal.vocal_use_gpu,
-        vocal.vocal_gpu_device,
-        cfg.gpu_yield_ms,
-        |_, _, _, _| {},
-    ) {
-        Ok(s) => s,
-        Err(_) => return Ok(None),
-    };
+    let stems = separator.separate(&left, &right, cancel, |_, _, _, _| {})?;
     let vocals_mono = stems.vocals_mono();
     match crate::audio::resample_mono_44k_to_16k(&vocals_mono, true) {
         Ok(s) if s.len() >= 800 => Ok(Some(s)),
@@ -818,6 +809,29 @@ pub fn rescue_transcribe_regions<F>(
     cfg: &TranscribeConfig<'_>,
     vocal: &RescueVocalOptions<'_>,
     cancel: Option<&std::sync::atomic::AtomicBool>,
+    on_progress: F,
+) -> Result<Vec<TranscriptSegment>>
+where
+    F: FnMut(usize, usize, &str),
+{
+    rescue_transcribe_with_context(
+        media_path,
+        regions_ms,
+        cfg,
+        vocal,
+        cancel,
+        None,
+        on_progress,
+    )
+}
+
+pub(crate) fn rescue_transcribe_with_context<F>(
+    media_path: &Path,
+    regions_ms: &[(i64, i64)],
+    cfg: &TranscribeConfig<'_>,
+    vocal: &RescueVocalOptions<'_>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    shared_context: Option<&WhisperContext>,
     mut on_progress: F,
 ) -> Result<Vec<TranscriptSegment>>
 where
@@ -833,9 +847,7 @@ where
         return Ok(Vec::new());
     }
 
-    if cfg.quiet_logs {
-        whisper_rs::install_logging_hooks();
-    }
+    crate::check_transcription_cancelled(cancel)?;
 
     // Prefer already-separated vocals stem if saved next to the video; otherwise, if requested
     // and the Kim_Vocal_2 model is present, isolate vocals per slice on the fly before Whisper.
@@ -844,23 +856,11 @@ where
         .and_then(|s| s.to_str())
         .map(|st| media_path.with_file_name(format!("{st}_vocals.wav")))
         .filter(|p| p.exists());
-    let separate_on_demand = stem_path.is_none()
-        && vocal.separate_vocals
-        && vocal.vocal_model_path.is_some_and(|p| p.is_file());
+    let mut separator = vocal
+        .vocal_model_path
+        .filter(|path| stem_path.is_none() && vocal.separate_vocals && path.is_file())
+        .map(crate::separate::VocalSeparator::new);
     let audio_src = stem_path.as_deref().unwrap_or(media_path);
-
-    let mut ctx_params = WhisperContextParameters::default();
-    let effective_gpu = cfg.use_gpu && crate::gpu_runtime_available();
-    ctx_params.use_gpu(effective_gpu);
-    ctx_params.gpu_device(cfg.gpu_device);
-    ctx_params.flash_attn(true);
-
-    on_progress(0, regions_ms.len(), "Loading Whisper Rescue Engine...");
-    let ctx = WhisperContext::new_with_params(cfg.model_path, ctx_params)
-        .with_context(|| format!("Failed to load Whisper model: {}", cfg.model_path.display()))?;
-    let mut state = ctx
-        .create_state()
-        .context("Failed to create Whisper state")?;
 
     // High-Sensitivity Rescue config: VAD OFF, beam_size >= 5, permissive no_speech_thold
     let rescue_cfg = TranscribeConfig {
@@ -883,14 +883,25 @@ where
         quiet_logs: cfg.quiet_logs,
     };
 
+    let owned_context;
+    let ctx = if let Some(ctx) = shared_context {
+        ctx
+    } else {
+        on_progress(0, regions_ms.len(), "Loading Whisper Rescue Engine...");
+        owned_context = load_whisper_context(&rescue_cfg)?;
+        &owned_context
+    };
+    // A fresh decoder state preserves the separation between primary cues and rescue cues.
+    let mut state = ctx
+        .create_state()
+        .context("Failed to create Whisper state")?;
+
     let mut all_rescued: Vec<TranscriptSegment> = Vec::new();
     let total = regions_ms.len();
     let ffmpeg_bin = crate::downloads::resolve_ffmpeg_bin();
 
     for (idx, &(req_start_ms, req_end_ms)) in regions_ms.iter().enumerate() {
-        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-            anyhow::bail!("Rescue transcription cancelled");
-        }
+        crate::check_transcription_cancelled(cancel)?;
         let start_ms = req_start_ms.max(0);
         let end_ms = req_end_ms.max(start_ms + 500);
         // Add 0.4s context padding on both sides for crisp word onset/offset
@@ -904,7 +915,7 @@ where
             total,
             &format!(
                 "{} {}/{} ({:.1}s → {:.1}s)...",
-                if separate_on_demand {
+                if separator.is_some() {
                     "Separating vocals + rescuing region"
                 } else {
                     "Rescuing region"
@@ -916,19 +927,20 @@ where
             ),
         );
 
-        let samples_opt = if separate_on_demand {
-            let model = vocal.vocal_model_path.expect("checked above");
+        let samples_opt = if let Some(separator) = separator.as_mut() {
             match extract_separated_vocals_16k_slice(
                 &ffmpeg_bin,
                 media_path,
-                model,
+                separator,
                 ss_s,
                 dur_s,
-                cfg,
-                vocal,
+                cancel,
             ) {
                 Ok(Some(s)) => Some(s),
-                _ => extract_mono_16k_slice(&ffmpeg_bin, audio_src, ss_s, dur_s)?,
+                _ => {
+                    crate::check_transcription_cancelled(cancel)?;
+                    extract_mono_16k_slice(&ffmpeg_bin, audio_src, ss_s, dur_s)?
+                }
             }
         } else {
             extract_mono_16k_slice(&ffmpeg_bin, audio_src, ss_s, dur_s)?
@@ -936,6 +948,8 @@ where
         let Some(mut samples) = samples_opt else {
             continue;
         };
+
+        crate::check_transcription_cancelled(cancel)?;
 
         // Extra-sensitive gain normalization (up to 4.5x for quiet whispers!)
         let peak = samples.iter().fold(0.0f32, |acc, &x| acc.max(x.abs()));
@@ -955,7 +969,7 @@ where
 
         let mut raw_slice: Vec<TranscriptSegment> = Vec::new();
         for seg in state.as_iter() {
-            let _ = extract_sentence_segments(&ctx, &seg, pad_start_ms, pad_end_ms, &mut raw_slice);
+            let _ = extract_sentence_segments(ctx, &seg, pad_start_ms, pad_end_ms, &mut raw_slice);
         }
 
         let cleaned = clean_segments(raw_slice);

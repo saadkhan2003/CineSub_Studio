@@ -232,8 +232,7 @@ pub enum ProgressEvent {
 /// Audio vocal-isolation strategy for Whisper transcription.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum VocalIsolationMode {
-    /// Pass 1: Fast GPU Whisper (~6× realtime). Pass 2: Automatically runs Kim_Vocal_2
-    /// vocal isolation + high-sensitivity Whisper ONLY on uncovered singing / loud-music gaps.
+    /// Transcribes with Whisper and runs vocal isolation and sensitive decoding on uncovered gaps.
     #[default]
     SmartAuto,
     /// Pure Fast GPU Whisper (Silero VAD + Whisper GPU, skips Kim_Vocal_2 completely).
@@ -264,10 +263,10 @@ impl VocalIsolationMode {
     pub fn description(self) -> &'static str {
         match self {
             Self::SmartAuto => {
-                "Fast GPU pass + automatic Kim_Vocal_2 rescue on uncovered singing/music gaps (~2× faster on long episodes)"
+                "Runs Whisper first, then checks uncovered audio gaps with a second pass"
             }
             Self::FastGpu => {
-                "Skips Kim_Vocal_2 completely (fastest ~6–7× realtime on GPU, ideal for clean dialogue)"
+                "Runs Whisper without vocal separation or gap rescue. Best for clean dialogue"
             }
             Self::FullVocals => {
                 "Separates vocals across the entire video before Whisper (best for wall-to-wall music videos)"
@@ -331,6 +330,7 @@ pub struct PipelineResult {
     pub audio_duration_s: f64,
     pub vocal_sep_s: f64,
     pub vocal_sep_gpu: bool,
+    pub smart_rescue_s: f64,
     pub whisper_s: f64,
     pub total_s: f64,
     pub saved_files: Vec<PathBuf>,
@@ -382,7 +382,7 @@ fn run_pipeline_inner(
 
     let run_full_vocals =
         req.vocal_mode == VocalIsolationMode::FullVocals && req.vocal_model.exists();
-    let (samples_16k, audio_dur, stems_mono, mut sep_elapsed, sep_used_gpu) = if run_full_vocals {
+    let (samples_16k, audio_dur, stems_mono, sep_elapsed, sep_used_gpu) = if run_full_vocals {
         on_event(ProgressEvent::Stage(
             "Extracting 44.1 kHz stereo audio...".to_string(),
         ));
@@ -392,14 +392,10 @@ fn run_pipeline_inner(
         on_event(ProgressEvent::Stage(
             "Separating vocals (Kim_Vocal_2 · fast multi-core)...".to_string(),
         ));
-        let stems = separate::separate_vocals_mdx(
+        let stems = separate::VocalSeparator::new(&req.vocal_model).separate(
             &left,
             &right,
-            &req.vocal_model,
-            req.threads.max(1) as usize,
-            req.vocal_use_gpu,
-            req.gpu_device,
-            req.gpu_yield_ms,
+            cancel,
             |done, total, elapsed_s, eta_s| {
                 on_event(ProgressEvent::VocalSeparation {
                     done,
@@ -495,31 +491,41 @@ fn run_pipeline_inner(
         quiet_logs: req.quiet_logs,
     };
 
+    check_transcription_cancelled(cancel)?;
+    let context = transcribe::load_whisper_context(&cfg)?;
     let music_cfg = req.music_config;
-    let mut stats =
-        transcribe::transcribe_samples_cancellable(&samples_16k, audio_dur, &cfg, cancel, |ev| {
-            match ev {
-                ProgressEvent::LiveSegment(mut seg) => {
-                    if let Some((ref v_mono, ref m_mono, sr)) = stems_mono {
-                        let m = music::analyze_singing_segment(
-                            v_mono,
-                            m_mono,
-                            sr,
-                            seg.start_ms,
-                            seg.end_ms,
-                            &seg.text,
-                            &music_cfg,
-                        );
-                        seg.is_music =
-                            m.is_singing && !glossary::is_quran_or_religious_recitation(&seg.text);
-                    }
-                    on_event(ProgressEvent::LiveSegment(seg));
+    let mut stats = transcribe::transcribe_samples_cancellable(
+        &samples_16k,
+        audio_dur,
+        &cfg,
+        &context,
+        cancel,
+        |ev| match ev {
+            ProgressEvent::LiveSegment(mut seg) => {
+                if let Some((ref v_mono, ref m_mono, sr)) = stems_mono {
+                    let m = music::analyze_singing_segment(
+                        v_mono,
+                        m_mono,
+                        sr,
+                        seg.start_ms,
+                        seg.end_ms,
+                        &seg.text,
+                        &music_cfg,
+                    );
+                    seg.is_music =
+                        m.is_singing && !glossary::is_quran_or_religious_recitation(&seg.text);
                 }
-                other => on_event(other),
+                on_event(ProgressEvent::LiveSegment(seg));
             }
-        })?;
+            other => on_event(other),
+        },
+    )?;
 
     check_transcription_cancelled(cancel)?;
+    // Rescue uses a fresh decoder and the non-DTW model configuration.
+    let rescue_context =
+        (req.vocal_mode == VocalIsolationMode::SmartAuto && !cfg.enable_dtw).then_some(context);
+    let mut rescue_elapsed = 0.0;
     let mut music_count = 0usize;
     if let Some((ref v_mono, ref m_mono, sr)) = stems_mono {
         for seg in &mut stats.segments {
@@ -580,15 +586,16 @@ fn run_pipeline_inner(
                 vocal_gpu_device: req.gpu_device,
             };
             on_event(ProgressEvent::Stage(format!(
-                "Smart Auto Rescue: isolating vocals on {} uncovered gap(s)...",
+                "Smart Auto Rescue: checking {} uncovered audio gap(s)...",
                 regions.len()
             )));
-            if let Ok(mut rescued) = transcribe::rescue_transcribe_regions(
+            if let Ok(mut rescued) = transcribe::rescue_transcribe_with_context(
                 &req.input,
                 &regions,
                 &cfg,
                 &vocal_opts,
                 cancel,
+                rescue_context.as_ref(),
                 |done, total, detail| {
                     on_event(ProgressEvent::Stage(format!(
                         "Smart Auto Rescue ({done}/{total}) · {detail}"
@@ -609,7 +616,7 @@ fn run_pipeline_inner(
                     subtitle::clean_segments_punctuation(&mut stats.segments);
                 }
             }
-            sep_elapsed += rescue_t0.elapsed().as_secs_f64();
+            rescue_elapsed = rescue_t0.elapsed().as_secs_f64();
         }
         music_count = stats.segments.iter().filter(|s| s.is_music).count();
     }
@@ -635,6 +642,7 @@ fn run_pipeline_inner(
         audio_duration_s: stats.audio_duration_s,
         vocal_sep_s: sep_elapsed,
         vocal_sep_gpu: sep_used_gpu,
+        smart_rescue_s: rescue_elapsed,
         whisper_s: stats.elapsed_s,
         total_s: total_start.elapsed().as_secs_f64(),
         saved_files,

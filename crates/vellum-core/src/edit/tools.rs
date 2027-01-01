@@ -26,7 +26,7 @@ pub fn fix_common_errors(segments: &mut Vec<TranscriptSegment>) -> FixSummary {
 
     segments.sort_by_key(|s| (s.start_ms, s.end_ms));
     let before = segments.len();
-    segments.retain(|s| !s.text.trim().is_empty() && s.end_ms > s.start_ms);
+    segments.retain(|s| !s.review_text(false).is_empty() && s.end_ms > s.start_ms);
     sum.removed_empty = before.saturating_sub(segments.len());
 
     let re_multi_sp = Regex::new(r"\s{2,}").unwrap();
@@ -121,15 +121,7 @@ fn fix_netflix_errors_with_cps(
     for i in 0..len {
         let next_start = segments.get(i + 1).map(|n| n.start_ms);
         let seg = &mut segments[i];
-        let body = if check_translation {
-            seg.translation
-                .as_deref()
-                .filter(|t| !t.trim().is_empty())
-                .unwrap_or(&seg.text)
-        } else {
-            &seg.text
-        };
-        let chars = body.trim().chars().count();
+        let chars = seg.review_text(check_translation).chars().count();
         let cps_needed_ms = ((chars as f64 / target_cps) * 1000.0).ceil() as i64;
         let desired_dur = cps_needed_ms.clamp(min_dur, max_dur);
 
@@ -489,7 +481,7 @@ pub fn remove_hearing_impaired(segments: &mut Vec<TranscriptSegment>) -> usize {
         }
     }
     let before = segments.len();
-    segments.retain(|s| !s.text.trim().is_empty());
+    segments.retain(|s| !s.review_text(false).is_empty());
     modified += before.saturating_sub(segments.len());
     reindex_segments(segments);
     modified
@@ -649,7 +641,11 @@ pub fn merge_same_text(segments: &mut Vec<TranscriptSegment>, max_gap_ms: i64) -
     for seg in segments.drain(..) {
         if let Some(prev) = out.last_mut() {
             let gap = seg.start_ms - prev.end_ms;
-            if prev.text.trim().eq_ignore_ascii_case(seg.text.trim()) && gap <= max_gap_ms {
+            let same_source = prev.text.trim().eq_ignore_ascii_case(seg.text.trim());
+            let same_review_text = prev
+                .review_text(false)
+                .eq_ignore_ascii_case(seg.review_text(false));
+            if same_source && same_review_text && gap <= max_gap_ms {
                 prev.end_ms = prev.end_ms.max(seg.end_ms);
                 merged += 1;
                 continue;

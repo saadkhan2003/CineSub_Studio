@@ -1,5 +1,6 @@
 use crate::glossary::is_quran_or_religious_recitation;
 use crate::subtitle::TranscriptSegment;
+use crate::subtitle::quran::{AyahMatch, inspect_ayah};
 use crate::translate::{TargetLanguage, normalize_urdu_subtitle};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -10,6 +11,8 @@ pub enum AuditIssueKind {
     ForeignLeak,
     /// Music cue missing `♪` icons, OR Quranic/Islamic recitation mistakenly tagged as `♪` music.
     MusicOrQuran,
+    /// Religious wording that needs human review of the reference or translation.
+    AyahReview,
     /// Custom glossary rule (`TR => UR`) violated or inconsistent character spelling across cues.
     GlossaryDrift,
     /// Translation missing on a cue while other cues in the episode are translated.
@@ -22,6 +25,7 @@ impl AuditIssueKind {
             Self::UrduScript => "SCRIPT",
             Self::ForeignLeak => "LEAK",
             Self::MusicOrQuran => "♪ / AYAH",
+            Self::AyahReview => "AYAH REVIEW",
             Self::GlossaryDrift => "GLOSSARY",
             Self::MissingTranslation => "MISSING",
         }
@@ -42,6 +46,7 @@ pub struct ConsistencyAuditReport {
     pub urdu_script_count: usize,
     pub foreign_leak_count: usize,
     pub music_quran_count: usize,
+    pub ayah_matches: Vec<(usize, AyahMatch)>,
     pub glossary_drift_count: usize,
     pub missing_translation_count: usize,
     pub issues: Vec<AuditIssue>,
@@ -265,10 +270,25 @@ pub fn audit_episode_consistency_with_memory(
             });
         }
 
+        let ayah = inspect_ayah(&seg.text, tr);
+        if let Some(ayah) = ayah {
+            rep.ayah_matches.push((seg.index, ayah));
+            if !matches!(ayah, AyahMatch::ArabicText(_)) {
+                rep.issues.push(AuditIssue {
+                    cue_index: seg.index,
+                    kind: AuditIssueKind::AyahReview,
+                    message: ayah.label(),
+                    auto_fixable: false,
+                });
+            }
+        }
+
         // 2. Music icon ♪ & Quranic recitation check
-        let is_quran = is_quran_or_religious_recitation(&seg.text)
+        let is_quran = ayah.and_then(AyahMatch::reference).is_some()
+            || is_quran_or_religious_recitation(&seg.text)
             || (!tr.is_empty() && is_quran_or_religious_recitation(tr));
-        if is_quran && (seg.is_music || seg.text.contains('♪') || tr.contains('♪')) {
+        if is_quran && (seg.is_music || seg.text.contains(['♪', '♫']) || tr.contains(['♪', '♫']))
+        {
             rep.music_quran_count += 1;
             rep.issues.push(AuditIssue {
                 cue_index: seg.index,
@@ -276,7 +296,7 @@ pub fn audit_episode_consistency_with_memory(
                 message: "Quranic/Islamic recitation mistakenly tagged as ♪ music".to_string(),
                 auto_fixable: true,
             });
-        } else if seg.is_music {
+        } else if seg.is_music && ayah.is_none() {
             let orig_missing = !seg.text.contains('♪') && !seg.text.contains('♫');
             let tr_missing = !tr.is_empty() && !tr.contains('♪') && !tr.contains('♫');
             if orig_missing || tr_missing {
@@ -288,6 +308,11 @@ pub fn audit_episode_consistency_with_memory(
                     auto_fixable: true,
                 });
             }
+        }
+
+        // Preserve the wording of a potential quotation for review.
+        if ayah.is_some() {
+            continue;
         }
 
         if !tr.is_empty() {
@@ -383,16 +408,20 @@ pub fn auto_fix_episode_consistency(
     for seg in segments.iter_mut() {
         // 1. Quranic vs Music ♪ repair
         let tr_ref = seg.translation.as_deref().unwrap_or("");
-        let is_quran = is_quran_or_religious_recitation(&seg.text)
+        let ayah = inspect_ayah(&seg.text, tr_ref);
+        let is_quran = ayah.and_then(AyahMatch::reference).is_some()
+            || is_quran_or_religious_recitation(&seg.text)
             || (!tr_ref.trim().is_empty() && is_quran_or_religious_recitation(tr_ref));
-        if is_quran && (seg.is_music || seg.text.contains('♪') || tr_ref.contains('♪')) {
+        if is_quran
+            && (seg.is_music || seg.text.contains(['♪', '♫']) || tr_ref.contains(['♪', '♫']))
+        {
             seg.is_music = false;
             seg.text = seg.text.replace(['♪', '♫'], "").trim().to_string();
             if let Some(ref mut tr) = seg.translation {
                 *tr = tr.replace(['♪', '♫'], "").trim().to_string();
             }
             sum.music_quran_fixed += 1;
-        } else if seg.is_music {
+        } else if seg.is_music && ayah.is_none() {
             let mut touched = false;
             if !seg.text.trim().is_empty() && !seg.text.contains('♪') && !seg.text.contains('♫')
             {
@@ -409,6 +438,10 @@ pub fn auto_fix_episode_consistency(
             if touched {
                 sum.music_quran_fixed += 1;
             }
+        }
+
+        if ayah.is_some() {
+            continue;
         }
 
         // 2. Global Script & Punctuation Repair (Urdu, Arabic, and universal whitespace)

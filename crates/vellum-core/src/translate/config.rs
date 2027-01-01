@@ -481,7 +481,7 @@ impl TranslateConfig {
     /// Token-smart context builder tailored to the actual `segments` of this video/clip:
     /// - Prunes Series Bible down to core honorifics + characters/places actually referenced
     /// - Auto-discovers recurring episode character names & speakers (0 tokens!)
-    /// - Only injects the full Quran/Hadith scholarly table if religious markers appear (saves ~380 tok!)
+    /// - Adds guidance for handling religious quotations when matching markers appear.
     /// - Always includes 100% of user Custom Glossary & Episode Plot Notes
     pub fn smart_context_block_for(&self, segments: &[TranscriptSegment]) -> String {
         let mut sections: Vec<String> = Vec::new();
@@ -513,7 +513,7 @@ impl TranslateConfig {
                 );
             } else {
                 sections.push(
-                    "Islamic/Quran rule: translate any Ayah/Hadith/Du'a faithfully in «...», never as ♪ music."
+                    "Islamic/Quran rule: translate religious quotations faithfully and preserve existing citations. Never invent a reference or mark a recitation as music."
                         .to_string(),
                 );
             }

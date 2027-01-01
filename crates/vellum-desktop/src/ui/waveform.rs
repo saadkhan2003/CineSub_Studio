@@ -34,6 +34,31 @@ fn track_badge(code: &str, fill: rune::Color, fg: rune::Color) -> El {
     )
 }
 
+fn cue_drag_target(target: El, index: usize, mode: CueDragMode, view_span_ms: f64) -> El {
+    target.on_drag(
+        move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
+            Phase::Down => {
+                s.begin_cue_drag(index);
+                d.data_xy = [
+                    (view_span_ms / f64::from(s.subtitle_lane_width.max(1.0))) as f32,
+                    0.0,
+                ];
+            }
+            Phase::Move if !d.cancelled && (d.dx.abs() > 1.5 || d.data_xy[1] > 0.0) => {
+                d.data_xy[1] = 1.0;
+                s.update_cue_drag(index, mode, (d.dx * d.data_xy[0]).round() as i64);
+            }
+            Phase::Up => {
+                s.end_cue_drag(mode, d.cancelled);
+                if !d.cancelled && d.data_xy[1] == 0.0 {
+                    s.select_cue(index);
+                }
+            }
+            Phase::Move => {}
+        },
+    )
+}
+
 /// Full-Width Commercial NLE Waveform & Subtitle Timeline Dock (DaVinci Fairlight / Premiere style):
 /// - **Top NLE Command Bar**: Grouped Edit/Timing pills, Digital LCD Timecode, Draggable Zoom Slider + `5s/15s/30s/Fit`
 /// - **Specialized Left Track Headers (`96px`)**: `TIME` (`◎`), `S1 SUB` (`Snap`), `A1 AUD` (`Gain` + `Spec`), `NAV` (`Follow`)
@@ -146,16 +171,21 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
                 p,
                 "tl-add-cue",
                 Icon::Plus,
-                if drag_range.is_some() { "Sel" } else { "Cue" },
-                if drag_range.is_some() {
-                    BtnVariant::Primary
+                if compact_wf {
+                    "Subtitle"
+                } else {
+                    "Add Subtitle"
+                },
+                if s.is_running() {
+                    BtnVariant::Disabled
                 } else {
                     BtnVariant::Outline
                 },
             )
             .h(p.sz(26.0))
             .px(btn_px + 3.0)
-            .on_press(|s: &mut State| s.insert_cue_from_selection_or_playhead()),
+            .help("Add an empty subtitle at the current playhead")
+            .on_press(|s: &mut State| s.insert_cue_at_playhead()),
         )
         .child(
             ui::button_sm_icon(
@@ -559,6 +589,7 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
     };
     let mut sub_track = el()
         .key("timeline-sub-track")
+        .on_layout(|s: &mut State, [_, _, width, _]| s.subtitle_lane_width = width)
         .grow(1.0)
         .min_w(0.0)
         .h_full()
@@ -602,7 +633,6 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
     {
         let vis_start_ms = seg.start_ms.max(view_start_ms);
         let vis_end_ms = seg.end_ms.min(view_end_ms).max(vis_start_ms + 80);
-        let vis_dur_ms = (vis_end_ms - vis_start_ms).max(80) as f64;
         let full_dur_s = (seg.end_ms - seg.start_ms).max(0) as f64 / 1000.0;
         let left_f =
             (((vis_start_ms - view_start_ms) as f64 / view_span_ms) as f32).clamp(0.0, 0.985);
@@ -614,20 +644,15 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         let has_err = qc.has_issue(seg.index);
         let idx = seg.index;
 
-        let cue_display_raw = if s.settings.burn_track_mode == BurnTrackMode::TranslatedOnly {
-            seg.translation
-                .as_deref()
-                .filter(|t| !t.trim().is_empty())
-                .unwrap_or(&seg.text)
-        } else {
-            &seg.text
-        };
+        let translated = s.settings.burn_track_mode == BurnTrackMode::TranslatedOnly
+            || seg.text.trim().is_empty();
+        let cue_display_raw = seg.review_text(translated);
 
         // Live Reading-Speed (CPS) & Overlap Heat Analysis
         let is_overlap = (seg_pos > 0 && s.segments[seg_pos - 1].end_ms > seg.start_ms)
             || (seg_pos + 1 < s.segments.len() && seg.end_ms > s.segments[seg_pos + 1].start_ms);
         let cps = cue_display_raw.chars().count() as f64 / full_dur_s.max(0.1);
-        let max_cps = if s.settings.burn_track_mode == BurnTrackMode::TranslatedOnly
+        let max_cps = if translated
             && seg
                 .translation
                 .as_deref()
@@ -855,42 +880,6 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             .border(if selected { 1.5 } else { 1.0 }, border_c)
             .cursor(Cursor::Grab)
             .clip_rounded(4.0)
-            .on_drag(
-                move |s: &mut State, d: &mut Drag, _tx: &mut Tx| match d.phase {
-                    Phase::Down => {
-                        let edge_px = 10.0_f32.min(d.w * 0.28);
-                        let mode_code = if d.x <= edge_px {
-                            1.0
-                        } else if d.x >= d.w - edge_px {
-                            2.0
-                        } else {
-                            0.0
-                        };
-                        let ms_per_px = (vis_dur_ms / (d.w.max(8.0) as f64)) as f32;
-                        d.data_xy = [ms_per_px, mode_code];
-                        let mode = match mode_code as u8 {
-                            1 => CueDragMode::ResizeStart,
-                            2 => CueDragMode::ResizeEnd,
-                            _ => CueDragMode::Move,
-                        };
-                        s.begin_cue_drag(idx, mode);
-                    }
-                    Phase::Move => {
-                        if !d.cancelled && d.dx.abs() > 1.5 {
-                            let mode = match d.data_xy[1] as u8 {
-                                1 => CueDragMode::ResizeStart,
-                                2 => CueDragMode::ResizeEnd,
-                                _ => CueDragMode::Move,
-                            };
-                            let delta_ms = (d.dx * d.data_xy[0]).round() as i64;
-                            s.update_cue_drag(idx, mode, delta_ms);
-                        }
-                    }
-                    Phase::Up => {
-                        s.end_cue_drag();
-                    }
-                },
-            )
             // Top 2.5px NLE Clip Header Accent Bar
             .child(
                 el().pin_frac(Some(0.0), Some(0.0), Some(0.0), None)
@@ -899,20 +888,38 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
             )
             .child(clip_body);
 
-        if selected {
-            blk = blk
-                .child(
-                    el().pin_frac(Some(0.0), Some(0.20), None, Some(0.20))
-                        .w(3.5)
-                        .radius(1.5)
-                        .fill(p.fg),
-                )
-                .child(
-                    el().pin_frac(None, Some(0.20), Some(0.0), Some(0.20))
-                        .w(3.5)
-                        .radius(1.5)
-                        .fill(p.fg),
-                );
+        blk = cue_drag_target(blk, idx, CueDragMode::Move, view_span_ms);
+        for (side, mode, visible) in [
+            (
+                "start",
+                CueDragMode::ResizeStart,
+                seg.start_ms >= view_start_ms,
+            ),
+            ("end", CueDragMode::ResizeEnd, seg.end_ms <= view_end_ms),
+        ] {
+            if visible {
+                let left = (side == "start").then_some(0.0);
+                let right = (side == "end").then_some(0.0);
+                let handle = el()
+                    .key(format!("tl-trim-{side}-{idx}"))
+                    .pin_frac(left, Some(0.0), right, Some(0.0))
+                    .w(11.0)
+                    .max_w_frac(0.33)
+                    .center()
+                    .cursor(Cursor::ResizeEw)
+                    .hover_fill(p.hover)
+                    .help(if side == "start" {
+                        "Drag to trim the subtitle start"
+                    } else {
+                        "Drag to trim the subtitle end"
+                    })
+                    .child(el().w(2.0).h(13.0).radius(1.0).fill(if selected {
+                        p.fg
+                    } else {
+                        border_c
+                    }));
+                blk = blk.child(cue_drag_target(handle, idx, mode, view_span_ms));
+            }
         }
 
         sub_track = sub_track.child(blk);
@@ -1352,4 +1359,71 @@ pub(super) fn studio_timeline_dock(s: &State, p: &Palette, qc: &QcReport) -> El 
         .child(wf_lane_row)
         .child(ui::separator(p))
         .child(minimap_row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Cx, Env, Runtime};
+
+    fn timeline(s: &State, _: &mut Cx<State>) -> El {
+        let p = Palette::from_settings(&s.settings);
+        studio_timeline_dock(s, &p, &s.qc_report())
+    }
+
+    #[test]
+    fn drag_trims_the_existing_subtitle_and_add_subtitle_uses_the_playhead() {
+        let mut state = State::new();
+        crate::scene_studio(&mut state);
+        state.waveform_zoom = 1.0;
+        state.waveform_snap_shots = false;
+        state.player_time_s = 2.0;
+        let mut runtime = Runtime::new(state, timeline, (1440.0, 300.0), Env::new(true, 1.0));
+        runtime.frame(0.0);
+        runtime.frame(0.016);
+
+        let original = runtime.state.segments.clone();
+        let (x, y) = runtime.find("tl-trim-end-1").expect("end trim handle");
+        assert!(
+            runtime.state.subtitle_lane_width > 0.0,
+            "timeline lane is laid out"
+        );
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.frame(0.032);
+        assert_eq!(
+            runtime.state.waveform_drag_orig.map(|drag| drag.0),
+            Some(1),
+            "press on trim handle at ({x}, {y}), hit {:?}",
+            runtime.element_at(x, y).map(|e| e.path().to_string())
+        );
+        runtime.pointer_move(x + 8.0, y);
+        runtime.frame(0.048);
+        assert!(
+            runtime.state.segments[0].end_ms > original[0].end_ms,
+            "drag updated timing before release"
+        );
+        runtime.pointer_up(x + 8.0, y);
+        runtime.frame(0.064);
+        assert_eq!(runtime.state.segments.len(), original.len());
+        assert_eq!(runtime.state.segments[0].start_ms, original[0].start_ms);
+        assert!(runtime.state.segments[0].end_ms > original[0].end_ms);
+        assert!(runtime.state.waveform_selection.is_none());
+        runtime.state.undo();
+        assert_eq!(runtime.state.segments, original);
+
+        runtime.state.player_time_s = 12.5;
+        runtime.state.waveform_selection = Some((25.0, 30.0));
+        runtime.frame(0.064);
+        runtime.click("tl-add-cue");
+        runtime.frame(0.080);
+        let added = runtime
+            .state
+            .selected_segment()
+            .expect("new cue is selected");
+        assert_eq!((added.start_ms, added.end_ms), (12_500, 15_000));
+        assert!(added.review_text(true).is_empty());
+        assert_eq!(runtime.state.segments.len(), original.len() + 1);
+        assert!(runtime.state.waveform_selection.is_none());
+    }
 }

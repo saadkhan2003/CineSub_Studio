@@ -563,17 +563,18 @@ impl State {
         best
     }
 
-    pub fn begin_cue_drag(&mut self, cue_idx: usize, mode: CueDragMode) {
-        self.select_cue(cue_idx);
-        if let Some(seg) = self.segments.iter().find(|s| s.index == cue_idx) {
-            self.waveform_drag_orig = Some((cue_idx, seg.start_ms, seg.end_ms));
-            let label = match mode {
-                CueDragMode::Move => format!("Move Cue #{cue_idx:02}"),
-                CueDragMode::ResizeStart => format!("Trim Start #{cue_idx:02}"),
-                CueDragMode::ResizeEnd => format!("Trim End #{cue_idx:02}"),
-            };
-            self.push_undo(&label);
+    pub fn begin_cue_drag(&mut self, cue_idx: usize) {
+        if self.is_running() {
+            return;
         }
+        self.sync_selected_editor_to_cue();
+        self.waveform_selection = None;
+        self.select_cue_no_seek(cue_idx);
+        self.waveform_drag_orig = self
+            .segments
+            .iter()
+            .find(|s| s.index == cue_idx)
+            .map(|seg| (cue_idx, seg.start_ms, seg.end_ms));
     }
 
     pub fn update_cue_drag(&mut self, cue_idx: usize, mode: CueDragMode, delta_ms: i64) {
@@ -584,11 +585,11 @@ impl State {
             return;
         }
         let max_ms = (self.effective_duration_s() * 1000.0).round() as i64;
-        const MIN_DUR_MS: i64 = 200;
+        let min_duration = (orig_end - orig_start).clamp(1, 200);
 
         let (new_start, new_end) = match mode {
             CueDragMode::Move => {
-                let dur = (orig_end - orig_start).max(MIN_DUR_MS);
+                let dur = (orig_end - orig_start).max(min_duration);
                 let raw_s = (orig_start + delta_ms).clamp(0, (max_ms - dur).max(0));
                 let snapped_s = self
                     .snap_ms_to_shot_cut(raw_s)
@@ -596,18 +597,21 @@ impl State {
                 (snapped_s, snapped_s + dur)
             }
             CueDragMode::ResizeStart => {
-                let raw_s = (orig_start + delta_ms).clamp(0, (orig_end - MIN_DUR_MS).max(0));
+                let raw_s = (orig_start + delta_ms).clamp(0, (orig_end - min_duration).max(0));
                 let snapped_s = self
                     .snap_ms_to_shot_cut(raw_s)
-                    .clamp(0, (orig_end - MIN_DUR_MS).max(0));
+                    .clamp(0, (orig_end - min_duration).max(0));
                 (snapped_s, orig_end)
             }
             CueDragMode::ResizeEnd => {
-                let raw_e = (orig_end + delta_ms)
-                    .clamp(orig_start + MIN_DUR_MS, max_ms.max(orig_start + MIN_DUR_MS));
-                let snapped_e = self
-                    .snap_ms_to_shot_cut(raw_e)
-                    .clamp(orig_start + MIN_DUR_MS, max_ms.max(orig_start + MIN_DUR_MS));
+                let raw_e = (orig_end + delta_ms).clamp(
+                    orig_start + min_duration,
+                    max_ms.max(orig_start + min_duration),
+                );
+                let snapped_e = self.snap_ms_to_shot_cut(raw_e).clamp(
+                    orig_start + min_duration,
+                    max_ms.max(orig_start + min_duration),
+                );
                 (orig_start, snapped_e)
             }
         };
@@ -615,52 +619,84 @@ impl State {
         if let Some(seg) = self.segments.iter_mut().find(|s| s.index == cue_idx) {
             seg.start_ms = new_start;
             seg.end_ms = new_end;
-            self.dirty = true;
-            self.toast = Some(format!(
-                "Cue #{cue_idx:02} · {:.2}s → {:.2}s ({:.2}s)",
-                new_start as f64 / 1000.0,
-                new_end as f64 / 1000.0,
-                (new_end - new_start) as f64 / 1000.0
-            ));
         }
     }
 
-    pub fn end_cue_drag(&mut self) {
-        self.waveform_drag_orig = None;
+    pub fn end_cue_drag(&mut self, mode: CueDragMode, cancelled: bool) {
+        let Some((idx, orig_start, orig_end)) = self.waveform_drag_orig.take() else {
+            return;
+        };
+        let Some(pos) = self.segments.iter().position(|s| s.index == idx) else {
+            return;
+        };
+        let (start, end) = (self.segments[pos].start_ms, self.segments[pos].end_ms);
+        if (start, end) == (orig_start, orig_end) {
+            return;
+        }
+        self.segments[pos].start_ms = orig_start;
+        self.segments[pos].end_ms = orig_end;
+        if cancelled {
+            return;
+        }
+
+        let label = match mode {
+            CueDragMode::Move => format!("Move Cue #{idx:02}"),
+            CueDragMode::ResizeStart => format!("Trim Start #{idx:02}"),
+            CueDragMode::ResizeEnd => format!("Trim End #{idx:02}"),
+        };
+        self.push_undo(&label);
+        self.segments[pos].start_ms = start;
+        self.segments[pos].end_ms = end;
+        self.segments.sort_by_key(|s| (s.start_ms, s.end_ms));
+        let new_pos = self
+            .segments
+            .iter()
+            .position(|s| s.index == idx)
+            .unwrap_or(pos);
+        vellum_core::edit::reindex_segments(&mut self.segments);
+        if new_pos != pos {
+            self.selected_indices.clear();
+            self.select_cue_no_seek(new_pos + 1);
+        }
+        self.mark_project_unsaved();
     }
 
     pub fn insert_cue_at_playhead(&mut self) {
-        self.sync_selected_editor_to_cue();
-        self.push_undo("Add Cue @ Playhead");
-        let start_ms = (self.player_time_s * 1000.0).round() as i64;
-        let max_ms = (self.effective_duration_s() * 1000.0).round() as i64;
-        let end_ms = (start_ms + 2500).min(max_ms.max(start_ms + 1000));
-        self.segments.push(TranscriptSegment {
-            index: 0,
-            start_ms,
-            end_ms,
-            text: String::new(),
-            translation: None,
-            is_music: false,
-            no_speech_prob: 0.0,
-            actor: None,
-            words: Vec::new(),
-        });
-        self.segments.sort_by_key(|s| (s.start_ms, s.end_ms));
-        vellum_core::edit::reindex_segments(&mut self.segments);
-        if let Some(pos) = self
-            .segments
-            .iter()
-            .position(|s| s.start_ms == start_ms && s.end_ms == end_ms)
-        {
-            let new_idx = self.segments[pos].index;
-            self.dirty = true;
-            self.select_cue(new_idx);
-            self.toast = Some(format!(
-                "Inserted cue #{new_idx:02} at {:.2}s",
-                start_ms as f64 / 1000.0
-            ));
+        if self.is_running() {
+            return;
         }
+        self.sync_selected_editor_to_cue();
+        self.push_undo("Add Subtitle at Playhead");
+        let max_ms = (self.effective_duration_s() * 1000.0).round() as i64;
+        let start_ms = ((self.player_time_s * 1000.0).round() as i64).clamp(0, max_ms - 1);
+        let end_ms = (start_ms + 2500).min(max_ms);
+        let pos = self
+            .segments
+            .partition_point(|seg| (seg.start_ms, seg.end_ms) <= (start_ms, end_ms));
+        self.segments.insert(
+            pos,
+            TranscriptSegment {
+                index: 0,
+                start_ms,
+                end_ms,
+                text: String::new(),
+                translation: None,
+                is_music: false,
+                no_speech_prob: 0.0,
+                actor: None,
+                words: Vec::new(),
+            },
+        );
+        vellum_core::edit::reindex_segments(&mut self.segments);
+        self.selected_indices.clear();
+        self.waveform_selection = None;
+        self.select_cue_no_seek(pos + 1);
+        self.mark_project_unsaved();
+        self.toast = Some(format!(
+            "Added subtitle #{:02} at {:.2}s",
+            pos + 1,
+            start_ms as f64 / 1000.0
+        ));
     }
 
     pub fn active_cue_at_playhead(&self) -> Option<&TranscriptSegment> {

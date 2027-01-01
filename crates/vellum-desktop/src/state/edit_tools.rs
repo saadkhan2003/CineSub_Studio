@@ -5,16 +5,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use vellum_core::edit::{
     CasingMode, ConsistencyAuditReport, QcReport, SortCriteria, SubtitleStats, adjust_duration_ms,
-    analyze_qc, apply_duration_limits, apply_min_gap, apply_multiple_replace_script,
+    analyze_qc_with_limits, apply_duration_limits, apply_min_gap, apply_multiple_replace_script,
     audit_episode_consistency_with_memory, auto_fix_episode_consistency, bridge_gaps,
-    change_casing, change_speed_percent, compute_stats, convert_framerate, detect_shot_changes,
-    extract_embedded_subtitles, find_and_replace_regex, fix_common_errors, merge_same_text,
-    merge_short_lines, recalculate_optimal_duration, remove_formatting_tags,
+    change_casing, change_speed_percent, compute_stats_for_track, convert_framerate,
+    detect_shot_changes, extract_embedded_subtitles, find_and_replace_regex, fix_common_errors,
+    merge_same_text, merge_short_lines, recalculate_optimal_duration, remove_formatting_tags,
     remove_hearing_impaired, remux_soft_subtitles_to_path, restore_latest_backup, save_auto_backup,
     shift_timestamps, snap_to_shot_changes, sort_segments, split_long_cues,
     split_subtitle_at_index, two_point_sync, unbreak_lines,
 };
-use vellum_core::subtitle::TranscriptSegment;
+use vellum_core::subtitle::{BurnTrackMode, TranscriptSegment};
 use vellum_core::translate::normalize_urdu_subtitle;
 
 impl State {
@@ -91,11 +91,34 @@ impl State {
     }
 
     pub fn qc_report(&self) -> QcReport {
-        analyze_qc(&self.segments, self.settings.max_wrap_chars)
+        let (cps, translated) = self.qc_track_limits();
+        analyze_qc_with_limits(
+            &self.segments,
+            self.settings.max_wrap_chars,
+            cps,
+            translated,
+        )
     }
 
     pub fn stats(&self) -> SubtitleStats {
-        compute_stats(&self.segments, self.settings.max_wrap_chars)
+        let (cps, translated) = self.qc_track_limits();
+        compute_stats_for_track(
+            &self.segments,
+            self.settings.max_wrap_chars,
+            cps,
+            translated,
+        )
+    }
+
+    fn qc_track_limits(&self) -> (f64, bool) {
+        let translated = self.settings.burn_track_mode == BurnTrackMode::TranslatedOnly
+            || self.segments.iter().all(|seg| seg.text.trim().is_empty());
+        let cps = if translated {
+            self.settings.target_lang.netflix_max_cps() + 0.5
+        } else {
+            20.5
+        };
+        (cps, translated)
     }
 
     pub fn consistency_audit(&self) -> ConsistencyAuditReport {
@@ -131,6 +154,42 @@ impl State {
     pub fn jump_to_audit_cue(&mut self, cue_index: usize) {
         self.select_cue(cue_index);
         self.page = NavPage::Studio;
+    }
+
+    pub fn add_selected_ayah_reference(&mut self) {
+        if self.is_running() {
+            return;
+        }
+        self.sync_selected_editor_to_cue();
+        let Some(index) = self.selected_index else {
+            return;
+        };
+        let Some(pos) = self.segments.iter().position(|seg| seg.index == index) else {
+            return;
+        };
+        let cue = &self.segments[pos];
+        let translation = cue.translation.as_deref().unwrap_or("").trim();
+        let Some(reference) = vellum_core::subtitle::quran::inspect_ayah(&cue.text, translation)
+            .and_then(|detected| detected.reference())
+        else {
+            return;
+        };
+        let translated = !translation.is_empty()
+            && (self.settings.burn_track_mode != BurnTrackMode::OriginalOnly
+                || cue.text.trim().is_empty());
+        let body = cue.review_text(translated);
+        if vellum_core::subtitle::quran::strip_ayah_citation(body) != body {
+            return;
+        }
+        let updated = format!("{body}{}", reference.caption_suffix());
+        self.push_undo("Add Qur’an reference");
+        if translated {
+            self.segments[pos].translation = Some(updated);
+        } else {
+            self.segments[pos].text = updated;
+        }
+        self.select_cue_no_seek(index);
+        self.mark_project_unsaved();
     }
 
     /// Runs 100% local Rust YIN/CMNDF vocal pitch (F0) analysis on the loaded video/vocals

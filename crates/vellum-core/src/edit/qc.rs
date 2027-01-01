@@ -91,15 +91,7 @@ pub fn analyze_qc_with_limits(
         let mut issues = Vec::new();
         let dur_ms = seg.end_ms - seg.start_ms;
         let dur_s = dur_ms.max(1) as f64 / 1000.0;
-        let body = if check_translation {
-            seg.translation
-                .as_deref()
-                .filter(|t| !t.trim().is_empty())
-                .unwrap_or(&seg.text)
-        } else {
-            &seg.text
-        };
-        let chars = body.trim().chars().count();
+        let chars = seg.review_text(check_translation).chars().count();
 
         if chars == 0 {
             issues.push(QcIssueKind::EmptyText);
@@ -162,6 +154,15 @@ pub struct SubtitleStats {
 }
 
 pub fn compute_stats(segments: &[TranscriptSegment], max_wrap_chars: usize) -> SubtitleStats {
+    compute_stats_for_track(segments, max_wrap_chars, 20.5, false)
+}
+
+pub fn compute_stats_for_track(
+    segments: &[TranscriptSegment],
+    max_wrap_chars: usize,
+    cps_limit: f64,
+    prefer_translation: bool,
+) -> SubtitleStats {
     if segments.is_empty() {
         return SubtitleStats::default();
     }
@@ -178,7 +179,8 @@ pub fn compute_stats(segments: &[TranscriptSegment], max_wrap_chars: usize) -> S
 
     for s in segments {
         let d = ((s.end_ms - s.start_ms).max(1) as f64) / 1000.0;
-        let chars = s.text.trim().chars().count();
+        let body = s.review_text(prefer_translation);
+        let chars = body.chars().count();
         let cps = chars as f64 / d;
         sum_dur += d;
         if d < min_dur {
@@ -191,7 +193,7 @@ pub fn compute_stats(segments: &[TranscriptSegment], max_wrap_chars: usize) -> S
         if cps > max_cps {
             max_cps = cps;
         }
-        total_words += s.text.split_whitespace().count();
+        total_words += body.split_whitespace().count();
         total_chars += chars;
         if s.is_music {
             music_cues += 1;
@@ -208,7 +210,7 @@ pub fn compute_stats(segments: &[TranscriptSegment], max_wrap_chars: usize) -> S
     }
 
     let n = segments.len();
-    let qc = analyze_qc(segments, max_wrap_chars);
+    let qc = analyze_qc_with_limits(segments, max_wrap_chars, cps_limit, prefer_translation);
     let clean_cues = n.saturating_sub(qc.cue_issues.len());
 
     SubtitleStats {
@@ -225,5 +227,30 @@ pub fn compute_stats(segments: &[TranscriptSegment], max_wrap_chars: usize) -> S
         max_cps,
         total_span_s: max_end_ms as f64 / 1000.0,
         netflix_pass_pct: (clean_cues as f64 / n as f64) * 100.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn qc_and_stats_review_urdu_when_original_is_empty() {
+        let cue = TranscriptSegment {
+            index: 1,
+            start_ms: 0,
+            end_ms: 3000,
+            text: String::new(),
+            translation: Some("یہ ترجمہ موجود ہے۔".into()),
+            actor: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            words: Vec::new(),
+        };
+        let mut cues = vec![cue];
+        assert!(!analyze_qc(&cues, 42).has_issue(1));
+        assert!(compute_stats(&cues, 42).avg_cps > 0.0);
+        assert_eq!(crate::edit::fix_common_errors(&mut cues).removed_empty, 0);
+        assert_eq!(cues.len(), 1);
     }
 }

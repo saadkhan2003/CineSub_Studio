@@ -1,0 +1,2 @@
+# Preserve the Tanzil downloads and their license blocks byte for byte.
+*.txt -text -whitespace

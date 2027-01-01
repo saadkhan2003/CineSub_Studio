@@ -60,3 +60,10 @@ with their providers. Their names and marks belong to their respective owners.
 
 "Vellum" and the Vellum logo identify this project. Third-party product names
 and logos are trademarks of their respective owners.
+
+## Qur’an reference text
+
+Vellum checks Arabic quotations against Tanzil Quran Text 1.1 (Simple Clean and
+Uthmani editions). The original downloads and copyright notices are included
+verbatim in `assets/quran/`. Source and updates are available from the
+[Tanzil Project](https://tanzil.net/download/).

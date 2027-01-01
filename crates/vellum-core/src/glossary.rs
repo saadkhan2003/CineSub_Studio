@@ -398,8 +398,7 @@ pub fn normalize_turkish_text(input: &str) -> String {
 }
 
 /// Checks whether any cue in an episode likely contains Quranic Ayahs, Prophetic Hadith,
-/// Azan, or Arabic religious invocations so we only inject the full scholarly reference table
-/// when needed (saving ~380 tokens/session on normal dialogue clips without losing accuracy).
+/// Azan, or Arabic religious invocations that warrant dedicated translation instructions.
 pub fn episode_has_religious_markers(texts: &[&str]) -> bool {
     const HINTS: &[&str] = &[
         "bismillah",
@@ -567,33 +566,12 @@ pub fn compact_series_bible_for_episode(
     kept_lines.join("\n")
 }
 
-/// Concise, authoritative Quranic Ayah, Prophetic Hadith & Islamic Tarjuma protocol injected
-/// into the LLM context so Arabic recitations and Turkish Quran/Hadith translations (meal) are
-/// restored with 100% scholarly accuracy and never casually paraphrased or tagged as music.
+/// Instructions for handling religious quotations without inventing source text or citations.
 pub fn quran_and_hadith_protocol(target_code: &str) -> &'static str {
     if target_code == "ur" {
-        "QURANIC AYAH, HADITH & ISLAMIC TARJUMA PROTOCOL (STRICT):\n\
-         - If a cue is an Arabic Quranic Ayah, Turkish Quranic translation (meal/tarjuma), Prophetic Hadith, Azan, or Du'a (even if Whisper phonetically garbled the Arabic into Turkish letters):\n\
-           1. Restore the exact authentic text in `original` (never leave garbled phonetics).\n\
-           2. Translate into 100% authentic, reverent classical Urdu Tarjuma (Kanz-ul-Iman / Jalandhari / Junagarhi broadcast style) enclosed in «...» — NEVER loosely paraphrase or alter Quranic meaning.\n\
-           3. NEVER treat Quran/Azan/Hadith/Du'a as music (even if tagged `[M]`, do NOT write ♪).\n\
-         - Verified References:\n\
-           * Bismillâhirrahmânirrahîm => شروع اللہ کے نام سے جو بڑا مہربان نہایت رحم والا ہے\n\
-           * İnnâ fetahnâ leke fethan mübînâ (48:1) => «بے شک ہم نے آپ کو کھلی فتح عطا فرمائی۔»\n\
-           * Nasrun minallâhi ve fethun karîb (61:13) => «اللہ کی مدد اور قریب آنے والی فتح۔»\n\
-           * Hasbunallâhu ve ni'mel vekîl (3:173) => «ہمیں اللہ ہی کافی ہے اور وہ بہترین کارساز ہے۔»\n\
-           * İnnâ lillâhi ve innâ ileyhi râciûn (2:156) => «بے شک ہم اللہ ہی کے ہیں اور ہمیں اسی کی طرف لوٹ کر جانا ہے۔»\n\
-           * Ve mâ rameyte iz rameyte velâkinnallâhe ramâ (8:17) => «جب آپ نے پھینکا تو وہ آپ نے نہیں بلکہ اللہ نے پھینکا تھا۔»\n\
-           * Kem min fietin kalîletin galebet fieten kesîraten biiznillâh (2:249) => «کتنی ہی چھوٹی جماعتیں اللہ کے حکم سے بڑی جماعتوں پر غالب آ گئیں۔»\n\
-           * Fe inne meal usri yüsrâ (94:5) => «بے شک مشکل کے ساتھ آسانی ہے۔» | İnnallâhe meas sâbirîn (2:153) => «بے شک اللہ صبر کرنے والوں کے ساتھ ہے۔»\n\
-           * Hadith of Constantinople (Letüftehannel Kostantiniyye / Kostantiniyye elbette fetholunacaktır...) => «قسطنطنیہ ضرور فتح ہوگا، اسے فتح کرنے والا امیر کیا ہی بہترین امیر ہے اور وہ لشکر کیا ہی بہترین لشکر ہے۔»\n\
-           * Lâ havle velâ kuvvete illâ billâh => لا حول ولا قوۃ الا باللہ | Lâ ilâhe illallah => لا الہ الا اللہ | Sallallahu aleyhi ve sellem => صلی اللہ علیہ وسلم"
+        "RELIGIOUS QUOTATIONS: Preserve the transcribed wording of a possible Qur’anic verse, Hadith, Azan, or Du’a. Do not reconstruct an Arabic original from phonetics or a translation. Translate the words present faithfully into Urdu. Do not invent references, quote an edition from memory, or label your output as verified. Preserve any existing editorial citation verbatim. Never mark recitation as music."
     } else {
-        "QURANIC AYAH, HADITH & ISLAMIC TARJUMA PROTOCOL (STRICT):\n\
-         - If a cue contains an Arabic Quranic Ayah, a Turkish Quranic translation (meal), a Prophetic Hadith (e.g. Hadith of Constantinople), Azan, or Du'a (even if Whisper phonetically garbled Arabic into Turkish):\n\
-           1. Restore the exact authentic wording in `original`.\n\
-           2. Translate with 100% faithful, reverent classical Islamic scholarship wording in «...» — never paraphrase loosely or alter the meaning of Scripture.\n\
-           3. Never treat Quran, Azan, or Du'a as singing/music."
+        "RELIGIOUS QUOTATIONS: Preserve the transcribed wording of a possible Qur’anic verse, Hadith, Azan, or Du’a. Do not reconstruct an Arabic original from phonetics or a translation. Translate the words present faithfully. Do not invent references, quote an edition from memory, or label your output as verified. Preserve any existing editorial citation verbatim. Never mark recitation as music."
     }
 }
 
@@ -647,6 +625,13 @@ pub fn is_quran_or_religious_recitation(text: &str) -> bool {
         "قسطنطنیہ ضرور فتح ہوگا",
     ];
     MARKERS.iter().any(|m| low.contains(m))
+        || matches!(
+            crate::subtitle::quran::inspect_ayah(text, ""),
+            Some(
+                crate::subtitle::quran::AyahMatch::ArabicText(_)
+                    | crate::subtitle::quran::AyahMatch::Possible(_)
+            )
+        )
 }
 
 // ─── Custom Series Bibles (Create / Edit / Import / Export) & Name Extractor ──

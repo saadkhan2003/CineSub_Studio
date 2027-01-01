@@ -3,6 +3,7 @@ mod ass_style;
 mod ass_writer;
 mod parsers;
 mod punctuation;
+pub mod quran;
 mod social_karaoke;
 mod wrap;
 mod writers;
@@ -81,6 +82,19 @@ pub struct TranscriptSegment {
     pub no_speech_prob: f32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<WordTimestamp>,
+}
+
+impl TranscriptSegment {
+    /// Text to review when either language track may be missing.
+    pub fn review_text(&self, prefer_translation: bool) -> &str {
+        let original = self.text.trim();
+        let translation = self.translation.as_deref().unwrap_or("").trim();
+        if original.is_empty() || (prefer_translation && !translation.is_empty()) {
+            translation
+        } else {
+            original
+        }
+    }
 }
 
 pub fn clean_segments(raw: Vec<TranscriptSegment>) -> Vec<TranscriptSegment> {

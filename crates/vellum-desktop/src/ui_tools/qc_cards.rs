@@ -577,7 +577,7 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
                             .min_w(0.0),
                     )
                     .child(
-                        ui::button_sm(p, format!("aud-jmp-{i}"), "Fix →", BtnVariant::Ghost)
+                        ui::button_sm(p, format!("aud-jmp-{i}"), "Review →", BtnVariant::Ghost)
                             .px(6.0)
                             .on_press(move |s: &mut State| s.jump_to_audit_cue(cidx)),
                     ),
@@ -593,6 +593,28 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
                 .color(p.fg_muted),
             );
         }
+    }
+
+    for &(index, detected) in audit
+        .ayah_matches
+        .iter()
+        .filter(|(_, detected)| {
+            matches!(
+                detected,
+                vellum_core::subtitle::quran::AyahMatch::ArabicText(_)
+            )
+        })
+        .take(5)
+    {
+        audit_issues_col = audit_issues_col.child(
+            ui::button_sm(
+                p,
+                format!("audit-ayah-{index}"),
+                format!("#{index:02} · {}", detected.label()),
+                BtnVariant::Outline,
+            )
+            .on_press(move |s: &mut State| s.jump_to_audit_cue(index)),
+        );
     }
 
     let audit_voice_card = ui::card_padded(p, "eqc-card-audit", 15.0)
@@ -648,12 +670,17 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
                 ))
                 .child(ui::badge(
                     p,
-                    format!("♪/Ayah: {}", audit.music_quran_count),
+                    format!("Music: {}", audit.music_quran_count),
                     if audit.music_quran_count > 0 {
                         BadgeVariant::Warning
                     } else {
                         BadgeVariant::Secondary
                     },
+                ))
+                .child(ui::badge(
+                    p,
+                    format!("Ayah: {}", audit.ayah_matches.len()),
+                    BadgeVariant::Secondary,
                 ))
                 .child(ui::badge(
                     p,

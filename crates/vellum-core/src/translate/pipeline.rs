@@ -33,6 +33,31 @@ fn source_lang_prompt_name(cfg: &TranslateConfig) -> &'static str {
     }
 }
 
+// Keep religious quotations available for source review. A model-supplied citation
+// is never carried into the editor as an approved Vellum citation.
+fn reviewable_ai_text(current: &str, proposed: String) -> String {
+    use crate::subtitle::quran::{inspect_ayah, strip_ayah_citation};
+
+    if inspect_ayah(current, "").is_some() {
+        current.to_string()
+    } else {
+        let text = strip_ayah_citation(&proposed);
+        if text.len() == proposed.len() {
+            proposed
+        } else {
+            text.to_string()
+        }
+    }
+}
+
+fn reviewable_ai_source(current: &str, proposed: String) -> String {
+    if crate::subtitle::quran::inspect_ayah(&proposed, "").is_some() {
+        current.to_string()
+    } else {
+        reviewable_ai_text(current, proposed)
+    }
+}
+
 pub fn proofread_original_segments<F>(
     segments: &[TranscriptSegment],
     cfg: &TranslateConfig,
@@ -184,6 +209,7 @@ where
                 .get(&seg.index)
                 .cloned()
                 .unwrap_or_else(|| seg.text.clone());
+            let text_now = reviewable_ai_source(&seg.text, text_now);
             batch_pairs.push((seg.index, text_now.clone()));
             recent_ctx.push(ContextCue {
                 index: seg.index,
@@ -325,6 +351,7 @@ where
         let mut batch_pairs = Vec::with_capacity(chunk.len());
         for seg in chunk {
             let tr_now = if let Some(p) = llm_polished.get(&seg.index) {
+                let p = reviewable_ai_text(seg.translation.as_deref().unwrap_or(""), p.clone());
                 let key = cfg.cache_key(
                     ProofreadScope::Translation,
                     seg.is_music,
@@ -577,6 +604,7 @@ where
     } else {
         clean_single_cue_ai_output(&raw, target.is_music, cfg.target)
     };
+    let fixed = reviewable_ai_text(target.translation.as_deref().unwrap_or(""), fixed);
     if fixed.is_empty() || fixed == "=" {
         bail!(
             "AI returned an empty subtitle for Cue #{:02}.",
@@ -780,7 +808,10 @@ where
 
         let mut batch_pairs = Vec::with_capacity(chunk.len());
         for seg in chunk {
-            let tr_now = resolved.get(&seg.index).cloned();
+            let tr_now = resolved
+                .get(&seg.index)
+                .cloned()
+                .map(|text| reviewable_ai_text(seg.translation.as_deref().unwrap_or(""), text));
             if let Some(ref tr) = tr_now {
                 batch_pairs.push((seg.index, tr.clone()));
             }
@@ -1044,6 +1075,8 @@ where
                     String::new(),
                 )
             });
+            let orig_now = reviewable_ai_source(&seg.text, orig_now);
+            let tr_now = reviewable_ai_text(seg.translation.as_deref().unwrap_or(""), tr_now);
             batch_triples.push((seg.index, orig_now.clone(), tr_now.clone()));
             recent_ctx.push(ContextCue {
                 index: seg.index,

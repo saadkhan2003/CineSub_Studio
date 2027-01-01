@@ -200,6 +200,7 @@ pub struct State {
     /// Optional on-the-fly Kim_Vocal_2 vocal separation for missing-speech region rescue.
     pub rescue_vocal_split: bool,
     pub waveform_play_stop_s: Option<f64>,
+    pub(crate) subtitle_lane_width: f32,
     pub waveform_drag_orig: Option<(usize, i64, i64)>,
     pub shot_changes_ms: Vec<i64>,
     pub brand_icon: Option<Pixels>,
@@ -667,6 +668,7 @@ impl State {
             waveform_selection: None,
             rescue_vocal_split: false,
             waveform_play_stop_s: None,
+            subtitle_lane_width: 0.0,
             waveform_drag_orig: None,
             shot_changes_ms: Vec::new(),
             brand_icon,

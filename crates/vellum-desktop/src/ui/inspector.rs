@@ -1,6 +1,6 @@
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
-use rune::{El, ScrollSpec, col, row, text, text_input};
+use rune::{El, ScrollSpec, col, el, row, text, text_input};
 use vellum_core::subtitle::{BurnTrackMode, format_segment_text, format_ts};
 
 pub(super) fn studio_right_dock(s: &State, p: &Palette) -> El {
@@ -76,7 +76,12 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
 
     let dur_s = (seg.end_ms - seg.start_ms) as f64 / 1000.0;
     let cps = if dur_s > 0.05 {
-        seg.text.chars().count() as f64 / dur_s
+        seg.review_text(
+            s.settings.burn_track_mode == vellum_core::subtitle::BurnTrackMode::TranslatedOnly,
+        )
+        .chars()
+        .count() as f64
+            / dur_s
     } else {
         0.0
     };
@@ -118,6 +123,7 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
         ));
     }
 
+    let ayah_review = ayah_review_card(s, p, &seg);
     let timing_sec = col()
         .w_full()
         .gap(5.0)
@@ -438,6 +444,7 @@ fn studio_cue_inspector(s: &State, p: &Palette) -> El {
 
     panel = panel
         .child(header)
+        .child(ayah_review)
         .child(ui::separator(p))
         .child(timing_sec)
         .child(type_row)
@@ -540,4 +547,108 @@ pub(super) fn time_nudge_row(p: &Palette, label: &str, ts: &str, is_start: bool)
                         .on_press(move |s: &mut State| s.nudge_selected_time(is_start, 500)),
                 ),
         )
+}
+
+fn ayah_review_card(s: &State, p: &Palette, cue: &vellum_core::subtitle::TranscriptSegment) -> El {
+    use vellum_core::subtitle::quran::{AyahMatch, inspect_ayah, strip_ayah_citation};
+
+    let translation = cue.translation.as_deref().unwrap_or("");
+    let Some(detected) = inspect_ayah(&cue.text, translation) else {
+        return el();
+    };
+    let mut card = col().key("insp-ayah").w_full().gap(4.0).child(
+        text(detected.label())
+            .font(p.font_small())
+            .color(p.warning)
+            .wrap(),
+    );
+    if let Some(reference) = detected.reference() {
+        let body = cue.review_text(
+            s.settings.burn_track_mode != vellum_core::subtitle::BurnTrackMode::OriginalOnly,
+        );
+        let has_citation = strip_ayah_citation(body) != body;
+        let source = if matches!(detected, AyahMatch::ArabicText(_)) {
+            "Tanzil"
+        } else {
+            "Check verse"
+        };
+        let mut actions = row().w_full().gap(4.0).child(
+            ui::button_sm(p, "insp-ayah-source", source, BtnVariant::Outline)
+                .help("Open the reference text in your browser")
+                .on_press(move |_: &mut State| {
+                    let url = if matches!(detected, AyahMatch::ArabicText(_)) {
+                        reference.tanzil_url()
+                    } else {
+                        reference.translation_url()
+                    };
+                    vellum_core::platform::open_path(std::path::Path::new(&url));
+                }),
+        );
+        if !has_citation {
+            actions = actions.child(
+                ui::button_sm(
+                    p,
+                    "insp-ayah-add",
+                    "Add citation",
+                    if s.is_running() {
+                        BtnVariant::Disabled
+                    } else {
+                        BtnVariant::Secondary
+                    },
+                )
+                .help("After checking the wording, add this reference to the subtitle")
+                .on_press(|s: &mut State| s.add_selected_ayah_reference()),
+            );
+        }
+        card = card.child(actions);
+    }
+    card
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Cx, Env, Runtime};
+
+    fn inspector(s: &State, _: &mut Cx<State>) -> El {
+        studio_cue_inspector(s, &Palette::from_settings(&s.settings))
+    }
+
+    #[test]
+    fn possible_ayah_citation_is_added_only_by_the_editor_action() {
+        let mut state = State::new();
+        crate::scene_studio(&mut state);
+        state.settings.burn_track_mode = BurnTrackMode::TranslatedOnly;
+        let translation =
+            "اور انہوں نے تدبیر کی اور اللہ نے بھی تدبیر کی اور اللہ سب سے بہتر تدبیر کرنے والا ہے۔";
+        state.segments[0].text.clear();
+        state.segments[0].translation = Some(translation.into());
+        state.select_cue_no_seek(1);
+        let audit = state.consistency_audit();
+        assert_eq!(audit.ayah_matches.len(), 1);
+        assert_eq!(
+            audit.ayah_matches[0].1.reference().unwrap().to_string(),
+            "3:54"
+        );
+        assert!(audit.issues.iter().any(|i| i.kind == vellum_core::edit::AuditIssueKind::AyahReview && !i.auto_fixable));
+
+        let mut runtime = Runtime::new(state, inspector, (420.0, 900.0), Env::new(true, 1.0));
+        runtime.frame(0.0);
+        assert_eq!(
+            runtime.state.segments[0].translation.as_deref(),
+            Some(translation)
+        );
+        assert!(runtime.find("insp-ayah-source").is_some());
+        runtime.click("insp-ayah-add");
+        runtime.frame(0.016);
+        let updated = runtime.state.segments[0].translation.as_deref().unwrap();
+        assert!(updated.ends_with(" [Qur’an 3:54]"));
+        assert!(runtime.state.segments[0].text.is_empty());
+        assert!(runtime.find("insp-ayah-add").is_none());
+        runtime.state.undo();
+        assert_eq!(
+            runtime.state.segments[0].translation.as_deref(),
+            Some(translation)
+        );
+    }
 }

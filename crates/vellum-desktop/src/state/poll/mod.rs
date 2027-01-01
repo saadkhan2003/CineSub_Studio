@@ -516,6 +516,66 @@ mod tests {
     }
 
     #[test]
+    fn video_attachment_saves_live_project_edits_and_preserves_undo() {
+        use super::super::types::{read_project, video_project_file_path};
+
+        let directory = tempfile::tempdir().unwrap();
+        let subtitle = directory.path().join("Episode 01.srt");
+        let video = directory.path().join("Episode 01.mp4");
+        let original = "1\n00:00:00,000 --> 00:00:01,000\nOriginal cue\n";
+        std::fs::write(&subtitle, original).unwrap();
+        std::fs::write(&video, []).unwrap();
+        let original_project = video_project_file_path(&subtitle);
+        let video_project = video_project_file_path(&video);
+
+        let mut state = State::new();
+        assert!(state.open_media_workspace(&subtitle, false));
+        state.project_name = "Episode review".into();
+        assert!(state.save_project_permanently().unwrap());
+        let saved_subtitle = std::fs::read(&original_project).unwrap();
+        state.push_undo("Edit cue");
+        state.segments[0].start_ms = 250;
+        state.segments[0].end_ms = 1550;
+        state.cue_editor.replace_text("Edited cue");
+        state.translation_editor.replace_text("Translated cue");
+        state.actor_editor.replace_text("Narrator");
+        state.episode_notes.replace_text("Episode notes");
+        state.settings.ass_style.color_code_speakers = true;
+        let (tx, rx) = mpsc::channel();
+        state.rx = Some(rx);
+        tx.send(BgMessage::PickedVideoAttachment {
+            subtitle_source: subtitle.clone(),
+            video: Some(video.clone()),
+        })
+        .unwrap();
+
+        assert!(poll_background_job(&mut state));
+        assert!(state.rx.is_none());
+        assert_eq!(state.player_path.as_deref(), Some(video.as_path()));
+        assert_eq!(state.selected_index, Some(1));
+        assert!(!state.has_unsaved_project());
+        assert_eq!(std::fs::read_to_string(&subtitle).unwrap(), original);
+        assert_eq!(std::fs::read(&original_project).unwrap(), saved_subtitle);
+        let saved_video = read_project(&video_project).unwrap();
+        assert_eq!(saved_video.project_name, "Episode review");
+        assert_eq!(saved_video.episode_notes, "Episode notes");
+        assert!(saved_video.ass_style.color_code_speakers);
+        let cue = &saved_video.segments[0];
+        assert_eq!(cue.text, "Edited cue");
+        assert_eq!(cue.translation.as_deref(), Some("Translated cue"));
+        assert_eq!(cue.actor.as_deref(), Some("Narrator"));
+        assert_eq!((cue.start_ms, cue.end_ms), (250, 1550));
+
+        state.undo();
+        assert_eq!(state.segments[0].text, "Original cue");
+        let mut reopened = State::new();
+        assert!(reopened.open_media_workspace(&video, false));
+        assert_eq!(reopened.segments, saved_video.segments);
+        std::fs::remove_file(video_project).unwrap();
+        std::fs::remove_file(original_project).unwrap();
+    }
+
+    #[test]
     fn multilang_done_records_outputs_and_reports_folder() {
         let directory = tempfile::tempdir().unwrap();
         let srt = directory.path().join("episode.es.srt");

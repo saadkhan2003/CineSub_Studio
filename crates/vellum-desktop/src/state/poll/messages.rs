@@ -13,6 +13,15 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.handle_dropped_files(&paths);
             finished_channel = true;
         }
+        BgMessage::PickedVideoAttachment {
+            subtitle_source,
+            video,
+        } => {
+            if let Some(video) = video {
+                s.attach_video(&subtitle_source, &video);
+            }
+            finished_channel = true;
+        }
         BgMessage::PickedSavedProject(path) => {
             if let Some(path) = path {
                 s.open_saved_project_for_source(path);

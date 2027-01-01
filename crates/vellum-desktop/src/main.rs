@@ -221,6 +221,14 @@ fn scene_studio(s: &mut State) {
     };
 }
 
+fn scene_studio_subtitle_only(s: &mut State) {
+    scene_studio(s);
+    s.input_path.replace_text("/example/Episode 01.srt");
+    s.player_duration_s = 0.0;
+    s.waveform_peaks.clear();
+    s.status = JobStatus::Idle;
+}
+
 fn scene_studio_empty(s: &mut State) {
     scene_studio(s);
     s.segments.clear();
@@ -864,6 +872,7 @@ fn main() {
                 "studio_background_download",
                 scene_studio_background_download,
             ),
+            ("studio_subtitle_only", scene_studio_subtitle_only),
             ("studio_empty", scene_studio_empty),
             ("studio_media_setup", scene_studio_media_setup),
             ("studio_stacked", scene_studio_stacked),

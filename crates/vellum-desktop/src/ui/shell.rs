@@ -274,7 +274,8 @@ fn top_header(s: &State, p: &Palette, window_width: f32) -> El {
         NavPage::Settings | NavPage::Downloads | NavPage::Dashboard
     );
     let show_pipeline_chips = matches!(s.page, NavPage::Studio | NavPage::BatchQueue);
-    let show_transcribe_cta = matches!(s.page, NavPage::Studio | NavPage::BatchQueue);
+    let add_video = s.page == NavPage::Studio && s.is_subtitle_project();
+    let show_transcribe_cta = show_pipeline_chips && !add_video;
 
     let sidebar_width = if s.settings.show_sidebar {
         s.settings.sidebar_width.max(232.0) + 5.0
@@ -365,11 +366,16 @@ fn top_header(s: &State, p: &Palette, window_width: f32) -> El {
     }
 
     if show_media_pickers {
+        let (media_key, media_label) = if add_video {
+            ("hdr-add-video", "btn.add_video")
+        } else {
+            ("hdr-open-vid", "btn.media")
+        };
         for (key, icon, label, pick_subtitles, variant) in [
             (
-                "hdr-open-vid",
+                media_key,
                 Icon::Film,
-                "btn.media",
+                media_label,
                 false,
                 BtnVariant::Outline,
             ),
@@ -382,15 +388,18 @@ fn top_header(s: &State, p: &Palette, window_width: f32) -> El {
             ),
         ] {
             let label = crate::i18n::t(loc, label);
-            let control = ui::button_sm_icon(
-                p,
-                key,
-                icon,
-                if compact_studio { "" } else { label },
-                variant,
-            )
-            .on_press(move |s: &mut State| s.start_file_picker(pick_subtitles, false));
-            bar = bar.child(if compact_studio {
+            let attaches_video = add_video && !pick_subtitles;
+            let icon_only = compact_studio && !attaches_video;
+            let control =
+                ui::button_sm_icon(p, key, icon, if icon_only { "" } else { label }, variant)
+                    .on_press(move |s: &mut State| {
+                        if attaches_video {
+                            s.start_attach_video_picker();
+                        } else {
+                            s.start_file_picker(pick_subtitles, false);
+                        }
+                    });
+            bar = bar.child(if icon_only {
                 control.w(p.sz(30.0)).px(0.0).help(label)
             } else {
                 control

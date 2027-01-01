@@ -1,9 +1,9 @@
 use super::types::{
-    VideoProjectState, clear_recovery_for, is_project_source, is_subtitle_file, read_newer_draft,
-    read_project, run_native_file_dialog, video_draft_file_path, video_project_file_path,
+    clear_recovery_for, is_project_source, is_subtitle_file, read_newer_draft, read_project,
+    run_native_file_dialog, video_draft_file_path, video_project_file_path,
 };
 use super::{BgMessage, State, types::DialogKind};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use vellum_core::edit::is_audio_only_path;
@@ -80,7 +80,7 @@ fn relink_snapshots(old: &Path, replacement: &Path) -> Result<Option<String>, St
     for (snapshot, destination) in [(saved, &new_saved), (draft, &new_draft)] {
         if let Some(mut snapshot) = snapshot {
             snapshot.media_path = replacement.to_string_lossy().into_owned();
-            if let Err(error) = write_new_snapshot(destination, &snapshot) {
+            if let Err(error) = super::project_store::save_new(destination, &snapshot) {
                 for path in created {
                     let _ = std::fs::remove_file(path);
                 }
@@ -102,25 +102,12 @@ fn relink_snapshots(old: &Path, replacement: &Path) -> Result<Option<String>, St
     Ok(None)
 }
 
-fn write_new_snapshot(path: &Path, snapshot: &VideoProjectState) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::other("No project folder"))?;
-    std::fs::create_dir_all(parent)?;
-    let mut stage = tempfile::NamedTempFile::new_in(parent)?;
-    stage.write_all(&serde_json::to_vec(snapshot)?)?;
-    stage.as_file().sync_all()?;
-    stage
-        .into_temp_path()
-        .persist_noclobber(path)
-        .map_err(|error| error.error)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::types::{
-        read_newer_draft, read_project, video_draft_file_path, video_project_file_path,
+        VideoProjectState, read_newer_draft, read_project, video_draft_file_path,
+        video_project_file_path,
     };
     use crate::state::{NavPage, State};
 

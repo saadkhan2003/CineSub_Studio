@@ -28,6 +28,12 @@ Vellum starts in a compact **Projects** window. Search or filter the library, so
 
 Choose **New Project** to give it an optional name and select a local video, audio, or subtitle file, choose a folder, or import from a link. The same window expands into Studio when the project opens. **Downloads & Setup** is available from the startup window.
 
+With a subtitle-only project open in Studio, click **Add Video** and choose
+the video. Vellum saves a video-backed copy with your current cue edits,
+translations, timing, and project settings. A previously saved subtitle-only
+project stays in Projects. Choose a video that has no Vellum project or
+recovery draft.
+
 Use **Open Folder** in the Studio header, or drop a folder onto the window.
 Vellum scans subfolders and skips hidden entries, `Processed`, and Vellum output
 folders. A folder with one episode loads matching subtitles into a new project

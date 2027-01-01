@@ -224,6 +224,13 @@ pub fn t(locale: UiLocale, key: &'static str) -> &'static str {
         (UiLocale::French, "btn.media") => "Média",
         (_, "btn.media") => "Media",
 
+        (UiLocale::Urdu, "btn.add_video") => "ویڈیو شامل کریں",
+        (UiLocale::Arabic, "btn.add_video") => "إضافة فيديو",
+        (UiLocale::Spanish, "btn.add_video") => "Añadir vídeo",
+        (UiLocale::Turkish, "btn.add_video") => "Video ekle",
+        (UiLocale::French, "btn.add_video") => "Ajouter une vidéo",
+        (_, "btn.add_video") => "Add Video",
+
         (UiLocale::Urdu, "btn.open_folder") => "فولڈر کھولیں",
         (UiLocale::Arabic, "btn.open_folder") => "فتح مجلد",
         (UiLocale::Spanish, "btn.open_folder") => "Abrir carpeta",

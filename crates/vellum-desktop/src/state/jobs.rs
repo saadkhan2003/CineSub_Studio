@@ -484,6 +484,12 @@ impl State {
         });
     }
 
+    pub fn start_attach_video_picker(&mut self) {
+        if self.is_subtitle_project() {
+            self.start_project_file_dialog(DialogKind::AttachVideo);
+        }
+    }
+
     pub fn browse_saved_project(&mut self) {
         self.start_project_file_dialog(DialogKind::SavedProject);
     }
@@ -495,10 +501,15 @@ impl State {
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         let waker = Arc::clone(&self.waker);
+        let subtitle_source = PathBuf::from(self.input_path.text.trim());
 
         std::thread::spawn(move || {
             let paths = run_native_file_dialog(kind);
             let msg = match kind {
+                DialogKind::AttachVideo => BgMessage::PickedVideoAttachment {
+                    subtitle_source,
+                    video: paths.into_iter().next(),
+                },
                 DialogKind::Subtitle => BgMessage::PickedSrt(paths.into_iter().next()),
                 DialogKind::SavedProject => BgMessage::PickedSavedProject(paths.into_iter().next()),
                 _ => BgMessage::PickedMedia(paths),

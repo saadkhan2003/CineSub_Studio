@@ -342,7 +342,8 @@ pub fn pick_files(title: &str, multi: bool, filters: &[&str]) -> Vec<PathBuf> {
         let filter_str = win_filters.join("|");
         let multi_flag = if multi { "$true" } else { "$false" };
         let ps = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; \
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+             Add-Type -AssemblyName System.Windows.Forms; \
              $d = New-Object System.Windows.Forms.OpenFileDialog; \
              $d.Title = '{t}'; $d.Filter = '{filter_str}'; $d.Multiselect = {multi_flag}; \
              if ($d.ShowDialog() -eq 'OK') {{ $d.FileNames | ForEach-Object {{ Write-Output $_ }} }}"

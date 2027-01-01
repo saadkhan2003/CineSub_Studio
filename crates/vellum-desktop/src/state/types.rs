@@ -371,6 +371,10 @@ pub enum BgMessage {
     },
     SingleCueAiFailed(String),
     PickedMedia(Vec<PathBuf>),
+    PickedVideoAttachment {
+        subtitle_source: PathBuf,
+        video: Option<PathBuf>,
+    },
     PickedSavedProject(Option<PathBuf>),
     PickedReplacementMedia {
         old: PathBuf,
@@ -840,6 +844,7 @@ pub(super) fn toggle_html_wrap(s: &str, tag: &str) -> String {
 #[derive(Copy, Clone)]
 pub(super) enum DialogKind {
     MediaSingle,
+    AttachVideo,
     SavedProject,
     ReplacementMedia,
     MediaMulti,
@@ -896,6 +901,10 @@ pub(super) fn run_native_file_dialog(kind: DialogKind) -> Vec<PathBuf> {
         DialogKind::LogoImage => (
             "Select Logo / Watermark Image",
             "Images | *.png *.webp *.jpg *.jpeg *.svg",
+        ),
+        DialogKind::AttachVideo => (
+            "Choose a video for this subtitle project",
+            "Video | *.mp4 *.mkv *.webm *.mov *.avi *.m4v *.mpeg *.mpg *.ts *.mts *.m2ts",
         ),
         DialogKind::MediaMulti => (
             "Select Episodes to Add to Batch Queue",

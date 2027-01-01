@@ -1,5 +1,5 @@
 use super::types::VideoProjectState;
-use std::{fs, io, path::Path};
+use std::{fs, io, io::Write, path::Path};
 
 pub(super) const SCHEMA_VERSION: u32 = 1;
 
@@ -23,6 +23,21 @@ pub(super) fn load(path: &Path) -> io::Result<Option<VideoProjectState>> {
 
 pub(super) fn save(path: &Path, state: &VideoProjectState) -> io::Result<()> {
     vellum_core::platform::atomic_write(path, serde_json::to_vec(state)?)
+}
+
+/// Publishes a new snapshot without replacing any file already at the destination.
+pub(super) fn save_new(path: &Path, state: &VideoProjectState) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("No project folder"))?;
+    fs::create_dir_all(parent)?;
+    let mut stage = tempfile::NamedTempFile::new_in(parent)?;
+    stage.write_all(&serde_json::to_vec(state)?)?;
+    stage.as_file().sync_all()?;
+    stage
+        .into_temp_path()
+        .persist_noclobber(path)
+        .map_err(|error| error.error)
 }
 
 #[cfg(test)]

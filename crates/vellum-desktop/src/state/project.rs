@@ -15,8 +15,7 @@ use vellum_core::translate::{ProviderPreset, discover_provider_models};
 impl State {
     // ─── Per-Video Project Isolation (Tier 2 Permanent Save vs Tier 3 Unsaved Draft) ─
 
-    /// Marks the active workspace as having unsaved changes without writing permanent files.
-    /// Permanent files are ONLY written when the user explicitly clicks a Save button or Ctrl+S.
+    /// Marks the active workspace as edited so autosave can checkpoint a recovery draft.
     pub fn mark_project_unsaved(&mut self) {
         self.dirty = true;
     }
@@ -97,6 +96,13 @@ impl State {
         if !media_path.exists() {
             return None;
         }
+        Some((
+            media_path.to_path_buf(),
+            self.project_snapshot_for(media_path),
+        ))
+    }
+
+    fn project_snapshot_for(&self, media: &Path) -> VideoProjectState {
         let qc = self.qc_report();
         let qc_pass_pct = if self.segments.is_empty() {
             0
@@ -105,6 +111,7 @@ impl State {
             ((clean * 100) / self.segments.len().max(1)).min(100) as u8
         };
         let mut snapshot = self.project_snapshot();
+        snapshot.media_path = media.to_string_lossy().into_owned();
         snapshot.qc_pass_pct = qc_pass_pct;
         if !self
             .last_rendered_video
@@ -113,7 +120,81 @@ impl State {
         {
             snapshot.rendered_mp4 = None;
         }
-        Some((media_path.to_path_buf(), snapshot))
+        snapshot
+    }
+
+    pub fn is_subtitle_project(&self) -> bool {
+        super::types::is_subtitle_file(Path::new(self.input_path.text.trim()))
+    }
+
+    /// Starts a video-backed copy without resetting the active editors or undo history.
+    pub(super) fn attach_video(&mut self, subtitle_source: &Path, video: &Path) {
+        if !self.is_subtitle_project()
+            || Path::new(self.input_path.text.trim()) != subtitle_source
+            || self.pending_workspace_action.is_some()
+            || self.is_running()
+        {
+            self.toast = Some("Open the subtitle project again before adding a video.".into());
+            return;
+        }
+        if !video.is_file()
+            || !super::types::is_project_source(video)
+            || super::types::is_subtitle_file(video)
+            || vellum_core::edit::is_audio_only_path(video)
+        {
+            self.toast = Some("Choose an available video file.".into());
+            return;
+        }
+
+        match std::fs::symlink_metadata(video_draft_file_path(video)) {
+            Ok(_) => {
+                self.toast = Some("This video already has a recovery draft.".into());
+                return;
+            }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                self.toast = Some(format!(
+                    "Could not check the video's recovery draft: {error}"
+                ));
+                return;
+            }
+            Err(_) => {}
+        }
+
+        self.sync_selected_editor_to_cue();
+        self.sync_text_settings();
+        let mut snapshot = self.project_snapshot_for(video);
+        snapshot.revision = next_project_revision(snapshot.revision);
+        if let Err(error) =
+            super::project_store::save_new(&video_project_file_path(video), &snapshot)
+        {
+            self.toast = Some(if error.kind() == std::io::ErrorKind::AlreadyExists {
+                "This video already has a Vellum project.".into()
+            } else {
+                format!("Could not save the project with this video: {error}")
+            });
+            return;
+        }
+
+        clear_recovery_for(subtitle_source);
+        self.input_path.replace_text(snapshot.media_path.clone());
+        self.saved_project_snapshot = Some(snapshot);
+        self.project_saved_permanently = true;
+        self.active_draft_revision = None;
+        self.last_autosave_now = 0.0;
+        self.last_autosave_label = None;
+        self.recovery_prompt = None;
+        self.dirty = false;
+        self.load_media_player(video);
+        if let Some(cue) = self.selected_segment() {
+            self.seek_player_ms(cue.start_ms);
+        }
+        self.refresh_recent_projects();
+        self.ensure_recent_thumbnails(&[video.to_path_buf()]);
+        self.show_ready_project();
+        self.toast = Some(format!(
+            "Added video and saved {} cues with it.",
+            self.segments.len()
+        ));
     }
 
     pub(super) fn record_project_baseline(&mut self) {
@@ -1629,6 +1710,39 @@ mod tests {
         assert_eq!(state.segments[0].text, "Keep this edit");
         assert!(!state.has_unsaved_changes());
         assert!(state.request_workspace_action(WorkspaceAction::Close));
+    }
+
+    #[test]
+    fn video_attachment_protects_an_existing_project_and_recovery_draft() {
+        let directory = tempfile::tempdir().unwrap();
+        let subtitle = directory.path().join("source.srt");
+        let video = directory.path().join("video.mp4");
+        std::fs::write(&subtitle, "1\n00:00:00,000 --> 00:00:02,000\nCue\n").unwrap();
+        std::fs::write(&video, []).unwrap();
+
+        let mut state = State::new();
+        assert!(state.open_media_workspace(&subtitle, false));
+        state.cue_editor.replace_text("Keep this edit");
+        for (destination, reason) in [
+            (
+                video_project_file_path(&video),
+                "already has a Vellum project",
+            ),
+            (
+                video_draft_file_path(&video),
+                "already has a recovery draft",
+            ),
+        ] {
+            std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+            std::fs::write(&destination, b"existing snapshot").unwrap();
+            state.attach_video(&subtitle, &video);
+            assert!(state.toast.as_deref().unwrap().contains(reason));
+            assert_eq!(state.input_path.text, subtitle.to_string_lossy());
+            assert_eq!(state.cue_editor.text, "Keep this edit");
+            assert!(state.player.is_none());
+            assert_eq!(std::fs::read(&destination).unwrap(), b"existing snapshot");
+            std::fs::remove_file(destination).unwrap();
+        }
     }
 
     #[test]

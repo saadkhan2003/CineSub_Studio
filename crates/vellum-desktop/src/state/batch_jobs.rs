@@ -8,24 +8,24 @@ use vellum_core::{PipelineRequest, ProgressEvent, run_pipeline};
 
 impl State {
     pub fn enqueue_paths(&mut self, paths: &[PathBuf]) {
-        let mut added = 0usize;
-        for p in paths {
-            let ext = p
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_lowercase();
-            if ext == "srt" {
-                continue;
+        let expanded = super::source_scan::expand_media_paths(paths);
+        if expanded.is_empty() {
+            if !paths.is_empty() {
+                self.toast =
+                    Some("No supported media files found in the selected files or folders.".into());
             }
-            if self.queue.iter().any(|q| q.path == *p) {
+            return;
+        }
+        let mut added = 0usize;
+        for p in expanded {
+            if self.queue.iter().any(|q| q.path == p) {
                 continue;
             }
             let id = self.next_queue_id;
             self.next_queue_id += 1;
             self.queue.push(QueueItem {
                 id,
-                path: p.clone(),
+                path: p,
                 series: self.series,
                 status: QueueItemStatus::Pending,
             });
@@ -33,6 +33,8 @@ impl State {
         }
         if added > 0 {
             self.toast = Some(format!("Added {added} episode(s) to Batch Queue."));
+        } else {
+            self.toast = Some("Those media files are already in the Batch Queue.".into());
         }
     }
 
@@ -68,34 +70,75 @@ impl State {
             return;
         }
         use super::WorkspaceAction;
-        if self.launcher_page().is_some() {
-            match paths {
-                [path] if super::types::is_project_source(path) => {
-                    self.request_workspace_action(WorkspaceAction::OpenMedia(path.clone()));
-                }
-                _ => self.project_open_failed(
-                    "Drop one video, audio, or subtitle file to start a project.".into(),
-                ),
-            }
-            return;
-        }
-        let action = if let [first] = paths {
+        if self.launcher_page().is_none()
+            && let [first] = paths
+            && first.is_file()
+        {
             let ext = first
                 .extension()
                 .and_then(|e| e.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            if super::types::is_subtitle_file(first) {
-                WorkspaceAction::OpenSubtitles(first.clone())
-            } else if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg") {
-                WorkspaceAction::OpenLogo(first.clone())
-            } else {
-                WorkspaceAction::OpenMedia(first.clone())
+            if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg") {
+                self.request_workspace_action(WorkspaceAction::OpenLogo(first.clone()));
+                return;
             }
-        } else {
-            WorkspaceAction::QueueFiles(paths.to_vec())
-        };
-        self.request_workspace_action(action);
+        }
+
+        let expanded = super::source_scan::expand_source_paths(paths);
+        if expanded.is_empty() {
+            let message = if paths.iter().any(|path| path.is_dir()) {
+                "No supported media or subtitle files found in the selected folder(s)."
+            } else {
+                "No supported media or subtitle files found."
+            };
+            if self.launcher_page().is_some() {
+                self.project_open_failed(message.into());
+            } else {
+                self.toast = Some(message.into());
+            }
+            return;
+        }
+
+        let mut media = Vec::new();
+        let mut subtitles = Vec::new();
+        for path in expanded {
+            if super::types::is_subtitle_file(&path) {
+                subtitles.push(path);
+            } else {
+                media.push(path);
+            }
+        }
+
+        if media.len() == 1 {
+            let path = media.remove(0);
+            if !subtitles.is_empty() {
+                let label = path.file_name().and_then(|n| n.to_str()).unwrap_or("media");
+                self.toast = Some(format!(
+                    "Opening {label} ({} related subtitle file(s) found).",
+                    subtitles.len()
+                ));
+            }
+            self.request_workspace_action(WorkspaceAction::OpenMedia(path));
+            return;
+        }
+        if media.len() > 1 {
+            self.request_workspace_action(WorkspaceAction::QueueFiles(media));
+            return;
+        }
+        if let Some(first) = subtitles.first().cloned() {
+            let count = subtitles.len();
+            self.request_workspace_action(WorkspaceAction::OpenSubtitles(first.clone()));
+            if count > 1 {
+                let label = first
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("subtitles");
+                self.toast = Some(format!(
+                    "Opened {label} (first of {count} subtitle files found)."
+                ));
+            }
+        }
     }
 
     pub(super) fn load_existing_srt(&mut self, path: &Path) -> bool {
@@ -278,7 +321,7 @@ impl State {
                 let _ = tx.send(BgMessage::QueueItemStart { id });
                 notify();
 
-                let output_dir = match batch_output_dir(&req.input) {
+                let output_dir = match super::export_folder::create_dir(&req.input, "batch") {
                     Ok(directory) => directory,
                     Err(error) => {
                         failed += 1;
@@ -290,9 +333,7 @@ impl State {
                         continue;
                     }
                 };
-                let output_base = output_dir
-                    .path()
-                    .join(req.input.file_name().unwrap_or("episode".as_ref()));
+                let output_base = super::export_folder::base_in(output_dir.path(), &req.input);
                 req.output_base = Some(output_base.clone());
                 let separate = req.vocal_mode == vellum_core::VocalIsolationMode::FullVocals;
                 let res = run_pipeline(&req, |ev| {
@@ -510,17 +551,72 @@ impl State {
     }
 }
 
-fn batch_output_dir(input: &std::path::Path) -> std::io::Result<tempfile::TempDir> {
-    let parent = input
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or(std::path::Path::new("."));
-    let prefix = format!(
-        "{}-vellum-",
-        input
-            .file_stem()
-            .unwrap_or("episode".as_ref())
-            .to_string_lossy()
-    );
-    tempfile::Builder::new().prefix(&prefix).tempdir_in(parent)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::NavPage;
+
+    #[test]
+    fn enqueue_expands_folders_and_skips_sidecars_and_output_folders() {
+        let directory = tempfile::tempdir().unwrap();
+        let season = directory.path().join("Show").join("Season 1");
+        std::fs::create_dir_all(&season).unwrap();
+        let episode_one = season.join("Episode 01.mp4");
+        let episode_two = season.join("Episode 02.mkv");
+        let sidecar = season.join("Episode 01.srt");
+        let output = season.join("Episode 01-batch-AbCdEf");
+        std::fs::create_dir_all(&output).unwrap();
+        let rendered = output.join("Episode 01.mp4");
+        for path in [&episode_one, &episode_two, &sidecar, &rendered] {
+            std::fs::write(path, []).unwrap();
+        }
+
+        let mut state = State::new();
+        state.enqueue_paths(std::slice::from_ref(&directory.path().to_path_buf()));
+        assert_eq!(state.queue.len(), 2);
+        assert!(state.queue.iter().all(|item| item.path != sidecar));
+        assert!(state.queue.iter().all(|item| item.path != rendered));
+        assert!(state.queue.iter().any(|item| item.path == episode_one));
+        assert!(state.queue.iter().any(|item| item.path == episode_two));
+
+        state.enqueue_paths(std::slice::from_ref(&sidecar));
+        assert_eq!(state.queue.len(), 2);
+        assert!(
+            state
+                .toast
+                .as_deref()
+                .is_some_and(|toast| toast.contains("No supported media"))
+        );
+    }
+
+    #[test]
+    fn dropped_folder_opens_single_episode_and_queues_multiple_episodes() {
+        let directory = tempfile::tempdir().unwrap();
+        let single = directory.path().join("single");
+        std::fs::create_dir_all(&single).unwrap();
+        let media = single.join("Episode 01.mp4");
+        let sidecar = single.join("Episode 01.srt");
+        std::fs::write(&media, []).unwrap();
+        std::fs::write(&sidecar, "existing sidecar").unwrap();
+
+        let mut state = State::new();
+        state.handle_dropped_files(std::slice::from_ref(&single));
+        assert_eq!(state.page, NavPage::Studio);
+        assert_eq!(state.local_media_choice.as_deref(), Some(media.as_path()));
+        assert!(state.queue.is_empty());
+        assert_eq!(
+            std::fs::read_to_string(&sidecar).unwrap(),
+            "existing sidecar"
+        );
+
+        let multiple = directory.path().join("multiple");
+        std::fs::create_dir_all(&multiple).unwrap();
+        for name in ["Episode 01.mp4", "Episode 02.mp4"] {
+            std::fs::write(multiple.join(name), []).unwrap();
+        }
+        let mut state = State::new();
+        state.handle_dropped_files(&[multiple]);
+        assert_eq!(state.page, NavPage::BatchQueue);
+        assert_eq!(state.queue.len(), 2);
+    }
 }

@@ -38,6 +38,11 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                 .on_press(|s: &mut State| s.start_file_picker(false, true)),
         )
         .child(
+            ui::button_sm(p, "bq-add-folder", "+ Folder", BtnVariant::Outline)
+                .help("Add all supported media files from a folder and its subfolders")
+                .on_press(|s: &mut State| s.start_folder_picker()),
+        )
+        .child(
             ui::button_sm(p, "bq-add-cur", "+ Current", BtnVariant::Outline)
                 .on_press(|s: &mut State| s.enqueue_current_file()),
         );
@@ -269,14 +274,32 @@ pub(super) fn page_batch_queue(s: &State, p: &Palette) -> El {
                         .color(p.fg_secondary),
                 )
                 .child(
-                    text("Drag & drop multiple episodes, movies, or clips anywhere on the window, or click + Episodes to batch-process overnight.")
+                    text("Drag & drop episodes, movies, clips, or whole folders anywhere on the window, or click + Episodes or + Folder to batch-process overnight.")
                         .font(p.font_small())
                         .color(p.fg_muted),
                 )
                 .child(
                     el().pt(6.0).child(
-                        ui::button_sm(p, "bq-empty-add", "+ Add Episodes", BtnVariant::AccentSoft)
-                            .on_press(|s: &mut State| s.start_file_picker(false, true)),
+                        row()
+                            .gap(8.0)
+                            .child(
+                                ui::button_sm(
+                                    p,
+                                    "bq-empty-add",
+                                    "+ Add Episodes",
+                                    BtnVariant::AccentSoft,
+                                )
+                                .on_press(|s: &mut State| s.start_file_picker(false, true)),
+                            )
+                            .child(
+                                ui::button_sm(
+                                    p,
+                                    "bq-empty-folder",
+                                    "+ Add Folder",
+                                    BtnVariant::Outline,
+                                )
+                                .on_press(|s: &mut State| s.start_folder_picker()),
+                            ),
                     ),
                 ),
         );

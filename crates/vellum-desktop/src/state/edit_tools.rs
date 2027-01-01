@@ -1123,14 +1123,38 @@ impl State {
             return;
         };
         self.sync_selected_editor_to_cue();
-        let base = if !self.input_path.text.trim().is_empty() {
-            PathBuf::from(self.input_path.text.trim())
-        } else {
-            self.project_root.join("samples/vellum_split")
+        let raw = self.input_path.text.trim().to_string();
+        let source = (!raw.is_empty()).then(|| PathBuf::from(raw));
+        let directory = match super::export_folder::create_for_source(
+            source.as_deref(),
+            "subtitles",
+            "split",
+        ) {
+            Ok(directory) => directory,
+            Err(error) => {
+                self.toast = Some(format!("Cannot create a split output folder: {error}"));
+                return;
+            }
         };
+        let base = source
+            .as_deref()
+            .map(|anchor| super::export_folder::base_in(directory.path(), anchor))
+            .unwrap_or_else(|| directory.path().join("subtitles.srt"));
         match split_subtitle_at_index(&self.segments, sel, &base, self.settings.max_wrap_chars) {
             Ok((p1, p2)) => {
-                self.toast = Some(format!("Saved {} & {}", p1.display(), p2.display()));
+                let folder = directory.path().to_path_buf();
+                let _ = directory.keep();
+                for path in [&p1, &p2] {
+                    if !self.saved_files.iter().any(|existing| existing == path) {
+                        self.saved_files.push(path.clone());
+                    }
+                }
+                self.toast = Some(format!(
+                    "Split into {} and {} (folder {})",
+                    p1.file_name().and_then(|n| n.to_str()).unwrap_or("part 1"),
+                    p2.file_name().and_then(|n| n.to_str()).unwrap_or("part 2"),
+                    folder.display()
+                ));
             }
             Err(e) => self.toast = Some(format!("Split failed: {e}")),
         }
@@ -1299,5 +1323,101 @@ impl State {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cue(index: usize, start_ms: i64, end_ms: i64, text: &str) -> TranscriptSegment {
+        TranscriptSegment {
+            index,
+            start_ms,
+            end_ms,
+            text: text.into(),
+            translation: None,
+            actor: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            words: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn split_writes_into_a_new_folder_and_preserves_existing_sidecar() {
+        let directory = tempfile::tempdir().unwrap();
+        let media = directory.path().join("episode.mp4");
+        let sidecar = directory.path().join("episode.srt");
+        std::fs::write(&media, []).unwrap();
+        std::fs::write(&sidecar, "existing sidecar").unwrap();
+
+        let mut state = State::new();
+        state
+            .input_path
+            .replace_text(media.to_string_lossy().into_owned());
+        state.segments = vec![
+            cue(1, 0, 1_000, "First"),
+            cue(2, 1_000, 2_000, "Second"),
+            cue(3, 2_000, 3_000, "Third"),
+        ];
+        state.selected_index = Some(2);
+        state.split_subtitle_files();
+
+        assert_eq!(
+            std::fs::read_to_string(&sidecar).unwrap(),
+            "existing sidecar"
+        );
+        assert!(!directory.path().join("episode_part1.srt").exists());
+        assert!(!directory.path().join("episode_part2.srt").exists());
+        let folders: Vec<PathBuf> = std::fs::read_dir(directory.path())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        assert_eq!(folders.len(), 1);
+        let folder = &folders[0];
+        assert!(
+            folder
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("episode-split-"))
+        );
+        let part1 = folder.join("episode_part1.srt");
+        let part2 = folder.join("episode_part2.srt");
+        assert!(part1.is_file());
+        assert!(part2.is_file());
+        assert_eq!(state.saved_files.len(), 2);
+        assert!(state.saved_files.contains(&part1));
+        assert!(state.saved_files.contains(&part2));
+    }
+
+    #[test]
+    fn failed_split_removes_the_empty_output_folder() {
+        let directory = tempfile::tempdir().unwrap();
+        let media = directory.path().join("episode.mp4");
+        std::fs::write(&media, []).unwrap();
+        let mut state = State::new();
+        state
+            .input_path
+            .replace_text(media.to_string_lossy().into_owned());
+        state.segments = vec![cue(1, 0, 1_000, "First"), cue(2, 1_000, 2_000, "Second")];
+        state.selected_index = Some(1);
+        state.split_subtitle_files();
+
+        assert!(
+            std::fs::read_dir(directory.path())
+                .unwrap()
+                .flatten()
+                .all(|entry| entry.path().is_file())
+        );
+        assert!(state.saved_files.is_empty());
+        assert!(
+            state
+                .toast
+                .as_deref()
+                .is_some_and(|toast| toast.contains("Split failed"))
+        );
     }
 }

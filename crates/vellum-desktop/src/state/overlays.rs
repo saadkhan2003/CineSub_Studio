@@ -610,9 +610,10 @@ impl State {
                 return Err("The selected track has no subtitle text to export.".into());
             }
 
-            let source = Path::new(self.input_path.text.trim());
+            let raw_source = self.input_path.text.trim();
+            let source = (!raw_source.is_empty()).then(|| Path::new(raw_source));
             let stem = source
-                .file_stem()
+                .and_then(|path| path.file_stem())
                 .and_then(|stem| stem.to_str())
                 .unwrap_or("subtitles");
             let label = match track {
@@ -622,19 +623,8 @@ impl State {
                 BurnTrackMode::Bilingual => format!("{stem}-bilingual"),
                 _ => stem.to_string(),
             };
-            let parent = source
-                .parent()
-                .filter(|path| !path.as_os_str().is_empty())
-                .unwrap_or_else(|| Path::new("."));
-            let directory = tempfile::Builder::new()
-                .prefix("vellum-export-")
-                .tempdir_in(parent)
-                .map_err(|error| {
-                    format!(
-                        "Cannot create an export folder in {}: {error}",
-                        parent.display()
-                    )
-                })?;
+            let directory = super::export_folder::create_for_source(source, stem, "export")
+                .map_err(|error| format!("Cannot create an export folder: {error}"))?;
             let base = directory.path().join(label);
             let wrap = self.settings.max_wrap_chars;
             let files = if fmt == OutputFormat::Ass {
@@ -652,9 +642,17 @@ impl State {
         match result {
             Ok(files) => {
                 if let Some(first) = files.first() {
-                    self.toast = Some(format!("Exported {}", first.display()));
+                    let folder = first
+                        .parent()
+                        .map(|path| format!(" (folder {})", path.display()))
+                        .unwrap_or_default();
+                    self.toast = Some(format!("Exported {} file(s){folder}", files.len()));
                 }
-                self.saved_files.extend(files);
+                for file in files {
+                    if !self.saved_files.iter().any(|existing| existing == &file) {
+                        self.saved_files.push(file);
+                    }
+                }
             }
             Err(error) => self.toast = Some(format!("Subtitle export failed: {error}")),
         }

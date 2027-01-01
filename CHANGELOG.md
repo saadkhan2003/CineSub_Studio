@@ -15,11 +15,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Logo Watermark Studio adds a customizable background plate for each logo layer. Fit the plate to visible pixels, set a custom color, and adjust its size, padding, position, opacity, and corner radius. The plate can follow the logo or stay pinned to the video frame. Plate edits update the live preview, persist with the project, and support undo and redo.
 - Vellum starts in a compact Projects window with a searchable library, separate recovery actions, and link import. The window expands into Studio when the project is ready. Create named projects, browse for existing projects by source file, or filter and sort the library.
 - New local videos show media setup before Studio opens. Choose the original video or create a separate lossless audio project. Saved projects and local audio files open directly in Studio.
+- Folder sourcing and folder pickers: drop or choose a folder in Projects or Batch Queue to find supported media and subtitle files in subfolders. Vellum skips hidden entries, `Processed`, and its own output folders, opens the episode when a folder has one media file with sidecars, queues multiple episodes, and opens the first subtitle for subtitle-only folders. Watch Folder also scans subfolders.
 
 ### Fixed
 
 - Studio keeps the existing transcript while processing. It applies a successful transcript as one undoable change and preserves the current cues on failure or cancellation.
-- Subtitle and batch exports, AI translation/proofreading auto-saves, and Multi-Language Localization outputs write to separate output folders instead of overwriting files beside the source. Failed writes preserve the previous destination. Soft-Sub MP4 uses the selected track, and Translated Only skips cues that lack a translation.
+- Automatic outputs write to new folders instead of overwriting files: subtitle splitting, track export, AI translation/proofreading, Multi-Language Localization, Batch Queue items, and Full Auto renders create a new sibling folder beside the source, and audio stems create a new folder in Vellum’s app data. Existing sidecars such as `{stem}.srt`, `{stem}.{lang}.srt`, and `{stem}.tr-{lang}.srt` stay untouched. Failed or cancelled automatic renders remove their empty folder, and failed writes preserve the previous destination. Dropping a folder with one episode and sidecar subtitles opens the episode; multiple media files are added to Batch Queue. Soft-Sub MP4 uses the selected track, and Translated Only skips cues that lack a translation.
 - Test clip rendering handles cues near the clip’s end. Disconnected background jobs clear their busy state. Unreadable project files show an error and keep the saved data in place.
 - Translation-only cues remain editable and count as filled. Dragging a subtitle edge edits its timing, and the timeline can add an empty subtitle at the playhead.
 - Copy Diagnostics summarizes the local crash log without copying its contents or local storage paths.
@@ -36,6 +37,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 - Managed downloads use pinned sources and SHA-256 verification. FFmpeg and FFprobe are staged and checked together before activation. Existing model checks show when they confirm file size only.
 - Urdu font setup downloads Noto Nastaliq Urdu. Vellum can still use a licensed Jameel Noori Nastaleeq font installed by the user.
+- Watch Folder scans subfolders and ignores hidden entries, `Processed`, and Vellum output folders. Completed nested inputs are marked and moved into `Processed`.
 - Release jobs check the pinned Rust toolchain, verify signed metadata with the updater key, and test clean installs and upgrades before publication.
 
 ## [2.1.0] - 2026-12-31

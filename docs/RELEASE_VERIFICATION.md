@@ -116,6 +116,17 @@ Whisper model and settings, and the observed results.
   re-open and relink, save and crash recovery, export, native signatures and
   in-app upgrade from the public release. Exercise a read-only destination,
   cancelled render, and retry. Verify CPU fallback where GPU is unavailable.
+- Verify folder sourcing and automatic outputs on each platform. Drop and
+  choose folders from Launcher, Studio, and Batch Queue, including nested
+  folders, hidden entries, `Processed`, and Vellum output folders. A folder with
+  one episode and sidecar subtitles should open that episode, a multi-episode
+  folder should queue in Batch Queue, and a subtitle-only folder should open its
+  first subtitle. Confirm AI translation/proofreading, splitting, track export,
+  Multi-Language Localization, Batch Queue, Full Auto, and audio stems each
+  create a new folder and leave existing `{stem}.srt`, `{stem}.{lang}.srt`, and
+  `{stem}.tr-{lang}.srt` sidecars untouched. Cancel a render and confirm the
+  empty output folder is removed. Watch Folder should process nested inputs and
+  move completed files into `Processed`.
 - Compare the early and candidate Whisper builds on the same consented or
   licensed fixtures. Record word error rate, dropped speech, start and end
   timestamp error, processing time and peak memory by language. Include

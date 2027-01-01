@@ -243,7 +243,14 @@ impl State {
             return;
         }
         let watch_dir = self.effective_watch_folder();
-        if media_path.parent().is_some_and(|p| p == watch_dir) {
+        let in_watch_dir = match (
+            std::fs::canonicalize(media_path),
+            std::fs::canonicalize(&watch_dir),
+        ) {
+            (Ok(media), Ok(watch)) => media.starts_with(watch),
+            _ => media_path.starts_with(&watch_dir),
+        };
+        if in_watch_dir {
             self.watch_history.mark_processed(media_path);
             let _ = self.watch_history.save();
             if self.settings.watch_config.move_processed {

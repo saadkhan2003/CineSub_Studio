@@ -129,6 +129,59 @@ pub fn is_watchable_media(path: &Path) -> bool {
     )
 }
 
+const WATCH_OUTPUT_FOLDER_LABELS: &[&str] = &[
+    "-translated-",
+    "-proofread-",
+    "-multilang-",
+    "-split-",
+    "-export-",
+    "-batch-",
+    "-auto-",
+    "-stems-",
+    "-vellum-",
+];
+
+fn is_watch_output_dir(name: &str) -> bool {
+    name.eq_ignore_ascii_case("processed")
+        || WATCH_OUTPUT_FOLDER_LABELS
+            .iter()
+            .any(|label| name.contains(label))
+}
+
+fn collect_watchable_files(
+    dir: &Path,
+    depth: usize,
+    visited: &mut HashSet<PathBuf>,
+    out: &mut Vec<PathBuf>,
+) {
+    if depth > 8 {
+        return;
+    }
+    let canonical = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if !visited.insert(canonical) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            if !is_watch_output_dir(name) {
+                collect_watchable_files(&path, depth + 1, visited, out);
+            }
+        } else if path.is_file() && is_watchable_media(&path) {
+            out.push(path);
+        }
+    }
+}
+
 /// Stateful stability-gated directory scanner.
 /// Emits a newly dropped media file ONLY once its byte size has remained unchanged across
 /// two consecutive scans (prevents ingesting files that are still copying or downloading!).
@@ -147,23 +200,22 @@ impl WatchScanner {
         self.seen.clear();
     }
 
-    /// Scans `folder` and returns newly arrived, size-stable media files not yet in `history`.
+    /// Scans `folder` recursively and returns newly arrived, size-stable media files not yet in
+    /// `history`.
     pub fn poll_ready_files(&mut self, folder: &Path, history: &WatchHistory) -> Vec<PathBuf> {
-        let Ok(entries) = std::fs::read_dir(folder) else {
-            return Vec::new();
-        };
+        let mut files = Vec::new();
+        let mut visited = HashSet::new();
+        collect_watchable_files(folder, 0, &mut visited, &mut files);
+        files.sort();
+
         let mut present = HashSet::new();
         let mut ready = Vec::new();
 
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_file() || !is_watchable_media(&path) {
-                continue;
-            }
+        for path in files {
             if history.is_processed(&path) {
                 continue;
             }
-            let Ok(meta) = entry.metadata() else {
+            let Ok(meta) = std::fs::metadata(&path) else {
                 continue;
             };
             let size = meta.len();
@@ -261,6 +313,34 @@ mod tests {
         let moved = move_to_processed(&ep, &dir).unwrap();
         assert!(moved.is_file());
         assert!(!ep.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_watch_scanner_recurses_and_skips_output_folders() {
+        let dir =
+            std::env::temp_dir().join(format!("vellum_watch_nested_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let season = dir.join("Season 1");
+        let rendered = dir.join("Episode-batch-AbCdEf");
+        let processed = dir.join("Processed");
+        std::fs::create_dir_all(&season).unwrap();
+        std::fs::create_dir_all(&rendered).unwrap();
+        std::fs::create_dir_all(&processed).unwrap();
+
+        let nested = season.join("Episode 201.mp4");
+        let output = rendered.join("rendered.mp4");
+        let done = processed.join("Old.mp4");
+        for path in [&nested, &output, &done] {
+            std::fs::write(path, vec![1u8; 4096]).unwrap();
+        }
+
+        let history = WatchHistory::default();
+        let mut scanner = WatchScanner::new();
+        assert!(scanner.poll_ready_files(&dir, &history).is_empty());
+        let ready = scanner.poll_ready_files(&dir, &history);
+        assert_eq!(ready, vec![nested]);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

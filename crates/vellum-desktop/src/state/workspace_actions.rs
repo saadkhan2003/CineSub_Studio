@@ -156,6 +156,7 @@ impl State {
             WorkspaceAction::QueueFiles(paths) => {
                 self.enqueue_paths(&paths);
                 self.navigate_to_page(NavPage::BatchQueue);
+                self.expand_studio_window |= self.launcher.take().is_some();
             }
             WorkspaceAction::OpenDownload(path) => {
                 if self.enter_imported_project(&path, true) {

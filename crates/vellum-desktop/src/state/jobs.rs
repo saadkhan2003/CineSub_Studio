@@ -463,6 +463,27 @@ impl State {
         });
     }
 
+    pub fn start_folder_picker(&mut self) {
+        if self.is_running() || self.rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.rx = Some(rx);
+        let waker = Arc::clone(&self.waker);
+        std::thread::spawn(move || {
+            let paths: Vec<PathBuf> =
+                vellum_core::platform::pick_folder("Choose a folder of episodes or subtitles")
+                    .into_iter()
+                    .collect();
+            let _ = tx.send(BgMessage::PickedMedia(paths));
+            if let Ok(g) = waker.lock() {
+                if let Some(ref w) = *g {
+                    w();
+                }
+            }
+        });
+    }
+
     pub fn browse_saved_project(&mut self) {
         self.start_project_file_dialog(DialogKind::SavedProject);
     }
@@ -615,12 +636,7 @@ impl State {
                     && req.vocal_mode == vellum_core::VocalIsolationMode::FullVocals
                 {
                     let parent = vellum_core::platform::data_dir().join("audio-stems");
-                    std::fs::create_dir_all(&parent).map_err(|error| {
-                        format!("Cannot create the audio stems folder: {error}")
-                    })?;
-                    let directory = tempfile::Builder::new()
-                        .prefix("vellum-")
-                        .tempdir_in(parent)
+                    let directory = super::export_folder::create_dir_in(&parent, "audio", "stems")
                         .map_err(|error| format!("Cannot open the audio stems folder: {error}"))?;
                     let name = req.input.file_name().unwrap_or("audio".as_ref());
                     req.output_base = Some(directory.path().join(name));

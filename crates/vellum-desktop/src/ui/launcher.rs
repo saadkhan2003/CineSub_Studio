@@ -240,7 +240,7 @@ fn new_project_form(s: &State, p: &Palette) -> El {
         .child(ui::card_header(
             p,
             "New Project",
-            "Choose a local file or import from a link.",
+            "Choose a local file or folder, or import from a link.",
         ))
         .child(
             col()
@@ -278,6 +278,16 @@ fn new_project_form(s: &State, p: &Palette) -> El {
                         BtnVariant::Primary,
                     )
                     .on_press(|s: &mut State| s.start_file_picker(false, false)),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "launcher-choose-folder",
+                        "Choose Folder",
+                        BtnVariant::Outline,
+                    )
+                    .help("Open the only episode in a folder, or queue a folder of episodes in Batch Queue")
+                    .on_press(|s: &mut State| s.start_folder_picker()),
                 )
                 .child(
                     ui::button_sm(

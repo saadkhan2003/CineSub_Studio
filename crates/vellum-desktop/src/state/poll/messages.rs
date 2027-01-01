@@ -676,6 +676,11 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             saved,
         } => {
             let done_media_path = s.queue.iter().find(|q| q.id == id).map(|q| q.path.clone());
+            for path in &saved {
+                if !s.saved_files.iter().any(|existing| existing == path) {
+                    s.saved_files.push(path.clone());
+                }
+            }
             if let Some(item) = s.queue.iter_mut().find(|q| q.id == id) {
                 item.status = QueueItemStatus::Done {
                     cues,
@@ -992,6 +997,19 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.ai_running = false;
             s.multilang_running = false;
             s.ai_cancel = None;
+            let mut saved_count = 0usize;
+            for path in exported_files.iter().chain(mkv_path.iter()) {
+                if !s.saved_files.iter().any(|existing| existing == path) {
+                    s.saved_files.push(path.clone());
+                }
+                saved_count += 1;
+            }
+            let folder = mkv_path
+                .as_ref()
+                .or_else(|| exported_files.first())
+                .and_then(|path| path.parent())
+                .map(|path| format!(" · folder {}", path.display()))
+                .unwrap_or_default();
             let mkv_note = mkv_path
                 .as_ref()
                 .and_then(|p| p.file_name())
@@ -999,8 +1017,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 .map(|n| format!(" + MKV ({n})"))
                 .unwrap_or_default();
             let summary = format!(
-                "Multi-Language complete: {languages_done} languages · {} subtitle files{mkv_note}",
-                exported_files.len()
+                "Multi-Language complete: {languages_done} languages · {saved_count} output file(s){mkv_note}{folder}"
             );
             s.last_ai_summary = Some(summary.clone());
             s.status = JobStatus::Done {

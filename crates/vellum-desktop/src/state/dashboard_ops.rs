@@ -172,10 +172,25 @@ impl State {
         self.mark_project_unsaved();
         let media = PathBuf::from(self.input_path.text.trim());
         if media.is_file() {
-            self.full_auto_stage = Some(5);
-            let out_mp4 = self.suggested_platform_burn_path(&media, self.settings.burn_track_mode);
-            self.toast = Some("Full Auto [5/5]: Rendering final MP4...".into());
-            self.render_burn_mp4_direct(out_mp4, None);
+            match super::export_folder::create_dir(&media, "auto") {
+                Ok(directory) => {
+                    let base = super::export_folder::base_in(directory.path(), &media);
+                    let out_mp4 =
+                        self.suggested_platform_burn_path(&base, self.settings.burn_track_mode);
+                    self.full_auto_stage = Some(5);
+                    self.toast = Some(format!(
+                        "Full Auto [5/5]: Rendering final MP4 into {}...",
+                        directory.path().display()
+                    ));
+                    self.render_burn_mp4_direct(out_mp4, None, Some(directory));
+                }
+                Err(error) => {
+                    self.full_auto_stage = None;
+                    self.status = JobStatus::Error(format!(
+                        "Cannot create the Full Auto output folder: {error}"
+                    ));
+                }
+            }
         } else {
             self.full_auto_stage = None;
         }

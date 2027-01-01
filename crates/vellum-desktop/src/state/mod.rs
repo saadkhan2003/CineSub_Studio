@@ -17,6 +17,7 @@ mod poll;
 mod project;
 mod project_store;
 mod relink;
+mod source_scan;
 mod studio_ops;
 mod subtitle_preview;
 mod system_ops;

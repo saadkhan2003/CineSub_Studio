@@ -263,20 +263,21 @@ impl State {
         let targets = self.multilang_targets.clone();
         let segs_orig = self.segments.clone();
         let raw_media = self.input_path.text.trim().to_string();
-        let media_path = (!raw_media.is_empty() && Path::new(&raw_media).exists())
+        let source_path = (!raw_media.is_empty() && Path::new(&raw_media).exists())
             .then(|| PathBuf::from(&raw_media));
-        let base_dir = media_path
+        let mux_source = source_path
             .as_deref()
-            .and_then(|p| p.parent())
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| self.project_root.join("samples"));
-        let stem = media_path
+            .filter(|path| !super::types::is_subtitle_file(path))
+            .map(Path::to_path_buf);
+        let stem = source_path
             .as_deref()
             .and_then(|p| p.file_stem())
             .and_then(|s| s.to_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
             .unwrap_or("vellum_episode")
             .to_string();
-        let mux_mkv = self.multilang_mux_mkv && media_path.is_some();
+        let mux_mkv = self.multilang_mux_mkv && mux_source.is_some();
         let ass_base_style = self.settings.ass_style.clone();
 
         let cancel = Arc::new(AtomicBool::new(false));
@@ -311,8 +312,11 @@ impl State {
                 }
             };
 
-            let out_dir = match super::export_folder::create_dir(&base_dir.join(&stem), "multilang")
-            {
+            let out_dir = match super::export_folder::create_for_source(
+                source_path.as_deref(),
+                &stem,
+                "multilang",
+            ) {
                 Ok(directory) => directory,
                 Err(error) => {
                     let _ = tx.send(BgMessage::MultiLangFailed(format!(
@@ -417,19 +421,20 @@ impl State {
             }
 
             let mut mkv_out: Option<PathBuf> = None;
-            if mux_mkv && !mkv_tracks.is_empty() {
-                if let Some(ref mp) = media_path {
-                    let _ = tx.send(BgMessage::MultiLangProgress {
-                        lang_idx: total_langs,
-                        total_langs,
-                        lang_label: "MKV Mux".to_string(),
-                        detail: format!("Muxing {} language tracks into MKV...", mkv_tracks.len()),
-                    });
-                    notify();
-                    let out_mkv = out_dir.path().join(format!("{stem}_multilang.mkv"));
-                    if let Ok(path) = remux_multilang_mkv(mp, &out_mkv, &mkv_tracks) {
-                        mkv_out = Some(path);
-                    }
+            if mux_mkv
+                && !mkv_tracks.is_empty()
+                && let Some(ref mp) = mux_source
+            {
+                let _ = tx.send(BgMessage::MultiLangProgress {
+                    lang_idx: total_langs,
+                    total_langs,
+                    lang_label: "MKV Mux".to_string(),
+                    detail: format!("Muxing {} language tracks into MKV...", mkv_tracks.len()),
+                });
+                notify();
+                let out_mkv = out_dir.path().join(format!("{stem}_multilang.mkv"));
+                if let Ok(path) = remux_multilang_mkv(mp, &out_mkv, &mkv_tracks) {
+                    mkv_out = Some(path);
                 }
             }
 

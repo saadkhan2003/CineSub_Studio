@@ -516,6 +516,45 @@ mod tests {
     }
 
     #[test]
+    fn multilang_done_records_outputs_and_reports_folder() {
+        let directory = tempfile::tempdir().unwrap();
+        let srt = directory.path().join("episode.es.srt");
+        let ass = directory.path().join("episode.es.ass");
+        let mkv = directory.path().join("episode_multilang.mkv");
+        for path in [&srt, &ass, &mkv] {
+            std::fs::write(path, []).unwrap();
+        }
+        let mut state = State::new();
+        state.settings.notify_on_complete = false;
+        let finished = messages::handle_bg_message(
+            &mut state,
+            BgMessage::MultiLangDone {
+                languages_done: 2,
+                exported_files: vec![srt.clone(), ass.clone()],
+                mkv_path: Some(mkv.clone()),
+            },
+        );
+        assert!(finished);
+        assert!(!state.ai_running);
+        assert!(!state.multilang_running);
+        assert_eq!(state.saved_files.len(), 3);
+        assert!(state.saved_files.contains(&srt));
+        assert!(state.saved_files.contains(&ass));
+        assert!(state.saved_files.contains(&mkv));
+        let summary = state.last_ai_summary.as_deref().unwrap_or_default();
+        assert!(
+            summary.contains(&directory.path().display().to_string()),
+            "{summary}"
+        );
+        assert!(
+            state
+                .toast
+                .as_deref()
+                .is_some_and(|toast| toast.contains("3 output file(s)"))
+        );
+    }
+
+    #[test]
     fn disconnected_download_releases_job_and_reports_failure() {
         let mut state = State::new();
         let (tx, rx) = mpsc::channel();

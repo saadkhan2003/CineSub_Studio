@@ -834,7 +834,7 @@ pub(super) fn drop_overlay(p: &Palette) -> El {
                 .fill(p.card)
                 .border(1.5, p.accent)
                 .child(
-                    text("Drop Video, Audio, Subtitles, or Logo")
+                    text("Drop Video, Audio, Subtitles, Logo, or a Folder")
                         .font(p.font_h1())
                         .color(p.fg),
                 ),

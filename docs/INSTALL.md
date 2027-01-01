@@ -26,7 +26,9 @@ When upgrading from CineSub Studio, Vellum looks for settings, glossaries, saved
 
 Vellum starts in a compact **Projects** window. Search or filter the library, sort by name or last update, and double-click a project to open it. Use **Recover draft** for newer work, **Open Project** to find a saved project by its source file, or **Locate file** to reconnect an existing project after moving its source.
 
-Choose **New Project** to give it an optional name and select a local video, audio, or subtitle file, or import from a link. The same window expands into Studio when the project opens. **Downloads & Setup** is available from the startup window.
+Choose **New Project** to give it an optional name and select a local video, audio, or subtitle file, choose a folder, or import from a link. The same window expands into Studio when the project opens. **Downloads & Setup** is available from the startup window.
+
+You can also drop files or folders onto the window. Vellum scans selected folders and their subfolders for supported media and subtitle files, skipping hidden entries, `Processed`, and Vellum output folders. A folder with one episode plus sidecar subtitles opens that episode; a folder with multiple episodes is added to Batch Queue; a subtitle-only folder opens its first subtitle file. Use **+ Folder** in Batch Queue to add a whole folder of episodes.
 
 For a new local video, the startup window first asks whether to **Use Original Video** or **Extract Audio Only**. Extraction creates a separate FLAC file in Vellum’s app data folder and keeps the original video intact. Local audio files and saved projects open directly in Studio.
 
@@ -65,12 +67,21 @@ Press Tab or Shift+Tab to cycle through tabs when the canvas has focus.
 **Export Styled .ASS** exports subtitle events with their current style.
 Use **Export .ASS** in Styles to export a reusable style template.
 
-Single-project transcription loads cues into Studio. Save the project to
-keep the transcription, and export subtitle files when you need them.
-Subtitle exports, AI translation/proofreading auto-saves, and Multi-Language
-Localization outputs create a separate folder beside the source. Batch Queue
-creates a separate output folder for each processed item. Select **Files** in
-the completed queue row to open it.
+Single-project transcription loads cues into Studio without writing subtitle
+sidecars beside the media. Save the project to keep the transcription, and
+export subtitle files when you need them.
+
+Automatic outputs go into their own new folder beside the source, named with
+the source stem and purpose (`translated`, `proofread`, `multilang`, `split`,
+`export`, `batch`, or `auto`). AI translation and proofreading, subtitle
+splitting, track export, Multi-Language Localization, Batch Queue items, and
+Full Auto renders each use a new folder, so existing files such as
+`{stem}.srt`, `{stem}.{lang}.srt`, and `{stem}.tr-{lang}.srt` are never
+overwritten. Failed or cancelled automatic renders remove the empty output
+folder. Select **Files** in a completed queue row to open its folder. Watch
+Folder scans subfolders while skipping hidden folders, `Processed`, and Vellum
+output folders. Explicit **Save As** subtitle exports and video exports remain
+user-directed and use the filename and folder you choose.
 
 Choose the subtitle track before exporting video. **Soft-Sub MP4** embeds one
 selectable track. **Bilingual** places both languages in that track, and

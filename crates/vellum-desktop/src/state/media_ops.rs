@@ -494,7 +494,7 @@ impl State {
             "vellum_test10s_{}.mp4",
             media.file_stem().and_then(|s| s.to_str()).unwrap_or("clip")
         ));
-        self.render_burn_mp4_direct(out_mp4, Some((start_s, end_s)));
+        self.render_burn_mp4_direct(out_mp4, Some((start_s, end_s)), None);
     }
 
     pub(super) fn current_render_extra_options(
@@ -547,6 +547,7 @@ impl State {
         &mut self,
         output_path: PathBuf,
         clip_range_s: Option<(f64, f64)>,
+        managed_output_dir: Option<tempfile::TempDir>,
     ) {
         let raw = self.input_path.text.trim().to_string();
         let track = self.settings.burn_track_mode;
@@ -626,9 +627,13 @@ impl State {
             );
             match result {
                 Ok(out) => {
+                    if let Some(directory) = managed_output_dir {
+                        let _ = directory.keep();
+                    }
                     let _ = tx.send(BgMessage::BurnDone(out));
                 }
                 Err(e) => {
+                    drop(managed_output_dir);
                     let _ = tx.send(BgMessage::BurnFailed(format!("{e:#}")));
                 }
             }

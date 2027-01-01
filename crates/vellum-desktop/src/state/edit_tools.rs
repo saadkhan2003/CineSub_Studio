@@ -142,8 +142,11 @@ impl State {
             self.reselect_after_mutation();
             self.mark_project_unsaved();
             self.toast = Some(format!(
-                "Consistency Auto-Fix: {} script · {} ♪/Ayah · {} glossary fixed (Ctrl+Z to undo)",
-                sum.urdu_script_fixed, sum.music_quran_fixed, sum.glossary_fixed
+                "Corrected {} script, {} music, {} glossary · removed {} recitation tags (Ctrl+Z to undo)",
+                sum.urdu_script_fixed,
+                sum.music_cues_fixed,
+                sum.glossary_fixed,
+                sum.recitation_tags_removed
             ));
         } else {
             self.undo_stack.pop();

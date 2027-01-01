@@ -2,8 +2,9 @@ use super::controls::qc_stat_row;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{NavPage, State};
 use rune::{Cursor, El, ScrollSpec, col, row, text};
-use vellum_core::edit::SortCriteria;
+use vellum_core::edit::{AuditIssue, AuditIssueKind, SortCriteria};
 use vellum_core::subtitle::format_short_ts;
+use vellum_core::subtitle::quran::AyahMatch;
 use vellum_core::translate::ProofreadScope;
 
 pub(crate) struct QcCardSet {
@@ -534,87 +535,43 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
         })
         .count();
 
-    let mut audit_issues_col = col().w_full().gap(4.0);
-    if audit.issues.is_empty() {
-        audit_issues_col = audit_issues_col.child(
-            text("No script, foreign-language leak, music-tag, or glossary consistency issues found ✓")
-                .font(p.font_small())
-                .color(p.success),
-        );
-    } else {
-        for (i, iss) in audit.issues.iter().take(5).enumerate() {
-            let cidx = iss.cue_index;
-            audit_issues_col = audit_issues_col.child(
-                row()
-                    .key(format!("aud-iss-{i}-{cidx}"))
-                    .w_full()
-                    .px(8.0)
-                    .py(4.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(p.r_sm)
-                    .fill(p.muted)
-                    .border(1.0, p.border)
-                    .child(
-                        text(format!("#{cidx:02}"))
-                            .font(p.font_mono_sm())
-                            .color(p.fg),
-                    )
-                    .child(ui::badge(
-                        p,
-                        iss.kind.badge(),
-                        if iss.auto_fixable {
-                            BadgeVariant::Warning
-                        } else {
-                            BadgeVariant::Destructive
-                        },
-                    ))
-                    .child(
-                        text(iss.message.as_str())
-                            .font(p.font_small())
-                            .color(p.fg_secondary)
-                            .grow(1.0)
-                            .min_w(0.0),
-                    )
-                    .child(
-                        ui::button_sm(p, format!("aud-jmp-{i}"), "Review →", BtnVariant::Ghost)
-                            .px(6.0)
-                            .on_press(move |s: &mut State| s.jump_to_audit_cue(cidx)),
-                    ),
-            );
-        }
-        if audit.issues.len() > 5 {
-            audit_issues_col = audit_issues_col.child(
-                text(format!(
-                    "+ {} more issue(s) across episode",
-                    audit.issues.len() - 5
-                ))
-                .font(p.font_micro())
-                .color(p.fg_muted),
-            );
-        }
-    }
-
-    for &(index, detected) in audit
-        .ayah_matches
-        .iter()
-        .filter(|(_, detected)| {
+    let (recitation_issues, general_issues): (Vec<_>, Vec<_>) =
+        audit.issues.iter().partition(|issue| {
             matches!(
-                detected,
-                vellum_core::subtitle::quran::AyahMatch::ArabicText(_)
+                issue.kind,
+                AuditIssueKind::RecitationTag | AuditIssueKind::AyahReview
             )
-        })
-        .take(5)
-    {
-        audit_issues_col = audit_issues_col.child(
-            ui::button_sm(
-                p,
-                format!("audit-ayah-{index}"),
-                format!("#{index:02} · {}", detected.label()),
-                BtnVariant::Outline,
-            )
-            .on_press(move |s: &mut State| s.jump_to_audit_cue(index)),
-        );
+        });
+    let audit_issues_col = if general_issues.is_empty() {
+        text("No general consistency issues found")
+            .font(p.font_small())
+            .color(p.success)
+    } else {
+        audit_issue_rows(p, "general", &general_issues)
+    };
+
+    let mut recitation_section = col().w_full().gap(4.0);
+    if !audit.ayah_matches.is_empty() || !recitation_issues.is_empty() {
+        recitation_section = recitation_section
+            .child(ui::separator(p))
+            .child(ui::section_label(p, "AYAH & RECITATION"))
+            .child(audit_issue_rows(p, "recitation", &recitation_issues));
+        for &(index, detected) in audit
+            .ayah_matches
+            .iter()
+            .filter(|(_, detected)| matches!(detected, AyahMatch::ArabicText(_)))
+            .take(5)
+        {
+            recitation_section = recitation_section.child(
+                ui::button_sm(
+                    p,
+                    format!("audit-ayah-{index}"),
+                    format!("#{index:02} · {}", detected.label()),
+                    BtnVariant::Outline,
+                )
+                .on_press(move |s: &mut State| s.jump_to_audit_cue(index)),
+            );
+        }
     }
 
     let audit_voice_card = ui::card_padded(p, "eqc-card-audit", 15.0)
@@ -670,17 +627,12 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
                 ))
                 .child(ui::badge(
                     p,
-                    format!("Music: {}", audit.music_quran_count),
-                    if audit.music_quran_count > 0 {
+                    format!("Music: {}", audit.music_issue_count),
+                    if audit.music_issue_count > 0 {
                         BadgeVariant::Warning
                     } else {
                         BadgeVariant::Secondary
                     },
-                ))
-                .child(ui::badge(
-                    p,
-                    format!("Ayah: {}", audit.ayah_matches.len()),
-                    BadgeVariant::Secondary,
                 ))
                 .child(ui::badge(
                     p,
@@ -702,6 +654,7 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
                 )),
         )
         .child(audit_issues_col)
+        .child(recitation_section)
         .child(
             row()
                 .w_full()
@@ -747,4 +700,65 @@ pub(crate) fn build_qc_card_set(s: &State, p: &Palette) -> QcCardSet {
         ai_proofreader: ai_card,
         sort_backup: sort_backup_card,
     }
+}
+
+fn audit_issue_rows(p: &Palette, section: &str, issues: &[&AuditIssue]) -> El {
+    let mut rows = col().w_full().gap(4.0);
+    for (i, issue) in issues.iter().take(5).enumerate() {
+        let index = issue.cue_index;
+        rows = rows.child(
+            row()
+                .key(format!("audit-{section}-{i}-{index}"))
+                .w_full()
+                .px(8.0)
+                .py(4.0)
+                .gap(6.0)
+                .center_y()
+                .radius(p.r_sm)
+                .fill(p.muted)
+                .border(1.0, p.border)
+                .child(
+                    text(format!("#{index:02}"))
+                        .font(p.font_mono_sm())
+                        .color(p.fg),
+                )
+                .child(ui::badge(
+                    p,
+                    issue.kind.badge(),
+                    if issue.auto_fixable {
+                        BadgeVariant::Warning
+                    } else {
+                        BadgeVariant::Destructive
+                    },
+                ))
+                .child(
+                    text(issue.message.as_str())
+                        .font(p.font_small())
+                        .color(p.fg_secondary)
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        format!("audit-review-{section}-{i}"),
+                        "Review →",
+                        BtnVariant::Ghost,
+                    )
+                    .px(6.0)
+                    .on_press(move |s: &mut State| s.jump_to_audit_cue(index)),
+                ),
+        );
+    }
+    if issues.len() > 5 {
+        rows = rows.child(
+            text(format!(
+                "+ {} more issue(s) across episode",
+                issues.len() - 5
+            ))
+            .font(p.font_micro())
+            .color(p.fg_muted),
+        );
+    }
+    rows
 }

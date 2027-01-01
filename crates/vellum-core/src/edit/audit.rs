@@ -9,8 +9,10 @@ pub enum AuditIssueKind {
     UrduScript,
     /// Leftover Latin/Turkish/English or Hindi/Devanagari words inside an Urdu translation.
     ForeignLeak,
-    /// Music cue missing `♪` icons, OR Quranic/Islamic recitation mistakenly tagged as `♪` music.
-    MusicOrQuran,
+    /// Music cue missing note markers.
+    MusicNotes,
+    /// Religious recitation with an incorrect cue tag or note marker.
+    RecitationTag,
     /// Religious wording that needs human review of the reference or translation.
     AyahReview,
     /// Custom glossary rule (`TR => UR`) violated or inconsistent character spelling across cues.
@@ -24,7 +26,8 @@ impl AuditIssueKind {
         match self {
             Self::UrduScript => "SCRIPT",
             Self::ForeignLeak => "LEAK",
-            Self::MusicOrQuran => "♪ / AYAH",
+            Self::MusicNotes => "MUSIC",
+            Self::RecitationTag => "RECITATION",
             Self::AyahReview => "AYAH REVIEW",
             Self::GlossaryDrift => "GLOSSARY",
             Self::MissingTranslation => "MISSING",
@@ -45,7 +48,7 @@ pub struct ConsistencyAuditReport {
     pub total_cues: usize,
     pub urdu_script_count: usize,
     pub foreign_leak_count: usize,
-    pub music_quran_count: usize,
+    pub music_issue_count: usize,
     pub ayah_matches: Vec<(usize, AyahMatch)>,
     pub glossary_drift_count: usize,
     pub missing_translation_count: usize,
@@ -76,13 +79,17 @@ impl ConsistencyAuditReport {
 #[derive(Clone, Debug, Default)]
 pub struct ConsistencyFixSummary {
     pub urdu_script_fixed: usize,
-    pub music_quran_fixed: usize,
+    pub music_cues_fixed: usize,
+    pub recitation_tags_removed: usize,
     pub glossary_fixed: usize,
 }
 
 impl ConsistencyFixSummary {
     pub fn total(&self) -> usize {
-        self.urdu_script_fixed + self.music_quran_fixed + self.glossary_fixed
+        self.urdu_script_fixed
+            + self.music_cues_fixed
+            + self.recitation_tags_removed
+            + self.glossary_fixed
     }
 }
 
@@ -289,21 +296,20 @@ pub fn audit_episode_consistency_with_memory(
             || (!tr.is_empty() && is_quran_or_religious_recitation(tr));
         if is_quran && (seg.is_music || seg.text.contains(['♪', '♫']) || tr.contains(['♪', '♫']))
         {
-            rep.music_quran_count += 1;
             rep.issues.push(AuditIssue {
                 cue_index: seg.index,
-                kind: AuditIssueKind::MusicOrQuran,
-                message: "Quranic/Islamic recitation mistakenly tagged as ♪ music".to_string(),
+                kind: AuditIssueKind::RecitationTag,
+                message: "Remove the incorrect tag from this recitation".to_string(),
                 auto_fixable: true,
             });
         } else if seg.is_music && ayah.is_none() {
             let orig_missing = !seg.text.contains('♪') && !seg.text.contains('♫');
             let tr_missing = !tr.is_empty() && !tr.contains('♪') && !tr.contains('♫');
             if orig_missing || tr_missing {
-                rep.music_quran_count += 1;
+                rep.music_issue_count += 1;
                 rep.issues.push(AuditIssue {
                     cue_index: seg.index,
-                    kind: AuditIssueKind::MusicOrQuran,
+                    kind: AuditIssueKind::MusicNotes,
                     message: "Music cue is missing ♪ icons".to_string(),
                     auto_fixable: true,
                 });
@@ -420,7 +426,7 @@ pub fn auto_fix_episode_consistency(
             if let Some(ref mut tr) = seg.translation {
                 *tr = tr.replace(['♪', '♫'], "").trim().to_string();
             }
-            sum.music_quran_fixed += 1;
+            sum.recitation_tags_removed += 1;
         } else if seg.is_music && ayah.is_none() {
             let mut touched = false;
             if !seg.text.trim().is_empty() && !seg.text.contains('♪') && !seg.text.contains('♫')
@@ -436,7 +442,7 @@ pub fn auto_fix_episode_consistency(
                 }
             }
             if touched {
-                sum.music_quran_fixed += 1;
+                sum.music_cues_fixed += 1;
             }
         }
 
@@ -530,9 +536,32 @@ mod tests {
             },
         ];
 
+        let verse = "ومكروا ومكر الله والله خير الماكرين";
+        segs.push(TranscriptSegment {
+            index: 4,
+            start_ms: 12000,
+            end_ms: 15000,
+            text: verse.to_string(),
+            translation: None,
+            actor: None,
+            is_music: true,
+            no_speech_prob: 0.0,
+            words: Vec::new(),
+        });
         let rep = audit_episode_consistency(&segs, TargetLanguage::Urdu, "Bali Bey => بالی بے");
         assert!(rep.urdu_script_count >= 1);
-        assert!(rep.music_quran_count >= 1);
+        assert_eq!(rep.music_issue_count, 1);
+        assert_eq!(rep.ayah_matches.len(), 1);
+        assert!(
+            rep.issues
+                .iter()
+                .any(|issue| issue.cue_index == 4 && issue.kind == AuditIssueKind::RecitationTag)
+        );
+        assert!(
+            !rep.issues
+                .iter()
+                .any(|issue| issue.cue_index == 4 && issue.kind == AuditIssueKind::MusicNotes)
+        );
         assert!(rep.foreign_leak_count >= 1);
         assert!(rep.glossary_drift_count >= 1);
 
@@ -542,6 +571,10 @@ mod tests {
         assert!(segs[0].translation.as_deref().unwrap().ends_with('۔'));
         assert!(segs[1].text.contains('♪'));
         assert!(segs[1].translation.as_deref().unwrap().contains('♪'));
+        assert_eq!(fixed.music_cues_fixed, 1);
+        assert_eq!(fixed.recitation_tags_removed, 1);
+        assert!(!segs[3].is_music);
+        assert_eq!(segs[3].text, verse);
     }
 
     #[test]

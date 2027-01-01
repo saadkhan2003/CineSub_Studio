@@ -119,9 +119,14 @@ Whisper model and settings, and the observed results.
 - Verify folder sourcing and automatic outputs on each platform. Drop and
   choose folders from Launcher, Studio, and Batch Queue, including nested
   folders, hidden entries, `Processed`, and Vellum output folders. A folder with
-  one episode and sidecar subtitles should open that episode, a multi-episode
-  folder should queue in Batch Queue, and a subtitle-only folder should open its
-  first subtitle. Confirm AI translation/proofreading, splitting, track export,
+  one episode and matching subtitles in separate subfolders should import both
+  together into a new project. Try both Original Video and Audio Only. Edit a
+  cue, save and reopen the project, then confirm it restores the edited cue
+  and leaves the original subtitle file intact. Try more than one language
+  sidecar and confirm equally ranked alternatives require a manual pick.
+  Confirm a multi-episode folder goes to Batch Queue and a subtitle-only folder
+  opens the matching file for the active media. Confirm that AI
+  translation/proofreading, splitting, track export,
   Multi-Language Localization, Batch Queue, Full Auto, and audio stems each
   create a new folder and leave existing `{stem}.srt`, `{stem}.{lang}.srt`, and
   `{stem}.tr-{lang}.srt` sidecars untouched. Cancel a render and confirm the

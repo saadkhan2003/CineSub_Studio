@@ -15,7 +15,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Logo Watermark Studio adds a customizable background plate for each logo layer. Fit the plate to visible pixels, set a custom color, and adjust its size, padding, position, opacity, and corner radius. The plate can follow the logo or stay pinned to the video frame. Plate edits update the live preview, persist with the project, and support undo and redo.
 - Vellum starts in a compact Projects window with a searchable library, separate recovery actions, and link import. The window expands into Studio when the project is ready. Create named projects, browse for existing projects by source file, or filter and sort the library.
 - New local videos show media setup before Studio opens. Choose the original video or create a separate lossless audio project. Saved projects and local audio files open directly in Studio.
-- Folder sourcing and folder pickers: drop or choose a folder in Projects or Batch Queue to find supported media and subtitle files in subfolders. Vellum skips hidden entries, `Processed`, and its own output folders, opens the episode when a folder has one media file with sidecars, queues multiple episodes, and opens the first subtitle for subtitle-only folders. Watch Folder also scans subfolders.
+- Open folders from Projects, Studio, or Batch Queue. A single episode can load its matching subtitle from a separate subfolder into a new project. Vellum keeps saved edits on reopening and queues multi-episode folders. Folder scans skip hidden entries, `Processed`, and Vellum output folders.
 
 ### Fixed
 

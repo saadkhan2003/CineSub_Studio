@@ -5,13 +5,22 @@ use std::path::{Path, PathBuf};
 pub enum WorkspaceAction {
     Page(NavPage),
     OpenMedia(PathBuf),
+    OpenScannedMedia {
+        media: PathBuf,
+        subtitle: Option<PathBuf>,
+    },
     OpenSubtitles(PathBuf),
     OpenLogo(PathBuf),
     QueueFiles(Vec<PathBuf>),
     OpenDownload(PathBuf),
     RecoverDraft(PathBuf),
-    Relink { old: PathBuf, replacement: PathBuf },
-    Transcribe { full_auto: bool },
+    Relink {
+        old: PathBuf,
+        replacement: PathBuf,
+    },
+    Transcribe {
+        full_auto: bool,
+    },
     Close,
 }
 
@@ -35,6 +44,7 @@ impl WorkspaceAction {
             Self::OpenMedia(path) | Self::OpenSubtitles(path) | Self::OpenDownload(path) => {
                 format!("opening {}", filename(path))
             }
+            Self::OpenScannedMedia { media, .. } => format!("opening {}", filename(media)),
             Self::OpenLogo(path) => format!("opening the logo {}", filename(path)),
             Self::QueueFiles(_) => "opening Batch Queue".into(),
             Self::RecoverDraft(path) => format!("recovering the draft for {}", filename(path)),
@@ -136,11 +146,20 @@ impl State {
         if action.replaces_content() {
             self.launcher_issue = None;
             self.local_media_choice = None;
+            self.local_media_subtitle = None;
             self.local_media_error = None;
         }
         match action {
             WorkspaceAction::Page(page) => self.navigate_to_page(page),
-            WorkspaceAction::OpenMedia(path) => self.select_local_media(path),
+            WorkspaceAction::OpenMedia(path) => {
+                let subtitle = (!super::types::is_subtitle_file(&path))
+                    .then(|| super::source_scan::adjacent_subtitle(&path))
+                    .flatten();
+                self.select_local_media(path, subtitle);
+            }
+            WorkspaceAction::OpenScannedMedia { media, subtitle } => {
+                self.select_local_media(media, subtitle);
+            }
             WorkspaceAction::OpenSubtitles(path) => {
                 if self.launcher_page().is_some() {
                     self.enter_imported_project(&path, false);

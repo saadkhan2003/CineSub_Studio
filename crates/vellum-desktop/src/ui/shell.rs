@@ -60,7 +60,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .min_w(0.0)
         .h_full()
         .fill(p.bg)
-        .child(top_header(s, &p))
+        .child(top_header(s, &p, win_size.0))
         .child(ui::separator(&p))
         .child(main_content);
 
@@ -255,7 +255,7 @@ pub(super) fn local_media_setup(s: &State, p: &Palette) -> El {
         .child(card)
 }
 
-fn top_header(s: &State, p: &Palette) -> El {
+fn top_header(s: &State, p: &Palette, window_width: f32) -> El {
     if s.page == NavPage::Studio && s.local_media_choice.is_some() {
         return row()
             .key("studio-setup-header")
@@ -276,14 +276,24 @@ fn top_header(s: &State, p: &Palette) -> El {
     let show_pipeline_chips = matches!(s.page, NavPage::Studio | NavPage::BatchQueue);
     let show_transcribe_cta = matches!(s.page, NavPage::Studio | NavPage::BatchQueue);
 
+    let sidebar_width = if s.settings.show_sidebar {
+        s.settings.sidebar_width.max(232.0) + 5.0
+    } else {
+        0.0
+    };
+    let compact_studio = s.page == NavPage::Studio && window_width - sidebar_width < p.sz(1030.0);
+    let (file_width, filename_chars) = if compact_studio {
+        (104.0, 10)
+    } else if s.page == NavPage::Studio {
+        (176.0, 18)
+    } else {
+        (230.0, 28)
+    };
+
     let file_chip = row()
         .key("header-file-chip")
         .h(p.sz(30.0))
-        .max_w(p.sz(if s.page == NavPage::Studio {
-            176.0
-        } else {
-            230.0
-        }))
+        .max_w(p.sz(file_width))
         .px(10.0)
         .gap(6.0)
         .center_y()
@@ -307,7 +317,7 @@ fn top_header(s: &State, p: &Palette) -> El {
         .child(
             el().grow(1.0).min_w(0.0).clip_x().child(
                 text(if has_media {
-                    truncate_middle(&file_name, if s.page == NavPage::Studio { 18 } else { 28 })
+                    truncate_middle(&file_name, filename_chars)
                 } else {
                     "Open media…".to_string()
                 })
@@ -355,27 +365,53 @@ fn top_header(s: &State, p: &Palette) -> El {
     }
 
     if show_media_pickers {
-        bar = bar
-            .child(
-                ui::button_sm_icon(
-                    p,
-                    "hdr-open-vid",
-                    Icon::FolderOpen,
-                    crate::i18n::t(loc, "btn.media"),
-                    BtnVariant::Outline,
-                )
-                .on_press(|s: &mut State| s.start_file_picker(false, false)),
+        for (key, icon, label, pick_subtitles, variant) in [
+            (
+                "hdr-open-vid",
+                Icon::Film,
+                "btn.media",
+                false,
+                BtnVariant::Outline,
+            ),
+            (
+                "hdr-open-srt",
+                Icon::Subtitles,
+                "btn.subs",
+                true,
+                BtnVariant::Ghost,
+            ),
+        ] {
+            let label = crate::i18n::t(loc, label);
+            let control = ui::button_sm_icon(
+                p,
+                key,
+                icon,
+                if compact_studio { "" } else { label },
+                variant,
             )
-            .child(
-                ui::button_sm_icon(
-                    p,
-                    "hdr-open-srt",
-                    Icon::Subtitles,
-                    crate::i18n::t(loc, "btn.subs"),
-                    BtnVariant::Ghost,
-                )
-                .on_press(|s: &mut State| s.start_file_picker(true, false)),
-            );
+            .on_press(move |s: &mut State| s.start_file_picker(pick_subtitles, false));
+            bar = bar.child(if compact_studio {
+                control.w(p.sz(30.0)).px(0.0).help(label)
+            } else {
+                control
+            });
+        }
+    }
+
+    if s.page == NavPage::Studio {
+        bar = bar.child(
+            ui::button_sm_icon(
+                p,
+                "hdr-open-folder",
+                Icon::FolderOpen,
+                "",
+                BtnVariant::Ghost,
+            )
+            .w(p.sz(30.0))
+            .px(0.0)
+            .help(crate::i18n::t(loc, "btn.open_folder"))
+            .on_press(|s: &mut State| s.start_folder_picker()),
+        );
     }
 
     if show_pipeline_chips {
@@ -443,20 +479,23 @@ fn top_header(s: &State, p: &Palette) -> El {
                 .on_press(|s: &mut State| s.cancel_burn_mp4()),
         );
     } else if show_transcribe_cta {
-        bar = bar.child(
-            ui::button_icon(
-                p,
-                "hdr-primary-run",
-                Icon::Play,
-                start_label,
-                if running || !ready {
-                    BtnVariant::Disabled
-                } else {
-                    BtnVariant::Primary
-                },
-            )
-            .on_press(|s: &mut State| s.start_transcription()),
-        );
+        let control = ui::button_icon(
+            p,
+            "hdr-primary-run",
+            Icon::Play,
+            if compact_studio { "" } else { start_label },
+            if running || !ready {
+                BtnVariant::Disabled
+            } else {
+                BtnVariant::Primary
+            },
+        )
+        .on_press(|s: &mut State| s.start_transcription());
+        bar = bar.child(if compact_studio {
+            control.w(p.sz(36.0)).px(0.0).help(start_label)
+        } else {
+            control
+        });
     }
 
     if s.page == NavPage::Studio {

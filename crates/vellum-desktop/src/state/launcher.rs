@@ -207,13 +207,20 @@ mod tests {
     }
 
     #[test]
-    fn local_video_selection_stays_compact_until_confirmed() {
+    fn local_folder_opens_video_and_subtitles_after_confirmation() {
         let dir = tempfile::tempdir().unwrap();
-        let video = dir.path().join("Local fixture.mp4");
+        let videos = dir.path().join("Vídeos");
+        let subtitles = dir.path().join("ذیلی عنوانات");
+        std::fs::create_dir(&videos).unwrap();
+        std::fs::create_dir(&subtitles).unwrap();
+        let video = videos.join("Local fixture.mp4");
+        let subtitle = subtitles.join("Local fixture.SRT");
         std::fs::write(&video, []).unwrap();
+        write_subtitles(&subtitle);
+        let original = std::fs::read(&subtitle).unwrap();
 
         let mut rt = launcher_runtime();
-        rt.state.handle_dropped_files(std::slice::from_ref(&video));
+        rt.state.handle_dropped_files(&[dir.path().to_path_buf()]);
         rt.frame(0.05);
         assert_eq!(rt.viewport(), LAUNCHER_SIZE);
         assert_eq!(
@@ -228,7 +235,7 @@ mod tests {
         assert_eq!(rt.viewport(), LAUNCHER_SIZE);
         assert_eq!(rt.state.page, NavPage::Dashboard);
 
-        rt.state.handle_dropped_files(std::slice::from_ref(&video));
+        rt.state.handle_dropped_files(&[dir.path().to_path_buf()]);
         rt.frame(0.15);
         rt.click("studio-media-original");
         rt.frame(0.20);
@@ -236,6 +243,17 @@ mod tests {
         assert!(rt.core_mut().host.window_frame.take().is_none());
         assert_eq!(rt.state.launcher_page(), None);
         assert_eq!(rt.state.input_path.text, video.to_string_lossy());
+        assert_eq!(rt.state.segments[0].text, "Test cue");
+        rt.state.cue_editor.replace_text("Edited in Studio");
+        assert!(rt.state.try_save_all_changes("studio"));
+        assert_eq!(std::fs::read(&subtitle).unwrap(), original);
+
+        let mut reopened = launcher_runtime();
+        reopened
+            .state
+            .handle_dropped_files(&[dir.path().to_path_buf()]);
+        assert!(reopened.state.local_media_choice.is_none());
+        assert_eq!(reopened.state.segments[0].text, "Edited in Studio");
         std::fs::remove_file(video_project_file_path(&video)).unwrap();
     }
 

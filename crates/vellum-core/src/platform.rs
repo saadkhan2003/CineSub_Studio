@@ -225,7 +225,9 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
             .output()
             .ok()?;
         if out.status.success() {
-            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let p = String::from_utf8_lossy(&out.stdout)
+                .trim_end_matches(['\r', '\n'])
+                .to_string();
             if !p.is_empty() {
                 return Some(PathBuf::from(p));
             }
@@ -237,7 +239,8 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
     {
         let t = title.replace('\'', "''");
         let ps = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; \
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+             Add-Type -AssemblyName System.Windows.Forms; \
              $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
              $d.Description = '{t}'; \
              if ($d.ShowDialog() -eq 'OK') {{ Write-Output $d.SelectedPath }}"
@@ -247,7 +250,9 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
             .output()
             .ok()?;
         if out.status.success() {
-            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let p = String::from_utf8_lossy(&out.stdout)
+                .trim_end_matches(['\r', '\n'])
+                .to_string();
             if !p.is_empty() {
                 return Some(PathBuf::from(p));
             }
@@ -266,7 +271,9 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
             .output()
         {
             if out.status.success() {
-                let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                let p = String::from_utf8_lossy(&out.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !p.is_empty() {
                     return Some(PathBuf::from(p));
                 }
@@ -278,7 +285,9 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
             .output()
         {
             if out.status.success() {
-                let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                let p = String::from_utf8_lossy(&out.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !p.is_empty() {
                     return Some(PathBuf::from(p));
                 }

@@ -28,7 +28,19 @@ Vellum starts in a compact **Projects** window. Search or filter the library, so
 
 Choose **New Project** to give it an optional name and select a local video, audio, or subtitle file, choose a folder, or import from a link. The same window expands into Studio when the project opens. **Downloads & Setup** is available from the startup window.
 
-You can also drop files or folders onto the window. Vellum scans selected folders and their subfolders for supported media and subtitle files, skipping hidden entries, `Processed`, and Vellum output folders. A folder with one episode plus sidecar subtitles opens that episode; a folder with multiple episodes is added to Batch Queue; a subtitle-only folder opens its first subtitle file. Use **+ Folder** in Batch Queue to add a whole folder of episodes.
+Use **Open Folder** in the Studio header, or drop a folder onto the window.
+Vellum scans subfolders and skips hidden entries, `Processed`, and Vellum output
+folders. A folder with one episode loads matching subtitles into a new project
+after you confirm the media. For example, `Video/Episode 01.mp4` pairs with
+`Subs/Episode 01.srt` or a single match like `Subs/Episode 01.ur.srt`. If several
+subtitles are equally good matches, use **Subs** to pick the track you want.
+Saved projects and recovery drafts retain their own cues.
+
+Folders with multiple episodes go to Batch Queue. A subtitle-only folder
+opens its first file when no media project is active. With media open in
+Studio, a folder with several subtitles must have a single best match for the
+current media. Use **+ Folder** or drop a folder into Batch Queue to add its
+media files directly.
 
 For a new local video, the startup window first asks whether to **Use Original Video** or **Extract Audio Only**. Extraction creates a separate FLAC file in Vellum’s app data folder and keeps the original video intact. Local audio files and saved projects open directly in Studio.
 

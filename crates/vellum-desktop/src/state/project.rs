@@ -517,8 +517,17 @@ impl State {
         }
     }
 
-    /// Opens a media file in its own completely isolated per-video project workspace:
+    /// Opens a media file in its own per-video project workspace.
     pub(super) fn open_media_workspace(&mut self, path: &Path, recover: bool) -> bool {
+        self.open_media_workspace_with_subtitle(path, recover, None)
+    }
+
+    pub(super) fn open_media_workspace_with_subtitle(
+        &mut self,
+        path: &Path,
+        recover: bool,
+        subtitle: Option<&Path>,
+    ) -> bool {
         if !path.is_file() {
             self.project_open_failed(format!("Media file is unavailable: {}", path.display()));
             return false;
@@ -552,17 +561,35 @@ impl State {
             }
         };
         let subtitle_only = super::types::is_subtitle_file(path);
-        let source_cues = if saved.is_none() && subtitle_only {
-            match vellum_core::subtitle::parse_any_subtitle(path) {
-                Ok(cues) => Some(cues),
-                Err(error) => {
-                    self.project_open_failed(format!("Could not open subtitles: {error}"));
-                    return false;
-                }
-            }
+        let mut sidecar_issue = None;
+        let source_subtitle = if saved.is_some() || draft.is_some() {
+            None
+        } else if subtitle_only {
+            Some(path)
+        } else if newer_draft.is_none() {
+            subtitle
         } else {
             None
         };
+        let source_cues = match source_subtitle.map(vellum_core::subtitle::parse_any_subtitle) {
+            Some(Ok(cues)) if subtitle_only || !cues.is_empty() => Some(cues),
+            Some(Err(error)) if subtitle_only => {
+                self.project_open_failed(format!("Could not open subtitles: {error}"));
+                return false;
+            }
+            Some(_) => {
+                let label = source_subtitle
+                    .and_then(Path::file_name)
+                    .unwrap_or_default()
+                    .to_string_lossy();
+                sidecar_issue = Some(format!(
+                    "Could not load cues from {label}. Open a subtitle file to retry."
+                ));
+                None
+            }
+            None => None,
+        };
+        let imported = source_cues.as_ref().and(source_subtitle);
         self.reset_workspace(path);
         let has_saved_project = saved.is_some();
         if let Some(mut project) = saved {
@@ -573,9 +600,9 @@ impl State {
             self.saved_project_snapshot = Some(project);
             self.project_saved_permanently = true;
         } else {
-            if let Some(cues) = source_cues {
+            if let (Some(cues), Some(subtitle)) = (source_cues, imported) {
                 self.segments = cues;
-                self.saved_files.push(path.to_path_buf());
+                self.saved_files.push(subtitle.to_path_buf());
                 if let Some(first) = self.segments.first().map(|cue| cue.index) {
                     self.select_cue_no_seek(first);
                 }
@@ -616,6 +643,14 @@ impl State {
         } else if has_saved_project {
             format!(
                 "Restored saved project for {fname} ({} cues)",
+                self.segments.len()
+            )
+        } else if let Some(issue) = sidecar_issue {
+            issue
+        } else if let Some(subtitle) = imported.filter(|_| !subtitle_only) {
+            format!(
+                "Opened {fname} with {} ({} cues).",
+                subtitle.file_name().unwrap_or_default().to_string_lossy(),
                 self.segments.len()
             )
         } else {

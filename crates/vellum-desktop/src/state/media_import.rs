@@ -5,7 +5,7 @@ use std::sync::{Arc, mpsc};
 use vellum_core::edit::is_audio_only_path;
 
 impl State {
-    pub(super) fn select_local_media(&mut self, path: PathBuf) {
+    pub(super) fn select_local_media(&mut self, path: PathBuf, subtitle: Option<PathBuf>) {
         if !path.is_file() {
             self.project_open_failed(format!("File is unavailable: {}", path.display()));
             return;
@@ -15,18 +15,28 @@ impl State {
             || read_project(&video_project_file_path(&path)).is_some()
             || read_newer_draft(&path).is_some()
         {
-            self.enter_imported_project(&path, false);
+            self.enter_imported_project_with_subtitle(&path, false, subtitle.as_deref());
         } else {
             if let Some(player) = &self.player {
                 player.pause();
             }
             self.local_media_error = None;
             self.local_media_choice = Some(path);
+            self.local_media_subtitle = subtitle;
             self.page = NavPage::Studio;
         }
     }
 
     pub(super) fn enter_imported_project(&mut self, path: &Path, from_url: bool) -> bool {
+        self.enter_imported_project_with_subtitle(path, from_url, None)
+    }
+
+    fn enter_imported_project_with_subtitle(
+        &mut self,
+        path: &Path,
+        from_url: bool,
+        subtitle: Option<&Path>,
+    ) -> bool {
         let project_name = if matches!(
             self.launcher,
             Some(super::LauncherPage::NewProject | super::LauncherPage::ImportLink)
@@ -42,11 +52,12 @@ impl State {
         };
         let new_project = read_project(&video_project_file_path(path)).is_none()
             && read_newer_draft(path).is_none();
-        if !self.open_media_workspace(path, false) {
+        if !self.open_media_workspace_with_subtitle(path, false, subtitle) {
             self.local_media_error = self.toast.clone();
             return false;
         }
         self.local_media_choice = None;
+        self.local_media_subtitle = None;
         self.local_media_error = None;
         if new_project {
             self.project_name = project_name;
@@ -77,7 +88,8 @@ impl State {
         if !self.extracting_local_audio
             && let Some(path) = self.local_media_choice.clone()
         {
-            self.enter_imported_project(&path, false);
+            let subtitle = self.local_media_subtitle.clone();
+            self.enter_imported_project_with_subtitle(&path, false, subtitle.as_deref());
         }
     }
 
@@ -85,6 +97,7 @@ impl State {
         if !self.extracting_local_audio {
             self.launcher_issue = None;
             self.local_media_choice = None;
+            self.local_media_subtitle = None;
             self.local_media_error = None;
             self.page = NavPage::Dashboard;
         }
@@ -127,7 +140,8 @@ impl State {
         self.status = JobStatus::Idle;
         match result {
             Ok(path) => {
-                self.enter_imported_project(&path, false);
+                let subtitle = self.local_media_subtitle.clone();
+                self.enter_imported_project_with_subtitle(&path, false, subtitle.as_deref());
             }
             Err(error) => self.local_media_error = Some(error),
         }
@@ -165,6 +179,29 @@ mod tests {
         assert!(rt.state.local_media_choice.is_none());
         assert!(rt.state.input_path.text.is_empty());
         assert!(video.is_file());
+    }
+
+    #[test]
+    fn extracted_audio_project_keeps_the_subtitles_selected_for_the_video() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("Episode 01.mp4");
+        let subtitle = dir.path().join("Episode 01.srt");
+        let extracted_dir = dir.path().join("project-audio");
+        std::fs::create_dir(&extracted_dir).unwrap();
+        let extracted = extracted_dir.join("Episode 01.flac");
+        std::fs::write(&source, []).unwrap();
+        std::fs::write(&extracted, []).unwrap();
+        std::fs::write(&subtitle, "1\n00:00:00,000 --> 00:00:01,000\nEpisode cue\n").unwrap();
+
+        let mut state = State::new();
+        state.handle_dropped_files(&[source, subtitle.clone()]);
+        assert!(state.local_media_choice.is_some());
+        state.finish_local_audio_import(Ok(extracted.clone()));
+
+        assert_eq!(state.input_path.text, extracted.to_string_lossy());
+        assert_eq!(state.segments[0].text, "Episode cue");
+        assert_eq!(state.saved_files, vec![subtitle]);
+        std::fs::remove_file(video_project_file_path(&extracted)).unwrap();
     }
 
     #[test]

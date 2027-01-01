@@ -69,6 +69,10 @@ impl State {
         if paths.is_empty() {
             return;
         }
+        if self.page == super::NavPage::BatchQueue {
+            self.enqueue_paths(paths);
+            return;
+        }
         use super::WorkspaceAction;
         if self.launcher_page().is_none()
             && let [first] = paths
@@ -85,9 +89,10 @@ impl State {
             }
         }
 
+        let from_folder = paths.iter().any(|path| path.is_dir());
         let expanded = super::source_scan::expand_source_paths(paths);
         if expanded.is_empty() {
-            let message = if paths.iter().any(|path| path.is_dir()) {
+            let message = if from_folder {
                 "No supported media or subtitle files found in the selected folder(s)."
             } else {
                 "No supported media or subtitle files found."
@@ -112,32 +117,42 @@ impl State {
 
         if media.len() == 1 {
             let path = media.remove(0);
-            if !subtitles.is_empty() {
-                let label = path.file_name().and_then(|n| n.to_str()).unwrap_or("media");
-                self.toast = Some(format!(
-                    "Opening {label} ({} related subtitle file(s) found).",
-                    subtitles.len()
-                ));
-            }
-            self.request_workspace_action(WorkspaceAction::OpenMedia(path));
+            let action = if from_folder || !subtitles.is_empty() {
+                let subtitle = super::source_scan::matching_subtitle(&path, &subtitles).cloned();
+                WorkspaceAction::OpenScannedMedia {
+                    media: path,
+                    subtitle,
+                }
+            } else {
+                WorkspaceAction::OpenMedia(path)
+            };
+            self.request_workspace_action(action);
             return;
         }
         if media.len() > 1 {
             self.request_workspace_action(WorkspaceAction::QueueFiles(media));
             return;
         }
-        if let Some(first) = subtitles.first().cloned() {
-            let count = subtitles.len();
-            self.request_workspace_action(WorkspaceAction::OpenSubtitles(first.clone()));
-            if count > 1 {
-                let label = first
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("subtitles");
-                self.toast = Some(format!(
-                    "Opened {label} (first of {count} subtitle files found)."
-                ));
+        let active = Path::new(self.input_path.text.trim());
+        let subtitle = if from_folder
+            && subtitles.len() > 1
+            && self.launcher_page().is_none()
+            && active.is_file()
+            && !super::types::is_subtitle_file(active)
+        {
+            let matched = super::source_scan::matching_subtitle(active, &subtitles);
+            if matched.is_none() {
+                self.toast = Some(
+                    "No single match for the current media. Open the subtitle file you want."
+                        .into(),
+                );
             }
+            matched
+        } else {
+            subtitles.first()
+        };
+        if let Some(path) = subtitle {
+            self.request_workspace_action(WorkspaceAction::OpenSubtitles(path.clone()));
         }
     }
 
@@ -618,5 +633,10 @@ mod tests {
         state.handle_dropped_files(&[multiple]);
         assert_eq!(state.page, NavPage::BatchQueue);
         assert_eq!(state.queue.len(), 2);
+
+        state.handle_dropped_files(&[single]);
+        assert_eq!(state.page, NavPage::BatchQueue);
+        assert_eq!(state.queue.len(), 3);
+        assert!(state.local_media_choice.is_none());
     }
 }

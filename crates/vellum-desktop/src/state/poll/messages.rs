@@ -10,11 +10,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
     let mut finished_channel = false;
     match msg {
         BgMessage::PickedMedia(paths) => {
-            if s.page == NavPage::BatchQueue {
-                s.enqueue_paths(&paths);
-            } else {
-                s.handle_dropped_files(&paths);
-            }
+            s.handle_dropped_files(&paths);
             finished_channel = true;
         }
         BgMessage::PickedSavedProject(path) => {

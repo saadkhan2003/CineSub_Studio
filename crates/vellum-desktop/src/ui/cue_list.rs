@@ -1286,7 +1286,7 @@ fn studio_empty_state(s: &State, p: &Palette) -> El {
                 .gap(10.0)
                 .child(text("No subtitles loaded").font(p.font_h2()).color(p.fg))
                 .child(
-                    text("Drop a video or .srt file onto the window to start.")
+                    text("Drop a video, subtitle file, or folder to start.")
                         .font(p.font_small())
                         .color(p.fg_muted)
                         .w_full()

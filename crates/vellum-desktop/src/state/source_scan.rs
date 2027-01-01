@@ -55,11 +55,14 @@ fn collect_dir(
             continue;
         }
         let path = entry.path();
-        if path.is_dir() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
             if !is_generated_output_dir(&name) {
                 collect_dir(&path, depth + 1, visited_dirs, seen, out);
             }
-        } else if path.is_file() && is_project_source(&path) {
+        } else if kind.is_file() && is_project_source(&path) {
             push_unique(&path, seen, out);
         }
     }
@@ -88,6 +91,74 @@ pub(super) fn expand_media_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
         .into_iter()
         .filter(|path| !is_subtitle_file(path))
         .collect()
+}
+
+fn parent_dir(path: &Path) -> &Path {
+    path.parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
+/// Looks beside an individually opened media file. Folder imports match against the
+/// files already found during the folder scan, including separate Video and Subs directories.
+pub(super) fn adjacent_subtitle(media: &Path) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(parent_dir(media)).ok()?;
+    let candidates: Vec<_> = entries
+        .flatten()
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| entry.path())
+        .collect();
+    matching_subtitle(media, &candidates).cloned()
+}
+
+/// Prefer an exact stem, then a language-tagged sidecar. For equally named candidates prefer
+/// the media's directory and SRT. Leave equally ranked alternatives for the user to select.
+pub(super) fn matching_subtitle<'a>(
+    media: &Path,
+    candidates: &'a [PathBuf],
+) -> Option<&'a PathBuf> {
+    let stem = media.file_stem()?.to_str()?.to_lowercase();
+    let mut matches: Vec<_> = candidates
+        .iter()
+        .filter_map(|path| {
+            let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+            let format = match extension.as_str() {
+                "srt" => 0,
+                "ass" | "ssa" | "vtt" | "sub" | "sbv" | "ttml" => 1,
+                _ => return None,
+            };
+            let candidate = path.file_stem()?.to_str()?.to_lowercase();
+            let rank = if candidate == stem {
+                0
+            } else {
+                let suffix = candidate.strip_prefix(&stem)?.strip_prefix('.')?;
+                let language = suffix.strip_prefix("tr-").unwrap_or(suffix);
+                let mut parts = language.split('-');
+                let primary = parts.next()?;
+                if !(2..=3).contains(&primary.len())
+                    || !primary.bytes().all(|char| char.is_ascii_alphabetic())
+                    || !parts.all(|part| {
+                        (2..=8).contains(&part.len())
+                            && part.bytes().all(|char| char.is_ascii_alphanumeric())
+                    })
+                {
+                    return None;
+                }
+                if suffix.starts_with("tr-") { 2 } else { 1 }
+            };
+            // Treat bare relative paths and read_dir(".") entries as siblings.
+            let same_dir = parent_dir(path) == parent_dir(media);
+            Some(((rank, !same_dir, format), path))
+        })
+        .collect();
+    matches.sort_unstable_by_key(|(rank, _)| *rank);
+    match matches.as_slice() {
+        [(rank, path), rest @ ..] if rest.first().is_none_or(|(next, _)| rank != next) => {
+            Some(path)
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -132,5 +203,31 @@ mod tests {
         }
         let direct = vec![episode.clone(), episode.clone(), root.to_path_buf()];
         assert_eq!(expand_media_paths(&direct), vec![episode]);
+    }
+
+    #[test]
+    fn subtitle_matching_prefers_exact_names_and_defers_ambiguous_languages() {
+        let media = Path::new("Video/Episode 02.mp4");
+        let names = |paths: &[&str]| paths.iter().map(PathBuf::from).collect::<Vec<_>>();
+        let exact = PathBuf::from("Subs/Episode 02.srt");
+        let mut candidates = names(&[
+            "Subs/Episode 020.srt",
+            "Subs/Episode 02-03.srt",
+            "Subs/Episode 02.5.srt",
+            "Subs/Episode 02.txt",
+        ]);
+        assert_eq!(matching_subtitle(media, &candidates), None);
+        candidates.extend(names(&[
+            "Subs/Episode 02.ur.srt",
+            "Subs/Episode 02.tr-en.srt",
+        ]));
+        assert_eq!(
+            matching_subtitle(media, &candidates),
+            Some(&PathBuf::from("Subs/Episode 02.ur.srt"))
+        );
+        candidates.push(PathBuf::from("Subs/Episode 02.en.srt"));
+        assert_eq!(matching_subtitle(media, &candidates), None);
+        candidates.push(exact.clone());
+        assert_eq!(matching_subtitle(media, &candidates), Some(&exact));
     }
 }

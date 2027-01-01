@@ -224,6 +224,13 @@ pub fn t(locale: UiLocale, key: &'static str) -> &'static str {
         (UiLocale::French, "btn.media") => "Média",
         (_, "btn.media") => "Media",
 
+        (UiLocale::Urdu, "btn.open_folder") => "فولڈر کھولیں",
+        (UiLocale::Arabic, "btn.open_folder") => "فتح مجلد",
+        (UiLocale::Spanish, "btn.open_folder") => "Abrir carpeta",
+        (UiLocale::Turkish, "btn.open_folder") => "Klasör aç",
+        (UiLocale::French, "btn.open_folder") => "Ouvrir un dossier",
+        (_, "btn.open_folder") => "Open Folder",
+
         (UiLocale::Urdu, "btn.subs") => "سب ٹائٹلز",
         (UiLocale::Arabic, "btn.subs") => "ترجمات",
         (UiLocale::Spanish, "btn.subs") => "Subtítulos",

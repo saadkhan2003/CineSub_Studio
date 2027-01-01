@@ -49,7 +49,8 @@ pub fn write_ass_for_track(
     style: &AssStyleConfig,
 ) -> Result<()> {
     let script = build_ass_script(segments, track, max_chars, style)?;
-    std::fs::write(path, script).with_context(|| format!("Cannot write {}", path.display()))
+    crate::platform::atomic_write(path, script)
+        .with_context(|| format!("Cannot write {}", path.display()))
 }
 
 struct AssEvent {
@@ -100,11 +101,16 @@ fn build_ass_script_with_words(
             .unwrap_or("")
             .replace([',', '\n', '\r'], " ");
         let body = match track {
-            BurnTrackMode::TranslatedOnly => seg
-                .translation
-                .as_deref()
-                .filter(|t| !t.trim().is_empty())
-                .unwrap_or(&seg.text),
+            BurnTrackMode::TranslatedOnly => {
+                let Some(translation) = seg
+                    .translation
+                    .as_deref()
+                    .filter(|text| !text.trim().is_empty())
+                else {
+                    continue;
+                };
+                translation
+            }
             _ => &seg.text,
         };
         let (text, balanced) = ass_event_text(

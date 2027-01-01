@@ -2,7 +2,7 @@
 //! Generated `.ASS` Inspector, 3D Perspective/Shear & Case Transform, Bilingual/Music/Speaker
 //! Track Styling, and Pro Motion & Karaoke Controls.
 
-use super::assa_designer::color_picker;
+use super::assa_inspector::color_picker;
 use crate::shadcn::{self as ui, BadgeVariant, BtnVariant, Palette};
 use crate::state::{AssColorTarget, State};
 use crate::ui_tools::visual_number_control;
@@ -92,11 +92,17 @@ pub(super) fn custom_preview_sample_bar(s: &State, p: &Palette) -> El {
             )
             .px(8.0)
             .help("Inspect the live generated [V4+ Styles] ASSA definition")
-            .on_press(|s: &mut State| s.ass_show_code_preview = !s.ass_show_code_preview),
+            .on_press(|s: &mut State| {
+                s.ass_show_code_preview =
+                    !(s.ass_show_code_preview && s.assa_tab == crate::state::AssaDesignTab::Styles);
+                if s.ass_show_code_preview {
+                    s.open_assa_tab(crate::state::AssaDesignTab::Styles);
+                }
+            }),
         )
 }
 
-/// Collapsible live generated `[V4+ Styles]` ASS code inspector card on the left column.
+/// Live generated ASS style definition for the style library.
 pub(super) fn ass_code_inspector_card(s: &State, p: &Palette, style: &AssStyleConfig) -> El {
     if !s.ass_show_code_preview {
         return rune::el();
@@ -140,7 +146,7 @@ pub(super) fn ass_code_inspector_card(s: &State, p: &Palette, style: &AssStyleCo
                         .font(p.font_mono_sm())
                         .color(p.fg_secondary)
                         .w_full()
-                        .wrap(),
+                        .wrap_anywhere(),
                 ),
         )
 }

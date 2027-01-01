@@ -489,7 +489,7 @@ fn batch_queue_row(p: &Palette, item: &QueueItem) -> El {
             Some(*progress),
             p.accent,
         ),
-        QueueItemStatus::Done { cues, music } => (
+        QueueItemStatus::Done { cues, music, .. } => (
             ui::badge(p, format!("{cues} cues · {music} ♪"), BadgeVariant::Success),
             Some(1.0),
             p.success,
@@ -506,9 +506,16 @@ fn batch_queue_row(p: &Palette, item: &QueueItem) -> El {
         progress_col = progress_col.child(ui::progress_bar(p, pct, bar_color, 3.0));
     }
 
-    let is_done = matches!(item.status, QueueItemStatus::Done { .. });
+    let outputs = match &item.status {
+        QueueItemStatus::Done { outputs, .. } => Some(outputs),
+        _ => None,
+    };
+    let is_done = outputs.is_some();
     let item_path = item.path.clone();
-    let item_path_dir = item.path.clone();
+    let item_path_dir = outputs
+        .and_then(|paths| paths.first())
+        .cloned()
+        .unwrap_or_else(|| item.path.clone());
     row()
         .key(format!("bq-row-{id}"))
         .w_full()
@@ -556,7 +563,7 @@ fn batch_queue_row(p: &Palette, item: &QueueItem) -> El {
                         .on_press(move |s: &mut State| s.move_queue_item(id, -1))
                 })
                 .child(if is_done {
-                    ui::button_sm(p, format!("bq-dir-{id}"), "Dir", BtnVariant::Outline)
+                    ui::button_sm(p, format!("bq-dir-{id}"), "Files", BtnVariant::Outline)
                         .px(5.0)
                         .on_press(move |s: &mut State| s.open_path_in_file_manager(&item_path_dir))
                 } else {

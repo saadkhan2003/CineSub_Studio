@@ -584,15 +584,15 @@ pub fn segments_for_track(
     match track {
         BurnTrackMode::TranslatedOnly => segments
             .iter()
-            .map(|seg| {
-                let mut c = seg.clone();
-                if let Some(ref tr) = seg.translation {
-                    if !tr.trim().is_empty() {
-                        c.text = tr.trim().to_string();
-                    }
+            .filter_map(|seg| {
+                let translation = seg.translation.as_deref()?.trim();
+                if translation.is_empty() {
+                    return None;
                 }
-                c.translation = None;
-                c
+                let mut cue = seg.clone();
+                cue.text = translation.to_owned();
+                cue.translation = None;
+                Some(cue)
             })
             .collect(),
         BurnTrackMode::Bilingual => segments
@@ -601,7 +601,11 @@ pub fn segments_for_track(
                 let mut c = seg.clone();
                 if let Some(ref tr) = seg.translation {
                     if !tr.trim().is_empty() {
-                        c.text = format!("{}\n{}", seg.text.trim(), tr.trim());
+                        c.text = [seg.text.trim(), tr.trim()]
+                            .into_iter()
+                            .filter(|line| !line.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("\n");
                     }
                 }
                 c

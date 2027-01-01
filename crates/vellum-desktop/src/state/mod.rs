@@ -3,6 +3,7 @@ mod automation_ops;
 mod batch_jobs;
 mod dashboard_ops;
 mod edit_tools;
+mod export_folder;
 mod font_picker;
 mod global_ops;
 mod glossary_ops;
@@ -14,6 +15,7 @@ mod overlays;
 mod playback;
 mod poll;
 mod project;
+mod project_store;
 mod relink;
 mod studio_ops;
 mod subtitle_preview;
@@ -263,6 +265,7 @@ pub struct State {
     pub burn_running: bool,
     pub burn_progress: Option<BurnProgress>,
     pub burn_cancel: Option<Arc<AtomicBool>>,
+    pub transcription_cancel: Option<Arc<AtomicBool>>,
     pub last_rendered_video: Option<PathBuf>,
 
     // Self-Contained Downloads & Dependency Health Center
@@ -728,6 +731,7 @@ impl State {
             burn_running: false,
             burn_progress: None,
             burn_cancel: None,
+            transcription_cancel: None,
             last_rendered_video: None,
             deps,
             download_running: false,

@@ -396,76 +396,52 @@ pub fn remux_soft_subtitles_to_path(
     Ok(out_mkv.to_path_buf())
 }
 
-/// Losslessly muxes Original (+ Translated if present) subtitle tracks into a universal `.mp4`
-/// container using `mov_text` soft subtitles (zero video re-encoding; selectable in QuickTime,
-/// VLC, Apple TV, iOS, Android, and browsers).
-pub fn remux_multitrack_mp4(
+/// Embeds one selectable text subtitle track while copying the video and audio streams.
+pub fn remux_soft_subtitles_mp4(
     media_path: &Path,
-    segments: &[TranscriptSegment],
     out_mp4: &Path,
+    subtitles: &[TranscriptSegment],
     max_wrap_chars: usize,
-    target_lang_code: &str,
-) -> Result<PathBuf> {
-    if !media_path.exists() {
-        bail!("Media file not found: {}", media_path.display());
+    language: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<()> {
+    let cues: Vec<_> = subtitles
+        .iter()
+        .filter(|cue| !cue.text.trim().is_empty())
+        .cloned()
+        .collect();
+    if cues.is_empty() {
+        bail!("The selected track has no subtitle text to export.");
     }
-    if segments.is_empty() {
-        bail!("No subtitles loaded to mux.");
-    }
-    let orig_guard = crate::storage::scratch_file("mp4mux_orig", "srt");
-    crate::subtitle::write_srt(segments, orig_guard.path(), max_wrap_chars)?;
+    let temp = crate::storage::scratch_file("mp4mux", "srt");
+    crate::subtitle::write_srt(&cues, temp.path(), max_wrap_chars)?;
 
-    let has_tr = segments.iter().any(|s| {
-        s.translation
-            .as_deref()
-            .is_some_and(|t| !t.trim().is_empty())
-    });
-    let tr_guard = if has_tr {
-        let g = crate::storage::scratch_file("mp4mux_tr", "srt");
-        let tr_only: Vec<TranscriptSegment> = segments
-            .iter()
-            .map(|s| {
-                let mut c = s.clone();
-                if let Some(ref t) = s.translation {
-                    if !t.trim().is_empty() {
-                        c.text = t.clone();
-                    }
-                }
-                c
-            })
-            .collect();
-        crate::subtitle::write_srt(&tr_only, g.path(), max_wrap_chars)?;
-        Some(g)
-    } else {
-        None
-    };
-
-    let mut cmd = Command::new(crate::downloads::resolve_ffmpeg_bin());
-    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+    let mut command = Command::new(crate::downloads::resolve_ffmpeg_bin());
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"])
         .arg(media_path)
         .arg("-i")
-        .arg(orig_guard.path());
-    if let Some(ref tg) = tr_guard {
-        cmd.arg("-i").arg(tg.path());
-    }
-    cmd.args(["-map", "0:v?", "-map", "0:a?", "-map", "1:0"]);
-    if tr_guard.is_some() {
-        cmd.args(["-map", "2:0"]);
-    }
-    cmd.args([
-        "-c:v",
-        "copy",
-        "-c:a",
-        "copy",
-        "-c:s",
-        "mov_text",
-        "-movflags",
-        "+faststart",
-        "-metadata:s:s:0",
-        "title=Original",
-    ]);
-    if tr_guard.is_some() {
-        let iso3 = match target_lang_code {
+        .arg(temp.path())
+        .args([
+            "-map",
+            "0:v?",
+            "-map",
+            "0:a?",
+            "-map",
+            "1:0",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "copy",
+            "-c:s",
+            "mov_text",
+            "-movflags",
+            "+faststart",
+            "-disposition:s:0",
+            "default",
+        ]);
+    if let Some(language) = language {
+        let iso3 = match language {
             "en" => "eng",
             "es" => "spa",
             "fr" => "fra",
@@ -479,26 +455,30 @@ pub fn remux_multitrack_mp4(
             "zh" => "zho",
             _ => "und",
         };
-        cmd.args([
-            "-metadata:s:s:1",
-            &format!("language={iso3}"),
-            "-metadata:s:s:1",
-            "title=Translated",
-            "-disposition:s:1",
-            "default",
-        ]);
-    } else {
-        cmd.args(["-disposition:s:0", "default"]);
+        command.args(["-metadata:s:s:0", &format!("language={iso3}")]);
     }
-    cmd.arg(out_mp4);
-
-    let status = cmd
-        .status()
-        .context("Failed to execute ffmpeg for multi-track soft-sub MP4 muxing")?;
-    if !status.success() {
-        bail!("FFmpeg soft-sub MP4 remux failed (ensure input codecs are MP4-compatible).");
+    if cancel.load(Ordering::Relaxed) {
+        bail!("Video export cancelled");
     }
-    Ok(out_mp4.to_path_buf())
+    let mut worker = command
+        .arg(out_mp4)
+        .spawn()
+        .context("Could not start FFmpeg")?;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = worker.kill();
+            let _ = worker.wait();
+            bail!("Video export cancelled");
+        }
+        if let Some(status) = worker.try_wait()? {
+            anyhow::ensure!(
+                status.success(),
+                "Soft-Sub MP4 export failed. Check that the source codecs are MP4-compatible."
+            );
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 fn prepare_burn_ass_file(
@@ -1224,19 +1204,7 @@ where
     let shifted_segments: Vec<TranscriptSegment> = if let Some(dur) = clip_dur_s {
         let s_ms = (clip_start_s * 1000.0).round() as i64;
         let e_ms = ((clip_start_s + dur) * 1000.0).round() as i64;
-        segments
-            .iter()
-            .filter(|seg| seg.end_ms > s_ms && seg.start_ms < e_ms)
-            .enumerate()
-            .map(|(i, seg)| {
-                let mut c = seg.clone();
-                c.index = i + 1;
-                c.start_ms = (seg.start_ms - s_ms).max(0);
-                c.end_ms =
-                    (seg.end_ms - s_ms).clamp(c.start_ms + 100, (dur * 1000.0).round() as i64);
-                c
-            })
-            .collect()
+        clip_subtitle_segments(segments, s_ms, e_ms)
     } else {
         segments.to_vec()
     };
@@ -1649,6 +1617,27 @@ fn logo_input_exists(logo: &LogoOverlayConfig) -> bool {
     logo.enabled && Path::new(logo.logo_path.trim()).is_file()
 }
 
+fn clip_subtitle_segments(
+    segments: &[TranscriptSegment],
+    start_ms: i64,
+    end_ms: i64,
+) -> Vec<TranscriptSegment> {
+    let clip_end = end_ms - start_ms;
+    segments
+        .iter()
+        .filter(|cue| cue.end_ms > start_ms && cue.start_ms < end_ms)
+        .enumerate()
+        .map(|(index, cue)| {
+            let mut clipped = cue.clone();
+            clipped.index = index + 1;
+            clipped.start_ms = (cue.start_ms - start_ms).max(0);
+            let minimum_end = (clipped.start_ms + 100).min(clip_end);
+            clipped.end_ms = (cue.end_ms - start_ms).clamp(minimum_end, clip_end);
+            clipped
+        })
+        .collect()
+}
+
 /// Renders a single preview frame using the export compositor.
 #[allow(clippy::too_many_arguments)]
 pub fn render_exact_burn_preview_frame(
@@ -1793,6 +1782,27 @@ pub fn render_exact_burn_preview_frame_with_logos(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_clip_keeps_the_last_fifty_milliseconds_of_an_overlapping_cue() {
+        let cue = TranscriptSegment {
+            index: 4,
+            start_ms: 9_950,
+            end_ms: 10_100,
+            text: "Boundary".into(),
+            translation: None,
+            is_music: false,
+            no_speech_prob: 0.0,
+            actor: None,
+            words: Vec::new(),
+        };
+        let clips = clip_subtitle_segments(&[cue], 0, 10_000);
+        assert_eq!(clips.len(), 1);
+        assert_eq!(
+            (clips[0].index, clips[0].start_ms, clips[0].end_ms),
+            (1, 9_950, 10_000)
+        );
+    }
 
     #[test]
     fn backing_plate_is_rasterized_once_before_fade() {

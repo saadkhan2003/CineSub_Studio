@@ -126,7 +126,7 @@ pub fn atomic_write(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()>
     atomic_write_with(path, |file| file.write_all(bytes.as_ref()))
 }
 
-fn atomic_write_with(
+pub(crate) fn atomic_write_with(
     path: &Path,
     write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
 ) -> std::io::Result<()> {

@@ -370,6 +370,12 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.burn_running = false;
             s.burn_cancel = None;
             s.burn_progress = None;
+            s.full_auto_stage = None;
+            if err.to_ascii_lowercase().contains("cancelled") {
+                s.status = JobStatus::Idle;
+                s.toast = Some("Video export cancelled.".into());
+                return true;
+            }
             s.status = JobStatus::Error(format!("Video export failed: {err}"));
             s.push_notification(
                 "Video Export Failed",
@@ -646,13 +652,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.toast = Some(format!("Rescue transcribe failed: {err}"));
             finished_channel = true;
         }
-        BgMessage::QueueItemStart { id, path } => {
-            s.input_path
-                .replace_text(path.to_string_lossy().into_owned());
-            s.segments.clear();
-            s.selected_index = None;
-            s.cue_editor.replace_text("");
-            s.translation_editor.replace_text("");
+        BgMessage::QueueItemStart { id } => {
             if let Some(item) = s.queue.iter_mut().find(|q| q.id == id) {
                 item.status = QueueItemStatus::Running {
                     progress: 0.02,
@@ -671,19 +671,17 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
         }
         BgMessage::QueueItemDone {
             id,
-            segments,
+            cues,
             music,
             saved,
         } => {
-            let cues = segments.len();
-            s.segments = segments;
-            s.saved_files = saved;
-            if let Some(first) = s.segments.first().map(|x| x.index) {
-                s.select_cue(first);
-            }
             let done_media_path = s.queue.iter().find(|q| q.id == id).map(|q| q.path.clone());
             if let Some(item) = s.queue.iter_mut().find(|q| q.id == id) {
-                item.status = QueueItemStatus::Done { cues, music };
+                item.status = QueueItemStatus::Done {
+                    cues,
+                    music,
+                    outputs: saved,
+                };
             }
             if let Some(mp) = done_media_path {
                 s.on_watch_queue_item_completed(&mp);
@@ -1020,6 +1018,23 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.status = JobStatus::Error(err);
             finished_channel = true;
         }
+        BgMessage::TranscriptionCancelled => {
+            s.transcription_cancel = None;
+            s.live_cue_count = 0;
+            s.full_auto_stage = None;
+            s.status = JobStatus::Idle;
+            s.toast =
+                Some("Transcription cancelled. Existing cues are available in Studio.".into());
+            finished_channel = true;
+        }
+        BgMessage::TranscriptionTranslationFailed(error) => {
+            s.push_notification(
+                "Automatic translation failed",
+                error,
+                NotifLevel::Error,
+                NavPage::Studio,
+            );
+        }
         BgMessage::Pipeline(ev) => match ev {
             ProgressEvent::Stage(stage) => {
                 let prev_p = match s.status {
@@ -1108,13 +1123,24 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 s.live_cue_count += 1;
             }
             ProgressEvent::Finished(res) => {
+                s.transcription_cancel = None;
                 s.live_cue_count = 0;
+                s.sync_selected_editor_to_cue();
+                s.push_undo("Replace with transcription");
                 s.segments = res.segments;
-                s.saved_files = res.saved_files;
-                s.dirty = false;
-                if let Some(first_id) = s.segments.first().map(|x| x.index) {
+                s.saved_files.extend(res.saved_files.iter().cloned());
+                s.last_rendered_video = None;
+                s.exact_preview_pixels = None;
+                s.rendered_player = None;
+                s.rendered_player_time_s = 0.0;
+                s.rendered_player_dur_s = 0.0;
+                s.export_preview_mode = crate::state::ExportPreviewMode::LiveWysiwyg;
+                if let Some(first_id) = s.segments.first().map(|cue| cue.index) {
                     s.select_cue(first_id);
+                } else {
+                    s.reselect_after_mutation();
                 }
+                s.refresh_source_editor();
                 s.mark_project_unsaved();
                 let speed = if res.total_s > 0.0 {
                     res.audio_duration_s / res.total_s
@@ -1133,8 +1159,8 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                         if res.vocal_sep_gpu { " + WebGPU" } else { "" }
                     ),
                 };
-                if let Some(first) = s.saved_files.first() {
-                    s.toast = Some(format!("Auto-saved {}", first.display()));
+                if let Some(first) = res.saved_files.first() {
+                    s.toast = Some(format!("Saved audio stems to {}", first.display()));
                 }
                 s.notify_desktop(
                     "Transcription Complete",
@@ -1153,6 +1179,7 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 finished_channel = true;
             }
             ProgressEvent::Failed(err) => {
+                s.transcription_cancel = None;
                 s.live_cue_count = 0;
                 s.full_auto_stage = None;
                 s.refresh_model_health();

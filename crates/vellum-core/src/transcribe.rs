@@ -50,11 +50,25 @@ pub fn transcribe_samples<F>(
     samples: &[f32],
     audio_duration_s: f64,
     cfg: &TranscribeConfig<'_>,
+    on_event: F,
+) -> Result<TranscribeStats>
+where
+    F: FnMut(ProgressEvent),
+{
+    transcribe_samples_cancellable(samples, audio_duration_s, cfg, None, on_event)
+}
+
+pub(crate) fn transcribe_samples_cancellable<F>(
+    samples: &[f32],
+    audio_duration_s: f64,
+    cfg: &TranscribeConfig<'_>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
     mut on_event: F,
 ) -> Result<TranscribeStats>
 where
     F: FnMut(ProgressEvent),
 {
+    crate::check_transcription_cancelled(cancel)?;
     if !cfg.model_path.exists() {
         bail!("Whisper model not found at: {}", cfg.model_path.display());
     }
@@ -131,6 +145,7 @@ where
 
         let total_chunks = chunks.len();
         for (i, chunk) in chunks.iter().enumerate() {
+            crate::check_transcription_cancelled(cancel)?;
             let chunk_audio =
                 normalize_chunk_for_whisper(&samples[chunk.start_sample..chunk.end_sample]);
             let params = build_full_params(cfg);

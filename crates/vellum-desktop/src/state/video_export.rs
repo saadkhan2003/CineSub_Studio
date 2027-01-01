@@ -10,13 +10,14 @@ use vellum_core::subtitle::BurnTrackMode;
 #[derive(Clone, Copy)]
 pub(super) enum VideoExportKind {
     Mp4,
+    SoftMp4,
     Mkv,
 }
 
 impl VideoExportKind {
     fn extension(self) -> &'static str {
         match self {
-            Self::Mp4 => "mp4",
+            Self::Mp4 | Self::SoftMp4 => "mp4",
             Self::Mkv => "mkv",
         }
     }
@@ -24,6 +25,7 @@ impl VideoExportKind {
     fn title(self) -> &'static str {
         match self {
             Self::Mp4 => "Save Burn-In MP4",
+            Self::SoftMp4 => "Save Soft-Sub MP4",
             Self::Mkv => "Save Soft-Sub MKV",
         }
     }
@@ -85,6 +87,9 @@ impl State {
         let suggestion = match kind {
             VideoExportKind::Mp4 => self.suggested_platform_burn_path(&media, track),
             VideoExportKind::Mkv => default_soft_sub_mkv_path(&media, track),
+            VideoExportKind::SoftMp4 => {
+                default_soft_sub_mkv_path(&media, track).with_extension("mp4")
+            }
         };
         let (tx, rx) = mpsc::channel();
         let input = media.clone();
@@ -134,6 +139,7 @@ impl State {
                     match kind {
                         VideoExportKind::Mp4 => self.render_burn_mp4(destination),
                         VideoExportKind::Mkv => self.render_remux_mkv(destination),
+                        VideoExportKind::SoftMp4 => self.render_remux_mp4(destination),
                     }
                 }
             }
@@ -153,8 +159,12 @@ impl State {
                 return Some((media, track));
             }
             "Choose an external subtitle file before exporting."
-        } else if self.segments.is_empty() {
-            "Load or transcribe subtitles before exporting video."
+        } else if track == BurnTrackMode::TranslatedOnly && !self.has_translations() {
+            "The selected track has no translated subtitles."
+        } else if !self.segments.iter().any(|cue| !cue.text.trim().is_empty())
+            && (track == BurnTrackMode::OriginalOnly || !self.has_translations())
+        {
+            "The selected track has no subtitle text."
         } else {
             return Some((media, track));
         };

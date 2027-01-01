@@ -423,7 +423,7 @@ fn step_three_models_install(s: &State, p: &Palette) -> El {
                         .gap(2.0)
                         .child(ui::section_label(p, "LOCAL AI ENGINE & CORE PACK"))
                         .child(
-                            text("Everything runs 100% locally on your GPU/CPU with zero subscription fees.")
+                            text("Transcription and editing run on this device. Optional AI providers may process subtitle text online.")
                                 .font(p.font_small())
                                 .color(p.fg_muted),
                         ),

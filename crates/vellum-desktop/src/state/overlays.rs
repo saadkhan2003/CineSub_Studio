@@ -593,58 +593,70 @@ impl State {
     }
 
     pub fn export_for_track(&mut self, fmt: OutputFormat, track: BurnTrackMode) {
-        if self.segments.is_empty() {
-            self.toast =
-                Some("Nothing to export yet — transcribe or open subtitles first.".to_string());
-            return;
-        }
         self.sync_selected_editor_to_cue();
         self.sync_text_settings();
-        let base = if !self.input_path.text.trim().is_empty() {
-            PathBuf::from(self.input_path.text.trim())
-        } else {
-            self.project_root.join("samples/vellum_export")
-        };
-        let stem = base
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("subtitles");
-        let parent = base.parent().unwrap_or_else(|| Path::new("."));
-        let tagged_base = match track {
-            BurnTrackMode::OriginalOnly | BurnTrackMode::ExternalFile => base.clone(),
-            BurnTrackMode::TranslatedOnly => {
-                parent.join(format!("{stem}.{}", self.settings.target_lang.code()))
+        let result = (|| -> Result<_, String> {
+            let external;
+            let (segments, track) = if track == BurnTrackMode::ExternalFile {
+                let path = Path::new(self.settings.burn_external_sub_path.trim());
+                external = vellum_core::subtitle::parse_any_subtitle(path)
+                    .map_err(|error| format!("Cannot read external subtitles: {error:#}"))?;
+                (external.as_slice(), BurnTrackMode::OriginalOnly)
+            } else {
+                (self.segments.as_slice(), track)
+            };
+            let projected = segments_for_track(segments, track);
+            if !projected.iter().any(|cue| !cue.text.trim().is_empty()) {
+                return Err("The selected track has no subtitle text to export.".into());
             }
-            BurnTrackMode::Bilingual => parent.join(format!("{stem}.bilingual")),
-        };
 
-        if fmt == OutputFormat::Ass {
-            let out_path = tagged_base.with_extension("ass");
-            match write_ass_for_track(
-                &self.segments,
-                &out_path,
-                track,
-                self.settings.max_wrap_chars,
-                &self.settings.ass_style,
-            ) {
-                Ok(()) => {
-                    self.toast = Some(format!("Saved styled {}", out_path.display()));
-                    self.saved_files.push(out_path);
+            let source = Path::new(self.input_path.text.trim());
+            let stem = source
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or("subtitles");
+            let label = match track {
+                BurnTrackMode::TranslatedOnly => {
+                    format!("{stem}-{}", self.settings.target_lang.code())
                 }
-                Err(e) => self.toast = Some(format!("ASS export failed: {e}")),
-            }
-            return;
-        }
-
-        let projected = segments_for_track(&self.segments, track);
-        match write_outputs_with_wrap(&projected, &tagged_base, fmt, self.settings.max_wrap_chars) {
+                BurnTrackMode::Bilingual => format!("{stem}-bilingual"),
+                _ => stem.to_string(),
+            };
+            let parent = source
+                .parent()
+                .filter(|path| !path.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let directory = tempfile::Builder::new()
+                .prefix("vellum-export-")
+                .tempdir_in(parent)
+                .map_err(|error| {
+                    format!(
+                        "Cannot create an export folder in {}: {error}",
+                        parent.display()
+                    )
+                })?;
+            let base = directory.path().join(label);
+            let wrap = self.settings.max_wrap_chars;
+            let files = if fmt == OutputFormat::Ass {
+                let path = base.with_extension("ass");
+                write_ass_for_track(segments, &path, track, wrap, &self.settings.ass_style)
+                    .map_err(|error| format!("{error:#}"))?;
+                vec![path]
+            } else {
+                write_outputs_with_wrap(&projected, &base, fmt, wrap)
+                    .map_err(|error| format!("{error:#}"))?
+            };
+            let _ = directory.keep();
+            Ok(files)
+        })();
+        match result {
             Ok(files) => {
                 if let Some(first) = files.first() {
                     self.toast = Some(format!("Exported {}", first.display()));
                 }
                 self.saved_files.extend(files);
             }
-            Err(e) => self.toast = Some(format!("Export failed: {e}")),
+            Err(error) => self.toast = Some(format!("Subtitle export failed: {error}")),
         }
     }
 
@@ -654,12 +666,7 @@ impl State {
         } else {
             self.settings.burn_track_mode
         };
-        let resolved = if track == BurnTrackMode::ExternalFile {
-            BurnTrackMode::OriginalOnly
-        } else {
-            track
-        };
-        self.export_for_track(OutputFormat::Ass, resolved);
+        self.export_for_track(OutputFormat::Ass, track);
     }
 
     pub fn cancel_burn_mp4(&mut self) {

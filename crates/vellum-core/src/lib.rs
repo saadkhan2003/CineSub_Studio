@@ -23,10 +23,13 @@ pub mod ytdl;
 use anyhow::Result;
 use glossary::{SeriesPreset, build_initial_prompt};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Instant;
 use subtitle::{OutputFormat, TranscriptSegment, write_outputs_with_wrap};
-use transcribe::{TranscribeConfig, transcribe_samples};
+use transcribe::TranscribeConfig;
 
 /// Safely probes whether a usable Vulkan GPU device (driver + >=1 physical device) is available
 /// via raw C Vulkan 1.0 symbols (`vkCreateInstance` + `vkEnumeratePhysicalDevices`) — which return
@@ -335,10 +338,37 @@ pub struct PipelineResult {
 
 /// Runs the complete end-to-end Turkish historical series transcription pipeline
 /// and streams real-time `ProgressEvent` updates to the caller (CLI or Rune Desktop UI).
-pub fn run_pipeline<F>(req: &PipelineRequest, mut on_event: F) -> Result<PipelineResult>
+pub fn run_pipeline<F>(req: &PipelineRequest, on_event: F) -> Result<PipelineResult>
 where
     F: FnMut(ProgressEvent),
 {
+    run_pipeline_inner(req, true, None, on_event)
+}
+
+/// Transcribe into the project without creating subtitle sidecars beside the media.
+pub fn transcribe_for_project(
+    req: &PipelineRequest,
+    cancel: &AtomicBool,
+    on_event: impl FnMut(ProgressEvent),
+) -> Result<PipelineResult> {
+    run_pipeline_inner(req, false, Some(cancel), on_event)
+}
+
+pub(crate) fn check_transcription_cancelled(cancel: Option<&AtomicBool>) -> Result<()> {
+    anyhow::ensure!(
+        !cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)),
+        "Transcription cancelled"
+    );
+    Ok(())
+}
+
+fn run_pipeline_inner(
+    req: &PipelineRequest,
+    export_subtitles: bool,
+    cancel: Option<&AtomicBool>,
+    mut on_event: impl FnMut(ProgressEvent),
+) -> Result<PipelineResult> {
+    check_transcription_cancelled(cancel)?;
     let whisper = downloads::inspect_model(&req.whisper_model);
     if !whisper.installed {
         anyhow::bail!(
@@ -383,7 +413,8 @@ where
         let vocals_mono = stems.vocals_mono();
         let music_mono = stems.music_mono();
 
-        if req.save_stems {
+        check_transcription_cancelled(cancel)?;
+        if req.save_stems && (export_subtitles || req.output_base.is_some()) {
             let v_path = base_out.with_extension("vocals.wav");
             let m_path = base_out.with_extension("music.wav");
             audio::write_mono_wav(&v_path, &vocals_mono, stems.sample_rate)?;
@@ -465,26 +496,30 @@ where
     };
 
     let music_cfg = req.music_config;
-    let mut stats = transcribe_samples(&samples_16k, audio_dur, &cfg, |ev| match ev {
-        ProgressEvent::LiveSegment(mut seg) => {
-            if let Some((ref v_mono, ref m_mono, sr)) = stems_mono {
-                let m = music::analyze_singing_segment(
-                    v_mono,
-                    m_mono,
-                    sr,
-                    seg.start_ms,
-                    seg.end_ms,
-                    &seg.text,
-                    &music_cfg,
-                );
-                seg.is_music =
-                    m.is_singing && !glossary::is_quran_or_religious_recitation(&seg.text);
+    let mut stats =
+        transcribe::transcribe_samples_cancellable(&samples_16k, audio_dur, &cfg, cancel, |ev| {
+            match ev {
+                ProgressEvent::LiveSegment(mut seg) => {
+                    if let Some((ref v_mono, ref m_mono, sr)) = stems_mono {
+                        let m = music::analyze_singing_segment(
+                            v_mono,
+                            m_mono,
+                            sr,
+                            seg.start_ms,
+                            seg.end_ms,
+                            &seg.text,
+                            &music_cfg,
+                        );
+                        seg.is_music =
+                            m.is_singing && !glossary::is_quran_or_religious_recitation(&seg.text);
+                    }
+                    on_event(ProgressEvent::LiveSegment(seg));
+                }
+                other => on_event(other),
             }
-            on_event(ProgressEvent::LiveSegment(seg));
-        }
-        other => on_event(other),
-    })?;
+        })?;
 
+    check_transcription_cancelled(cancel)?;
     let mut music_count = 0usize;
     if let Some((ref v_mono, ref m_mono, sr)) = stems_mono {
         for seg in &mut stats.segments {
@@ -553,7 +588,7 @@ where
                 &regions,
                 &cfg,
                 &vocal_opts,
-                None,
+                cancel,
                 |done, total, detail| {
                     on_event(ProgressEvent::Stage(format!(
                         "Smart Auto Rescue ({done}/{total}) · {detail}"
@@ -586,11 +621,13 @@ where
         music_count = stats.segments.iter().filter(|s| s.is_music).count();
     }
 
-    on_event(ProgressEvent::Stage(
-        "Writing subtitle files...".to_string(),
-    ));
-    let saved_files =
-        write_outputs_with_wrap(&stats.segments, &base_out, req.format, req.max_wrap_chars)?;
+    check_transcription_cancelled(cancel)?;
+    let saved_files = if export_subtitles {
+        on_event(ProgressEvent::Stage("Writing subtitle files...".into()));
+        write_outputs_with_wrap(&stats.segments, &base_out, req.format, req.max_wrap_chars)?
+    } else {
+        Vec::new()
+    };
 
     let result = PipelineResult {
         segments: stats.segments,

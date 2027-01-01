@@ -104,3 +104,30 @@ fresh Linux, Windows, and macOS environment. Open a project, make and revert an
 edit, switch files, recover a draft, and use Notifications to check, cancel,
 and complete an update. The automated package checks exercise installation,
 upgrade, executable launch, and signatures. They do not drive the native GUI.
+
+
+### Commercial acceptance
+
+Record the candidate commit, installer hashes, platform and hardware, exact
+Whisper model and settings, and the observed results.
+
+- Use a clean user profile on Windows x64, macOS Apple Silicon and supported
+  Linux sessions. Check install, first-run models and fonts, media import,
+  re-open and relink, save and crash recovery, export, native signatures and
+  in-app upgrade from the public release. Exercise a read-only destination,
+  cancelled render, and retry. Verify CPU fallback where GPU is unavailable.
+- Compare the early and candidate Whisper builds on the same consented or
+  licensed fixtures. Record word error rate, dropped speech, start and end
+  timestamp error, processing time and peak memory by language. Include
+  Turkish, Urdu and Arabic if those languages are part of the offer. Have
+  qualified reviewers assess translation, RTL rendering and any suggested
+  Qur’an references.
+- Run clip, burn and remux checks with VFR input, multiple audio streams, 4K,
+  vertical video, and the color formats promised to customers. Verify the
+  selected subtitle streams with FFprobe and check rendered frames. Use your
+  own authorized uploads for live YouTube import tests with cookies off and
+  with each advertised browser that applies.
+- Verify direct support and private security reporting. For a paid launch,
+  obtain approval for the final licensor identity, address, business terms,
+  support, refund policy and third-party distribution scope before taking
+  payments. The draft EULA remains a template until that review.

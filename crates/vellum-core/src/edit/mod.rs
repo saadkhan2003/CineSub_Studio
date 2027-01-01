@@ -245,6 +245,30 @@ mod tests {
         println!("Extracted {} cues from MKV soft-sub", extracted.len());
         assert!(!extracted.is_empty());
 
+        let out_mp4 = std::path::Path::new("/tmp/cinesub_qa_translated_softsub.mp4");
+        let mut cues = segs.clone();
+        let mut untranslated = segs[0].clone();
+        untranslated.index = 2;
+        untranslated.start_ms = 4_800;
+        untranslated.end_ms = 5_500;
+        untranslated.text = "SOURCE ONLY".into();
+        untranslated.translation = None;
+        cues.push(untranslated);
+        let projected = crate::subtitle::segments_for_track(&cues, BurnTrackMode::TranslatedOnly);
+        remux_soft_subtitles_mp4(
+            &clip,
+            out_mp4,
+            &projected,
+            42,
+            Some("en"),
+            &std::sync::atomic::AtomicBool::new(false),
+        )
+        .unwrap();
+        let extracted = extract_embedded_subtitles(out_mp4).unwrap();
+        assert_eq!(extracted.len(), 1);
+        assert!(extracted[0].text.contains("May my life"));
+        assert!(!extracted[0].text.contains("SOURCE ONLY"));
+
         // 4. Pixel-exact rotated + timed Logo + Styled Opaque-Box .ASS Burn-In MP4
         let mut logo = LogoOverlayConfig::default();
         logo.enabled = true;

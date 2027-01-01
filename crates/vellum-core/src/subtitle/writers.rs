@@ -5,7 +5,6 @@ use super::{
 };
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
@@ -39,32 +38,42 @@ pub fn write_translated_srt_with_wrap(
     };
     let out_path = parent.join(format!("{stem}.{suffix}"));
 
-    let file =
-        File::create(&out_path).with_context(|| format!("Cannot create {}", out_path.display()))?;
-    let mut w = BufWriter::new(file);
-    for (i, seg) in segments.iter().enumerate() {
-        writeln!(w, "{}", i + 1)?;
-        writeln!(
-            w,
-            "{} --> {}",
-            format_ts(seg.start_ms, ','),
-            format_ts(seg.end_ms, ',')
-        )?;
-        let tr_line = seg.translation.as_deref().unwrap_or(&seg.text);
-        let formatted_tr = if seg.is_music {
-            format!("♪ {} ♪", tr_line.trim_matches(|c| c == '♪' || c == ' '))
-        } else {
-            tr_line.to_string()
-        };
-        if bilingual {
-            writeln!(w, "{}", format_segment_text(seg, wrap))?;
-            writeln!(w, "{}", wrap_subtitle(&formatted_tr, tr_wrap))?;
-        } else {
-            writeln!(w, "{}", wrap_subtitle(&formatted_tr, tr_wrap))?;
+    crate::platform::atomic_write_with(&out_path, |file| {
+        let mut w = BufWriter::new(file);
+        let mut index = 0;
+        for seg in segments {
+            let translation = seg
+                .translation
+                .as_deref()
+                .map(str::trim)
+                .filter(|line| !line.is_empty());
+            if translation.is_none() && (!bilingual || seg.text.trim().is_empty()) {
+                continue;
+            }
+            index += 1;
+            writeln!(w, "{index}")?;
+            writeln!(
+                w,
+                "{} --> {}",
+                format_ts(seg.start_ms, ','),
+                format_ts(seg.end_ms, ',')
+            )?;
+            if bilingual && !seg.text.trim().is_empty() {
+                writeln!(w, "{}", format_segment_text(seg, wrap))?;
+            }
+            if let Some(text) = translation {
+                let styled = if seg.is_music {
+                    format!("♪ {} ♪", text.trim_matches(|c| c == '♪' || c == ' '))
+                } else {
+                    text.to_string()
+                };
+                writeln!(w, "{}", wrap_subtitle(&styled, tr_wrap))?;
+            }
+            writeln!(w)?;
         }
-        writeln!(w)?;
-    }
-    w.flush()?;
+        w.flush()
+    })
+    .with_context(|| format!("Cannot write {}", out_path.display()))?;
     Ok(out_path)
 }
 
@@ -141,56 +150,59 @@ pub fn write_outputs_with_wrap(
 }
 
 pub fn write_srt(segments: &[TranscriptSegment], path: &Path, max_chars: usize) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("Cannot create {}", path.display()))?;
-    let mut w = BufWriter::new(file);
-    for (i, seg) in segments.iter().enumerate() {
-        writeln!(w, "{}", i + 1)?;
-        writeln!(
-            w,
-            "{} --> {}",
-            format_ts(seg.start_ms, ','),
-            format_ts(seg.end_ms, ',')
-        )?;
-        writeln!(w, "{}", format_segment_text(seg, max_chars))?;
-        writeln!(w)?;
-    }
-    w.flush()?;
-    Ok(())
+    crate::platform::atomic_write_with(path, |file| {
+        let mut w = BufWriter::new(file);
+        for (i, seg) in segments.iter().enumerate() {
+            writeln!(w, "{}", i + 1)?;
+            writeln!(
+                w,
+                "{} --> {}",
+                format_ts(seg.start_ms, ','),
+                format_ts(seg.end_ms, ',')
+            )?;
+            writeln!(w, "{}", format_segment_text(seg, max_chars))?;
+            writeln!(w)?;
+        }
+        w.flush()
+    })
+    .with_context(|| format!("Cannot write {}", path.display()))
 }
 
 fn write_vtt(segments: &[TranscriptSegment], path: &Path, max_chars: usize) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("Cannot create {}", path.display()))?;
-    let mut w = BufWriter::new(file);
-    writeln!(w, "WEBVTT\n")?;
-    for seg in segments {
-        writeln!(
-            w,
-            "{} --> {}",
-            format_ts(seg.start_ms, '.'),
-            format_ts(seg.end_ms, '.')
-        )?;
-        writeln!(w, "{}", format_segment_text(seg, max_chars))?;
-        writeln!(w)?;
-    }
-    w.flush()?;
-    Ok(())
+    crate::platform::atomic_write_with(path, |file| {
+        let mut w = BufWriter::new(file);
+        writeln!(w, "WEBVTT\n")?;
+        for seg in segments {
+            writeln!(
+                w,
+                "{} --> {}",
+                format_ts(seg.start_ms, '.'),
+                format_ts(seg.end_ms, '.')
+            )?;
+            writeln!(w, "{}", format_segment_text(seg, max_chars))?;
+            writeln!(w)?;
+        }
+        w.flush()
+    })
+    .with_context(|| format!("Cannot write {}", path.display()))
 }
 
 fn write_sbv(segments: &[TranscriptSegment], path: &Path, max_chars: usize) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("Cannot create {}", path.display()))?;
-    let mut w = BufWriter::new(file);
-    for seg in segments {
-        writeln!(
-            w,
-            "{},{}",
-            format_sbv_ts(seg.start_ms),
-            format_sbv_ts(seg.end_ms)
-        )?;
-        writeln!(w, "{}", format_segment_text(seg, max_chars))?;
-        writeln!(w)?;
-    }
-    w.flush()?;
-    Ok(())
+    crate::platform::atomic_write_with(path, |file| {
+        let mut w = BufWriter::new(file);
+        for seg in segments {
+            writeln!(
+                w,
+                "{},{}",
+                format_sbv_ts(seg.start_ms),
+                format_sbv_ts(seg.end_ms)
+            )?;
+            writeln!(w, "{}", format_segment_text(seg, max_chars))?;
+            writeln!(w)?;
+        }
+        w.flush()
+    })
+    .with_context(|| format!("Cannot write {}", path.display()))
 }
 
 fn xml_escape(s: &str) -> String {
@@ -201,37 +213,37 @@ fn xml_escape(s: &str) -> String {
 }
 
 fn write_ttml(segments: &[TranscriptSegment], path: &Path, max_chars: usize) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("Cannot create {}", path.display()))?;
-    let mut w = BufWriter::new(file);
-    writeln!(w, r#"<?xml version="1.0" encoding="UTF-8"?>"#)?;
-    writeln!(
-        w,
-        r#"<tt xml:lang="tr" xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">"#
-    )?;
-    writeln!(w, "  <head><styling>")?;
-    writeln!(
-        w,
-        r#"    <style xml:id="default" tts:fontFamily="sansSerif" tts:fontSize="100%" tts:color="white" tts:textAlign="center"/>"#
-    )?;
-    writeln!(
-        w,
-        r##"    <style xml:id="music" tts:fontFamily="sansSerif" tts:fontStyle="italic" tts:color="#FFD038" tts:textAlign="center"/>"##
-    )?;
-    writeln!(w, "  </styling></head>")?;
-    writeln!(w, "  <body><div>")?;
-    for seg in segments {
-        let style_id = if seg.is_music { "music" } else { "default" };
-        let body = xml_escape(&format_segment_text(seg, max_chars)).replace('\n', "<br/>");
+    crate::platform::atomic_write_with(path, |file| {
+        let mut w = BufWriter::new(file);
+        writeln!(w, r#"<?xml version="1.0" encoding="UTF-8"?>"#)?;
         writeln!(
             w,
-            r#"    <p begin="{}" end="{}" style="{style_id}">{body}</p>"#,
-            format_ts(seg.start_ms, '.'),
-            format_ts(seg.end_ms, '.')
+            r#"<tt xml:lang="tr" xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">"#
         )?;
-    }
-    writeln!(w, "  </div></body>\n</tt>")?;
-    w.flush()?;
-    Ok(())
+        writeln!(w, "  <head><styling>")?;
+        writeln!(
+            w,
+            r#"    <style xml:id="default" tts:fontFamily="sansSerif" tts:fontSize="100%" tts:color="white" tts:textAlign="center"/>"#
+        )?;
+        writeln!(
+            w,
+            r##"    <style xml:id="music" tts:fontFamily="sansSerif" tts:fontStyle="italic" tts:color="#FFD038" tts:textAlign="center"/>"##
+        )?;
+        writeln!(w, "  </styling></head>")?;
+        writeln!(w, "  <body><div>")?;
+        for seg in segments {
+            let style_id = if seg.is_music { "music" } else { "default" };
+            let body = xml_escape(&format_segment_text(seg, max_chars)).replace('\n', "<br/>");
+            writeln!(
+                w,
+                r#"    <p begin="{}" end="{}" style="{style_id}">{body}</p>"#,
+                format_ts(seg.start_ms, '.'),
+                format_ts(seg.end_ms, '.')
+            )?;
+        }
+        writeln!(w, "  </div></body>\n</tt>")?;
+        w.flush()
+    }).with_context(|| format!("Cannot write {}", path.display()))
 }
 
 fn csv_escape(s: &str) -> String {
@@ -243,61 +255,65 @@ fn csv_escape(s: &str) -> String {
 }
 
 fn write_csv(segments: &[TranscriptSegment], path: &Path) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("Cannot create {}", path.display()))?;
-    let mut w = BufWriter::new(file);
-    writeln!(w, "Index,Start,End,Actor,Type,Text,Translation")?;
-    for (i, seg) in segments.iter().enumerate() {
-        let kind = if seg.is_music { "Music" } else { "Dialogue" };
-        let actor = seg.actor.as_deref().unwrap_or("");
-        let tr = seg.translation.as_deref().unwrap_or("");
-        writeln!(
-            w,
-            "{},{},{},{},{},{},{}",
-            i + 1,
-            format_ts(seg.start_ms, '.'),
-            format_ts(seg.end_ms, '.'),
-            csv_escape(actor),
-            kind,
-            csv_escape(&seg.text),
-            csv_escape(tr),
-        )?;
-    }
-    w.flush()?;
-    Ok(())
+    crate::platform::atomic_write_with(path, |file| {
+        let mut w = BufWriter::new(file);
+        writeln!(w, "Index,Start,End,Actor,Type,Text,Translation")?;
+        for (i, seg) in segments.iter().enumerate() {
+            let kind = if seg.is_music { "Music" } else { "Dialogue" };
+            let actor = seg.actor.as_deref().unwrap_or("");
+            let tr = seg.translation.as_deref().unwrap_or("");
+            writeln!(
+                w,
+                "{},{},{},{},{},{},{}",
+                i + 1,
+                format_ts(seg.start_ms, '.'),
+                format_ts(seg.end_ms, '.'),
+                csv_escape(actor),
+                kind,
+                csv_escape(&seg.text),
+                csv_escape(tr),
+            )?;
+        }
+        w.flush()
+    })
+    .with_context(|| format!("Cannot write {}", path.display()))
 }
 
 fn write_txt(segments: &[TranscriptSegment], path: &Path) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("Cannot create {}", path.display()))?;
-    let mut w = BufWriter::new(file);
-    for seg in segments {
-        let line = if seg.is_music {
-            format!("♪ {} ♪", seg.text.trim_matches(|c| c == '♪' || c == ' '))
-        } else {
-            seg.text.clone()
-        };
-        if let Some(ref actor) = seg.actor {
-            if !actor.trim().is_empty() {
-                writeln!(
-                    w,
-                    "[{}] {}: {}",
-                    format_ts(seg.start_ms, '.'),
-                    actor.trim(),
-                    line
-                )?;
-                continue;
+    crate::platform::atomic_write_with(path, |file| {
+        let mut w = BufWriter::new(file);
+        for seg in segments {
+            let line = if seg.is_music {
+                format!("♪ {} ♪", seg.text.trim_matches(|c| c == '♪' || c == ' '))
+            } else {
+                seg.text.clone()
+            };
+            if let Some(ref actor) = seg.actor {
+                if !actor.trim().is_empty() {
+                    writeln!(
+                        w,
+                        "[{}] {}: {}",
+                        format_ts(seg.start_ms, '.'),
+                        actor.trim(),
+                        line
+                    )?;
+                    continue;
+                }
             }
+            writeln!(w, "[{}] {}", format_ts(seg.start_ms, '.'), line)?;
         }
-        writeln!(w, "[{}] {}", format_ts(seg.start_ms, '.'), line)?;
-    }
-    w.flush()?;
-    Ok(())
+        w.flush()
+    })
+    .with_context(|| format!("Cannot write {}", path.display()))
 }
 
 fn write_json(segments: &[TranscriptSegment], path: &Path) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("Cannot create {}", path.display()))?;
-    let w = BufWriter::new(file);
-    serde_json::to_writer_pretty(w, segments)?;
-    Ok(())
+    crate::platform::atomic_write_with(path, |file| {
+        let mut w = BufWriter::new(file);
+        serde_json::to_writer_pretty(&mut w, segments)?;
+        w.flush()
+    })
+    .with_context(|| format!("Cannot write {}", path.display()))
 }
 
 /// Supported live raw formats in Studio's Subtitle Edit `Source View` editor.

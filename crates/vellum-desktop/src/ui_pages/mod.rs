@@ -1,4 +1,7 @@
+mod assa_canvas;
 mod assa_designer;
+mod assa_inspector;
+mod assa_library;
 mod assa_pro;
 mod canvas_edit;
 mod compare_merge;

@@ -53,3 +53,26 @@ retention period.
 **Save** stores the Vellum project and settings. Use **Export & Burn** to write
 subtitle files. Exporting creates an output file while any remaining project
 edits stay available to save.
+
+
+### Edit subtitle styles and export
+
+**ASSA Designer** shares a preview across five tabs. Use **Typography** for
+fonts and text styling, **Layout** for line lengths, margins and alignment,
+**Effects** for color, background boxes, shadows and motion, **Styles** for
+presets and templates, and **Logo** for watermark controls and backing plates.
+Press Tab or Shift+Tab to cycle through tabs when the canvas has focus.
+**Export Styled .ASS** exports subtitle events with their current style.
+Use **Export .ASS** in Styles to export a reusable style template.
+
+Single-project transcription loads cues into Studio. Save the project to
+keep the transcription, and export subtitle files when you need them.
+Subtitle exports, AI translation/proofreading auto-saves, and Multi-Language
+Localization outputs create a separate folder beside the source. Batch Queue
+creates a separate output folder for each processed item. Select **Files** in
+the completed queue row to open it.
+
+Choose the subtitle track before exporting video. **Soft-Sub MP4** embeds one
+selectable track. **Bilingual** places both languages in that track, and
+**Translated Only** skips untranslated cues. **Render MP4** burns text into
+the video. A player may still open a matching subtitle file next to a render.

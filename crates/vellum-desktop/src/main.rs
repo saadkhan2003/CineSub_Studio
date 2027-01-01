@@ -113,6 +113,7 @@ fn seed_queue() -> Vec<QueueItem> {
             status: QueueItemStatus::Done {
                 cues: 1412,
                 music: 18,
+                outputs: Vec::new(),
             },
         },
         QueueItem {
@@ -465,10 +466,26 @@ fn scene_page_assa_designer(s: &mut State) {
         .replace_text("روم کا دفاع فرنانڈینو کے سوا کوئی نہیں کر سکتا۔");
 }
 
+fn scene_page_assa_layout(s: &mut State) {
+    scene_page_assa_designer(s);
+    s.open_assa_tab(crate::state::AssaDesignTab::Layout);
+}
+
+fn scene_page_assa_effects(s: &mut State) {
+    scene_page_assa_designer(s);
+    s.open_assa_tab(crate::state::AssaDesignTab::Effects);
+}
+
+fn scene_page_assa_styles(s: &mut State) {
+    scene_page_assa_designer(s);
+    s.open_assa_tab(crate::state::AssaDesignTab::Styles);
+    s.ass_show_code_preview = true;
+}
+
 fn scene_page_logo_studio(s: &mut State) {
     scene_studio_style_logo(s);
     s.page = NavPage::AssaDesigner;
-    s.assa_tab = crate::state::AssaDesignTab::LogoWatermark;
+    s.open_assa_tab(crate::state::AssaDesignTab::LogoWatermark);
 }
 
 fn scene_page_logo_backing(s: &mut State) {
@@ -859,6 +876,9 @@ fn main() {
             ("studio_export", scene_studio_export),
             ("page_assa", scene_page_assa_designer),
             ("page_assa_fonts", scene_page_assa_fonts),
+            ("page_assa_layout", scene_page_assa_layout),
+            ("page_assa_effects", scene_page_assa_effects),
+            ("page_assa_styles", scene_page_assa_styles),
             ("page_logo", scene_page_logo_studio),
             ("page_logo_backing", scene_page_logo_backing),
             ("page_burn", scene_page_export_burn),

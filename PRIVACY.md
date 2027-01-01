@@ -21,7 +21,7 @@ files.
 
 ## Network connections
 
-Vellum contacts the network only for actions you initiate or enable:
+Vellum checks for updates shortly after startup. Other network requests are made for features you use or enable.
 
 - **Update checks and downloads:** GitHub Releases (`api.github.com`,
   `github.com`) or a custom manifest URL you configure. Signature and
@@ -32,7 +32,7 @@ Vellum contacts the network only for actions you initiate or enable:
 - **AI translation/localization:** the Gemini, OpenAI, Groq, OpenRouter,
   Ollama, or custom endpoint you configure, using the text you send for
   translation.
-- **URL / video import:** the URL you provide and yt-dlp's upstream service.
+- **URL / video import:** yt-dlp contacts the URL you provide and may retrieve its JavaScript solver components from upstream. YouTube imports start signed out by default. If you select a browser under **YouTube cookies**, yt-dlp reads cookies from that profile and uses them to make requests to YouTube.
 - **AI provider model discovery:** the endpoint you configure, when you open
   the translator or refresh models.
 - **Optional live ACP providers:** local OpenCode/Codex/Antigravity processes
@@ -41,9 +41,10 @@ Vellum contacts the network only for actions you initiate or enable:
 ## Crash logs and diagnostics
 
 Panic/crash details (timestamp, OS, app version, file/line, message) are
-written locally to `crash.log`. **Copy Diagnostics** copies a privacy-safe
-summary to your clipboard for support purposes. Nothing leaves your machine
-unless you paste it into a support report.
+written locally to `crash.log`. **Copy Diagnostics** puts the app version,
+platform, GPU and storage totals on your clipboard and reports whether a local
+crash log is present. The summary omits local storage paths and raw crash messages.
+You decide what information to share with support.
 
 ## Third-party services
 

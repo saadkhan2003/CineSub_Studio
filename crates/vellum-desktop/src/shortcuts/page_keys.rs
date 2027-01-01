@@ -558,10 +558,7 @@ fn handle_logo_watermark_keys(s: &mut State, ev: &KeyEvent) -> bool {
 
 pub(super) fn handle_assa_single_keys(s: &mut State, ev: &KeyEvent) -> bool {
     if ev.key == Key::Tab {
-        s.assa_tab = match s.assa_tab {
-            AssaDesignTab::SubtitleStyle => AssaDesignTab::LogoWatermark,
-            AssaDesignTab::LogoWatermark => AssaDesignTab::SubtitleStyle,
-        };
+        s.open_assa_tab(s.assa_tab.next(ev.mods.shift));
         return true;
     }
     if s.assa_tab == AssaDesignTab::LogoWatermark {

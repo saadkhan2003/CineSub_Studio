@@ -5,26 +5,29 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [2.1.1]
 
 ### Added
 
+- ASSA Designer has separate Typography, Layout, Effects, Styles, and Logo tabs beside a shared interactive preview. The Styles tab includes built-in and custom presets, template import/export, and ASS source inspection.
+- Studio subtitle preview offers Live, Manual, and Off modes, and caches recently rendered cues. ASSA Designer has a searchable font picker with local font import.
+- Episode Consistency Audit separates music from Qur’an reference review. An editor can review a suggested reference without adding a label to the visible subtitle.
 - Logo Watermark Studio adds a customizable background plate for each logo layer. Fit the plate to visible pixels, set a custom color, and adjust its size, padding, position, opacity, and corner radius. The plate can follow the logo or stay pinned to the video frame. Plate edits update the live preview, persist with the project, and support undo and redo.
 - Vellum starts in a compact Projects window with a searchable library, separate recovery actions, and link import. The window expands into Studio when the project is ready. Create named projects, browse for existing projects by source file, or filter and sort the library.
 - New local videos show media setup before Studio opens. Choose the original video or create a separate lossless audio project. Saved projects and local audio files open directly in Studio.
 
 ### Fixed
 
+- Studio keeps the existing transcript while processing. It applies a successful transcript as one undoable change and preserves the current cues on failure or cancellation.
+- Subtitle and batch exports, AI translation/proofreading auto-saves, and Multi-Language Localization outputs write to separate output folders instead of overwriting files beside the source. Failed writes preserve the previous destination. Soft-Sub MP4 uses the selected track, and Translated Only skips cues that lack a translation.
+- Test clip rendering handles cues near the clip’s end. Disconnected background jobs clear their busy state. Unreadable project files show an error and keep the saved data in place.
+- Translation-only cues remain editable and count as filled. Dragging a subtitle edge edits its timing, and the timeline can add an empty subtitle at the playhead.
+- Copy Diagnostics summarizes the local crash log without copying its contents or local storage paths.
 - Locate a moved source from Projects while preserving the saved version and newer recovery draft. Retry a failed first save in the launcher before opening Studio.
 - Project link import offers a verified yt-dlp build and uses an isolated, signed-out session by default. Update yt-dlp in place to the latest official release after verifying its published SHA-256 checksum, and see plain-language causes for stale-downloader errors. Tagged releases require native installer signatures, and candidate builds verify signed update metadata without publishing.
 - Opening a project from the launcher maximizes Studio within the current monitor’s usable area so the controls stay on screen.
 - URL import offers audio only or video with audio, uses Vellum’s resolved FFmpeg, and waits for the finished file before opening Studio. Progress, cancellation, and errors are shown in Projects.
-
-## [2.1.1]
-
-### Fixed
-
-- Page changes, file pickers, drops, recent projects, URL imports, transcription restarts, and window close share the same Save, Discard, or Stay prompt. Failed saves stay visible and keep the current workspace open.
+- Page changes, file pickers, drops, recent projects, URL imports, and window close share the same Save, Discard, or Stay prompt. Failed saves stay visible and keep the current workspace open.
 - Save and subtitle export have separate actions. Exporting a track no longer clears pending project edits, and reopening a standalone subtitle project restores its saved edits.
 - Recovery offers newer project drafts, includes notes and project settings in checkpoints, and clears obsolete drafts when edits are reverted, saved, or discarded.
 - Project and settings writes use private temporary files and preserve the previous version if replacement fails.

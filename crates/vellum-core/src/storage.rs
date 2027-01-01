@@ -246,47 +246,34 @@ pub fn install_crash_log_hook(app_version: &'static str) {
     }));
 }
 
-/// Builds a concise, privacy-safe diagnostics report (OS, version, storage tiers, recent crash tail).
+/// Builds a shareable summary without local paths or raw crash messages.
 pub fn build_diagnostics_summary(
     app_version: &str,
     gpu_name: &str,
     workspace_models: Option<&Path>,
 ) -> String {
     let usage = inspect_storage_usage(workspace_models);
-    let mut out = format!(
+    let has_crash_log =
+        std::fs::metadata(crash_log_path()).is_ok_and(|metadata| metadata.len() > 0);
+    format!(
         "Vellum Diagnostics\n\
          Version: {app_version}\n\
          Platform: {} ({})\n\
          GPU: {gpu_name}\n\
-         Config Dir: {}\n\
-         Data Dir: {}\n\
-         Cache Dir: {}\n\
-         Storage: {} total ({} cleanable · {} saved projects · {} unsaved drafts)\n",
+         Storage: {} total ({} cleanable · {} saved projects · {} unsaved drafts)\n\
+         Local crash log: {}\n",
         std::env::consts::OS,
         std::env::consts::ARCH,
-        config_dir().display(),
-        data_dir().display(),
-        cache_dir().display(),
         format_bytes(usage.total_bytes()),
         format_bytes(usage.cleanable_bytes()),
         usage.saved_projects.files,
         usage.unsaved_drafts.files,
-    );
-    let crash_p = crash_log_path();
-    if let Ok(raw) = std::fs::read_to_string(&crash_p) {
-        let tail: Vec<&str> = raw.lines().rev().take(8).collect();
-        if !tail.is_empty() {
-            out.push_str("\nRecent Crash Log Entries:\n");
-            for line in tail.into_iter().rev() {
-                out.push_str("  ");
-                out.push_str(line);
-                out.push('\n');
-            }
-        }
-    } else {
-        out.push_str("\nCrash Log: clean (no recorded panics)\n");
-    }
-    out
+        if has_crash_log {
+            "present"
+        } else {
+            "no entries"
+        },
+    )
 }
 
 /// Ephemeral preview outputs (`test10s_*.mp4`, `live_preview.ass`, 1:1 previews, `Tier 3`).

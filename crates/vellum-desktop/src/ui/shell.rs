@@ -417,7 +417,17 @@ fn top_header(s: &State, p: &Palette) -> El {
 
     bar = bar.child(spacer());
 
-    if s.ai_running {
+    if s.transcription_cancel.is_some() {
+        bar = bar.child(
+            ui::button(
+                p,
+                "hdr-cancel-transcription",
+                "Stop Transcription",
+                BtnVariant::Destructive,
+            )
+            .on_press(|s: &mut State| s.cancel_transcription()),
+        );
+    } else if s.ai_running {
         bar = bar.child(
             ui::button(p, "hdr-cancel-ai", "Cancel AI", BtnVariant::Destructive)
                 .on_press(|s: &mut State| s.cancel_ai_job()),

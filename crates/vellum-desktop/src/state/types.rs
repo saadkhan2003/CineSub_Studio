@@ -162,7 +162,36 @@ pub enum ExportPreviewMode {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum AssaDesignTab {
     SubtitleStyle,
+    Layout,
+    Effects,
+    Styles,
     LogoWatermark,
+}
+
+impl AssaDesignTab {
+    pub const ALL: [Self; 5] = [
+        Self::SubtitleStyle,
+        Self::Layout,
+        Self::Effects,
+        Self::Styles,
+        Self::LogoWatermark,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SubtitleStyle => "Typography",
+            Self::Layout => "Layout",
+            Self::Effects => "Effects",
+            Self::Styles => "Styles",
+            Self::LogoWatermark => "Logo",
+        }
+    }
+
+    pub fn next(self, reverse: bool) -> Self {
+        let current = Self::ALL.iter().position(|&tab| tab == self).unwrap_or(0);
+        let offset = if reverse { Self::ALL.len() - 1 } else { 1 };
+        Self::ALL[(current + offset) % Self::ALL.len()]
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -257,8 +286,15 @@ impl SetupIssue {
 #[derive(Clone, Debug)]
 pub enum QueueItemStatus {
     Pending,
-    Running { progress: f32, stage: String },
-    Done { cues: usize, music: usize },
+    Running {
+        progress: f32,
+        stage: String,
+    },
+    Done {
+        cues: usize,
+        music: usize,
+        outputs: Vec<PathBuf>,
+    },
     Failed(String),
 }
 
@@ -272,9 +308,10 @@ pub struct QueueItem {
 
 pub enum BgMessage {
     Pipeline(ProgressEvent),
+    TranscriptionCancelled,
+    TranscriptionTranslationFailed(String),
     QueueItemStart {
         id: u64,
-        path: PathBuf,
     },
     QueueItemProgress {
         id: u64,
@@ -283,7 +320,7 @@ pub enum BgMessage {
     },
     QueueItemDone {
         id: u64,
-        segments: Vec<TranscriptSegment>,
+        cues: usize,
         music: usize,
         saved: Vec<PathBuf>,
     },
@@ -434,6 +471,7 @@ pub enum BgMessage {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(super) struct VideoProjectState {
+    pub(super) schema_version: u32,
     pub(super) revision: u64,
     pub(super) media_path: String,
     pub(super) project_name: String,
@@ -458,6 +496,7 @@ pub(super) struct VideoProjectState {
 impl Default for VideoProjectState {
     fn default() -> Self {
         Self {
+            schema_version: super::project_store::SCHEMA_VERSION,
             revision: 0,
             media_path: String::new(),
             project_name: String::new(),
@@ -547,7 +586,7 @@ pub(super) fn is_subtitle_file(path: &Path) -> bool {
 }
 
 pub(super) fn read_project(path: &Path) -> Option<VideoProjectState> {
-    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+    super::project_store::load(path).ok().flatten()
 }
 
 pub(super) fn read_newer_draft(media: &Path) -> Option<VideoProjectState> {
@@ -627,9 +666,18 @@ pub(super) fn delete_video_project_file(media_path: &Path) {
 pub(super) fn promote_draft_to_saved_project(media_path: &Path) -> Result<(), String> {
     let mut draft = read_newer_draft(media_path).ok_or("No newer recovery draft to save.")?;
     let saved = video_project_file_path(media_path);
-    draft.revision = next_project_revision(draft.revision);
-    let bytes = serde_json::to_vec(&draft).map_err(|error| error.to_string())?;
-    vellum_core::platform::atomic_write(&saved, bytes)
+    let existing = super::project_store::load(&saved).map_err(|error| {
+        format!(
+            "Cannot replace unreadable project {}: {error}",
+            saved.display()
+        )
+    })?;
+    draft.revision = next_project_revision(
+        draft
+            .revision
+            .max(existing.map_or(0, |project| project.revision)),
+    );
+    super::project_store::save(&saved, &draft)
         .map_err(|error| format!("Could not save {}: {error}", saved.display()))?;
     let _ = std::fs::remove_file(video_draft_file_path(media_path));
     clear_recovery_for(media_path);

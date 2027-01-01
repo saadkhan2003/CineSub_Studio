@@ -50,7 +50,7 @@ Export an armored or binary GPG secret key (`gpg --export-secret-keys <KEY_ID> |
 
 ## Cutting a New Signed Release
 
-Use a fresh version and move the notes from [Unreleased](../CHANGELOG.md#unreleased) into a heading such as `## [2.1.0]`. The tag workflow extracts that section for GitHub Releases, checks that every platform package is present, and requires signed update metadata before publishing.
+Use a fresh version and record its notes under a matching heading in [CHANGELOG.md](../CHANGELOG.md), such as `## [2.1.1]`. The tag workflow extracts that section for GitHub Releases, checks that every platform package is present, and requires signed update metadata before publishing.
 
 ```bash
 # After updating Cargo.toml, Cargo.lock, and CHANGELOG.md

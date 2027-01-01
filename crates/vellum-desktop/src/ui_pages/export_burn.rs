@@ -223,7 +223,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                 .child(
                     ui::button_sm(p, "eb-edit-lg", "Position →", BtnVariant::Outline)
                         .on_press(|s: &mut State| {
-                            s.assa_tab = AssaDesignTab::LogoWatermark;
+                            s.open_assa_tab(AssaDesignTab::LogoWatermark);
                             s.open_page(NavPage::AssaDesigner);
                         }),
                 ),
@@ -535,7 +535,7 @@ pub fn page_export_burn(s: &State, p: &Palette) -> El {
                         if can_burn { BtnVariant::Outline } else { BtnVariant::Disabled },
                     )
                     .grow(1.0)
-                    .help("Lossless multi-track soft-subtitle .MP4 (mov_text: Original + Translated)")
+                    .help("Copy video and audio and embed the selected subtitle track in MP4")
                     .on_press(|s: &mut State| s.start_remux_mp4()),
                 )
                 .child(

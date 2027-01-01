@@ -496,9 +496,13 @@ pub(crate) fn subtitle_overlay(s: &State, cfg: &SubtitleOverlayCfg) -> SubtitleO
         .map(str::trim)
         .filter(|t| !t.is_empty());
     let main_body = if track_mode == BurnTrackMode::TranslatedOnly {
-        tr_text
-            .map(str::to_string)
-            .unwrap_or_else(|| cue.main.trim().to_string())
+        let Some(translation) = tr_text else {
+            return SubtitleOverlayOut {
+                overlay: None,
+                fx_badge: None,
+            };
+        };
+        translation.to_owned()
     } else {
         cue.main.clone()
     };

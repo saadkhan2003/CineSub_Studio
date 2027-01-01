@@ -275,12 +275,25 @@ impl State {
                     req.max_words_per_cue = max_words_cue;
                 }
 
-                let _ = tx.send(BgMessage::QueueItemStart {
-                    id,
-                    path: req.input.clone(),
-                });
+                let _ = tx.send(BgMessage::QueueItemStart { id });
                 notify();
 
+                let output_dir = match batch_output_dir(&req.input) {
+                    Ok(directory) => directory,
+                    Err(error) => {
+                        failed += 1;
+                        let _ = tx.send(BgMessage::QueueItemFailed {
+                            id,
+                            error: format!("Cannot create an output folder: {error}"),
+                        });
+                        notify();
+                        continue;
+                    }
+                };
+                let output_base = output_dir
+                    .path()
+                    .join(req.input.file_name().unwrap_or("episode".as_ref()));
+                req.output_base = Some(output_base.clone());
                 let separate = req.vocal_mode == vellum_core::VocalIsolationMode::FullVocals;
                 let res = run_pipeline(&req, |ev| {
                     match &ev {
@@ -304,7 +317,6 @@ impl State {
                         }
                         _ => {}
                     }
-                    let _ = tx.send(BgMessage::Pipeline(ev));
                     notify();
                 });
 
@@ -397,7 +409,7 @@ impl State {
                                 }
                                 if let Ok(p) = write_translated_srt_with_wrap(
                                     &done.segments,
-                                    &req.input,
+                                    &output_base,
                                     tr_cfg.target.code(),
                                     bilingual,
                                     wrap,
@@ -416,7 +428,7 @@ impl State {
                             notify();
                             let tx_b = tx.clone();
                             let out_mp4 = {
-                                let base = default_burn_mp4_path(&req.input, burn_track);
+                                let base = default_burn_mp4_path(&output_base, burn_track);
                                 let tag = extra_render.platform.file_tag();
                                 if tag.is_empty() {
                                     base
@@ -428,7 +440,7 @@ impl State {
                                     base.with_file_name(format!("{stem}{tag}.mp4"))
                                 }
                             };
-                            if let Ok(mp4) = burn_subtitles_and_logo_with_render_options(
+                            match burn_subtitles_and_logo_with_render_options(
                                 &req.input,
                                 &out_mp4,
                                 &done.segments,
@@ -459,14 +471,24 @@ impl State {
                                     notify();
                                 },
                             ) {
-                                done.saved_files.push(mp4);
+                                Ok(mp4) => done.saved_files.push(mp4),
+                                Err(error) => {
+                                    failed += 1;
+                                    let _ = tx.send(BgMessage::QueueItemFailed {
+                                        id,
+                                        error: format!("Video export failed: {error:#}"),
+                                    });
+                                    notify();
+                                    continue;
+                                }
                             }
                         }
 
+                        let _ = output_dir.keep();
                         completed += 1;
                         let _ = tx.send(BgMessage::QueueItemDone {
                             id,
-                            segments: done.segments,
+                            cues: done.segments.len(),
                             music: done.music_segments,
                             saved: done.saved_files,
                         });
@@ -486,4 +508,19 @@ impl State {
             notify();
         });
     }
+}
+
+fn batch_output_dir(input: &std::path::Path) -> std::io::Result<tempfile::TempDir> {
+    let parent = input
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
+    let prefix = format!(
+        "{}-vellum-",
+        input
+            .file_stem()
+            .unwrap_or("episode".as_ref())
+            .to_string_lossy()
+    );
+    tempfile::Builder::new().prefix(&prefix).tempdir_in(parent)
 }

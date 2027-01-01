@@ -17,7 +17,10 @@ pub enum WorkspaceAction {
 
 impl WorkspaceAction {
     fn replaces_content(&self) -> bool {
-        !matches!(self, Self::Page(_) | Self::QueueFiles(_) | Self::Close)
+        !matches!(
+            self,
+            Self::Page(_) | Self::QueueFiles(_) | Self::Close | Self::Transcribe { .. }
+        )
     }
 
     pub fn description(&self) -> String {
@@ -71,7 +74,7 @@ impl State {
         if self.pending_workspace_action.is_some() {
             return false;
         }
-        if action == WorkspaceAction::Close && self.launcher_page().is_some() && self.is_running() {
+        if action == WorkspaceAction::Close && self.is_running() {
             self.project_open_failed(
                 "Finish or cancel the current task before closing Vellum.".into(),
             );
@@ -85,6 +88,9 @@ impl State {
         }
         self.sync_selected_editor_to_cue();
         self.sync_text_settings();
+        if matches!(action, WorkspaceAction::Transcribe { .. }) {
+            return self.run_workspace_action(action);
+        }
         if self.has_unsaved_changes() {
             self.sidebar_notifs_open = false;
             self.close_dropdown();
@@ -144,7 +150,7 @@ impl State {
             }
             WorkspaceAction::OpenLogo(path) => {
                 self.load_logo_from_path(&path);
-                self.assa_tab = super::AssaDesignTab::LogoWatermark;
+                self.open_assa_tab(super::AssaDesignTab::LogoWatermark);
                 self.navigate_to_page(NavPage::AssaDesigner);
             }
             WorkspaceAction::QueueFiles(paths) => {

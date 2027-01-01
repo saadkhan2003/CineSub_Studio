@@ -55,16 +55,19 @@ impl State {
     }
 
     pub(super) fn open_saved_project_for_source(&mut self, path: std::path::PathBuf) {
-        use super::types::{read_newer_draft, read_project, video_project_file_path};
+        use super::types::{read_newer_draft, video_project_file_path};
 
-        if read_project(&video_project_file_path(&path)).is_some() {
-            self.open_library_project(path, false);
-        } else if read_newer_draft(&path).is_some() {
-            self.open_library_project(path, true);
-        } else {
-            self.project_open_failed(
+        let saved = video_project_file_path(&path);
+        match super::project_store::load(&saved) {
+            Ok(Some(_)) => self.open_library_project(path, false),
+            _ if read_newer_draft(&path).is_some() => self.open_library_project(path, true),
+            Ok(None) => self.project_open_failed(
                 "No Vellum project matches this file. Choose New Project to use it.".into(),
-            );
+            ),
+            Err(error) => self.project_open_failed(format!(
+                "Could not read project {}: {error}",
+                saved.display()
+            )),
         }
     }
 

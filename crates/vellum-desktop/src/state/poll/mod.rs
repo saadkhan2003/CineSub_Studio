@@ -427,6 +427,12 @@ fn poll_background_job(s: &mut State) -> bool {
         changed = true;
     }
 
+    if disconnected && !finished_channel {
+        handle_worker_exit(s);
+        finished_channel = true;
+        changed = true;
+    }
+
     if finished_channel {
         s.rx = None;
         // Chain 5-Stage Full Auto Episode pipeline across stages when active!
@@ -442,12 +448,72 @@ fn poll_background_job(s: &mut State) -> bool {
     changed
 }
 
+/// A closed worker channel is terminal even when the worker exits before sending a result.
+fn handle_worker_exit(s: &mut State) {
+    use crate::state::{JobStatus, NavPage, NotifLevel, QueueItemStatus};
+
+    let error = "The background task stopped unexpectedly. Try the action again.";
+    if s.url_downloading {
+        messages::handle_bg_message(s, BgMessage::UrlDownloadFailed(error.into()));
+    } else if s.burn_running {
+        messages::handle_bg_message(s, BgMessage::BurnFailed(error.into()));
+    } else if s.transcription_cancel.is_some() {
+        messages::handle_bg_message(
+            s,
+            BgMessage::Pipeline(vellum_core::ProgressEvent::Failed(error.into())),
+        );
+    } else {
+        for job in &mut s.queue {
+            if matches!(job.status, QueueItemStatus::Running { .. }) {
+                job.status = QueueItemStatus::Failed(error.into());
+            }
+        }
+        if s.extracting_local_audio {
+            s.local_media_error = Some(error.into());
+        }
+        s.toast = Some(error.into());
+        s.status = JobStatus::Error(error.into());
+        s.push_notification(
+            "Background task stopped",
+            error,
+            NotifLevel::Error,
+            NavPage::Studio,
+        );
+    }
+    s.full_auto_stage = None;
+    s.queue_running = false;
+    s.ai_running = false;
+    s.ai_cancel = None;
+    s.multilang_running = false;
+    s.cue_ai_running = false;
+    s.models_loading = false;
+    s.extracting_local_audio = false;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::state::JobStatus;
     use std::sync::{Arc, atomic::AtomicBool, mpsc};
     use vellum_core::downloads::DownloadableId;
+
+    #[test]
+    fn disconnected_video_worker_releases_job_without_replacing_workspace() {
+        let mut state = State::new();
+        state.input_path.replace_text("original.mp4");
+        state.burn_running = true;
+        state.burn_cancel = Some(Arc::new(AtomicBool::new(false)));
+        let (tx, rx) = mpsc::channel();
+        state.rx = Some(rx);
+        drop(tx);
+
+        assert!(poll_background_job(&mut state));
+        assert!(state.rx.is_none());
+        assert!(!state.burn_running);
+        assert!(state.burn_cancel.is_none());
+        assert_eq!(state.input_path.text, "original.mp4");
+        assert!(matches!(state.status, JobStatus::Error(_)));
+    }
 
     #[test]
     fn disconnected_download_releases_job_and_reports_failure() {

@@ -311,8 +311,17 @@ impl State {
                 }
             };
 
-            let out_dir = base_dir.join(format!("{stem}_subtitles"));
-            let _ = std::fs::create_dir_all(&out_dir);
+            let out_dir = match super::export_folder::create_dir(&base_dir.join(&stem), "multilang")
+            {
+                Ok(directory) => directory,
+                Err(error) => {
+                    let _ = tx.send(BgMessage::MultiLangFailed(format!(
+                        "Cannot create the output folder: {error}"
+                    )));
+                    notify();
+                    return;
+                }
+            };
             let mut exported_files: Vec<PathBuf> = Vec::new();
             let mut mkv_tracks: Vec<(TargetLanguage, PathBuf)> = Vec::new();
 
@@ -370,10 +379,10 @@ impl State {
                 match res {
                     Ok(_) => {
                         let wrap = lang.netflix_max_chars_per_line();
-                        let out_base = out_dir.join(format!("{stem}.srt"));
+                        let srt_base = out_dir.path().join(format!("{stem}.srt"));
                         if let Ok(srt_path) = write_translated_srt_with_wrap(
                             &segs_lang,
-                            &out_base,
+                            &srt_base,
                             lang.code(),
                             false,
                             wrap,
@@ -382,7 +391,7 @@ impl State {
                         }
                         let mut lang_style = ass_base_style.clone();
                         lang_style.font_name = lang.default_font().to_string();
-                        let ass_path = out_dir.join(format!("{stem}.{}.ass", lang.code()));
+                        let ass_path = out_dir.path().join(format!("{stem}.{}.ass", lang.code()));
                         if write_ass_for_track(
                             &segs_lang,
                             &ass_path,
@@ -417,13 +426,16 @@ impl State {
                         detail: format!("Muxing {} language tracks into MKV...", mkv_tracks.len()),
                     });
                     notify();
-                    let out_mkv = base_dir.join(format!("{stem}_multilang.mkv"));
+                    let out_mkv = out_dir.path().join(format!("{stem}_multilang.mkv"));
                     if let Ok(path) = remux_multilang_mkv(mp, &out_mkv, &mkv_tracks) {
                         mkv_out = Some(path);
                     }
                 }
             }
 
+            if !exported_files.is_empty() || mkv_out.is_some() {
+                let _ = out_dir.keep();
+            }
             let _ = tx.send(BgMessage::MultiLangDone {
                 languages_done: total_langs,
                 exported_files,

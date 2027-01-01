@@ -1,6 +1,6 @@
 use super::types::{
     RecoverySession, VideoProjectState, clear_recovery_for, next_project_revision,
-    read_newer_draft, read_project, save_recovery_session, scan_recent_projects, toggle_html_wrap,
+    read_newer_draft, save_recovery_session, scan_recent_projects, toggle_html_wrap,
     video_draft_file_path, video_project_file_path,
 };
 use super::{ExportPreviewMode, JobStatus, State, StudioViewMode, load_logo_pixels_from_path};
@@ -63,6 +63,7 @@ impl State {
 
     fn project_snapshot(&self) -> VideoProjectState {
         VideoProjectState {
+            schema_version: super::project_store::SCHEMA_VERSION,
             revision: self
                 .saved_project_snapshot
                 .as_ref()
@@ -221,7 +222,26 @@ impl State {
         )?;
         self.ensure_draft_can_be_replaced(&media_path)?;
         let path = video_project_file_path(&media_path);
-        let disk_revision = read_project(&path).map_or(0, |project| project.revision);
+        let disk_revision = super::project_store::load(&path)
+            .map_err(|error| {
+                format!(
+                    "Cannot replace unreadable project {}: {error}",
+                    path.display()
+                )
+            })?
+            .map_or(0, |project| project.revision);
+        if self.project_saved_permanently
+            && disk_revision
+                != self
+                    .saved_project_snapshot
+                    .as_ref()
+                    .map_or(0, |saved| saved.revision)
+        {
+            return Err(
+                "The saved project changed on disk. Reopen it before replacing that version."
+                    .into(),
+            );
+        }
         snapshot.revision = next_project_revision(
             snapshot
                 .revision
@@ -519,7 +539,18 @@ impl State {
         } else {
             read_newer_draft(path)
         };
-        let saved = read_project(&video_project_file_path(path));
+        let saved_path = video_project_file_path(path);
+        let saved = match super::project_store::load(&saved_path) {
+            Ok(saved) => saved,
+            Err(_) if recover => None,
+            Err(error) => {
+                self.project_open_failed(format!(
+                    "Could not read project {}: {error}",
+                    saved_path.display()
+                ));
+                return false;
+            }
+        };
         let subtitle_only = super::types::is_subtitle_file(path);
         let source_cues = if saved.is_none() && subtitle_only {
             match vellum_core::subtitle::parse_any_subtitle(path) {
@@ -1382,9 +1413,7 @@ fn recovery_summary(media_path: PathBuf, snapshot: &VideoProjectState) -> Recove
     }
 }
 
-fn write_project(path: &Path, snapshot: &VideoProjectState) -> std::io::Result<()> {
-    vellum_core::platform::atomic_write(path, serde_json::to_vec(snapshot)?)
-}
+use super::project_store::save as write_project;
 
 /// Copies the settings whose active values belong to the opened media project.
 fn copy_project_settings(source: &AppSettings, target: &mut AppSettings) {
@@ -1402,7 +1431,7 @@ fn copy_project_settings(source: &AppSettings, target: &mut AppSettings) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::NavPage;
+    use crate::state::{NavPage, types::read_project};
     use rune::{Env, Runtime};
 
     #[test]

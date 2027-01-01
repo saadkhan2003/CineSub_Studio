@@ -282,11 +282,15 @@ impl State {
 
         self.push_undo(&format!("AI Translate → {}", cfg.target.short_label()));
         let segs = self.segments.clone();
-        let base_out = if !self.input_path.text.trim().is_empty() {
-            Some(PathBuf::from(self.input_path.text.trim()))
-        } else {
-            None
-        };
+        let save_input = (!self.input_path.text.trim().is_empty())
+            .then(|| PathBuf::from(self.input_path.text.trim()));
+        let output_dir = save_input
+            .as_deref()
+            .and_then(|anchor| super::export_folder::create_dir(anchor, "translated").ok());
+        let base_out = output_dir
+            .as_ref()
+            .zip(save_input.as_deref())
+            .map(|(directory, anchor)| super::export_folder::base_in(directory.path(), anchor));
         let bilingual = self.settings.bilingual_export;
         let wrap = self.settings.max_wrap_chars;
 
@@ -354,6 +358,11 @@ impl State {
                         )
                         .ok()
                     });
+                    if saved.is_some()
+                        && let Some(directory) = output_dir
+                    {
+                        let _ = directory.keep();
+                    }
                     let _ = tx.send(BgMessage::TranslateFinished {
                         lang: cfg.target,
                         count: all_pairs.len(),
@@ -401,11 +410,15 @@ impl State {
 
         self.push_undo(scope.label());
         let segs = self.segments.clone();
-        let base_out = if !self.input_path.text.trim().is_empty() {
-            Some(PathBuf::from(self.input_path.text.trim()))
-        } else {
-            None
-        };
+        let save_input = (!self.input_path.text.trim().is_empty())
+            .then(|| PathBuf::from(self.input_path.text.trim()));
+        let output_dir = save_input
+            .as_deref()
+            .and_then(|anchor| super::export_folder::create_dir(anchor, "proofread").ok());
+        let base_out = output_dir
+            .as_ref()
+            .zip(save_input.as_deref())
+            .map(|(directory, anchor)| super::export_folder::base_in(directory.path(), anchor));
         let bilingual = self.settings.bilingual_export;
         let wrap = self.settings.max_wrap_chars;
         let provider_label = self.settings.provider.label();
@@ -585,6 +598,11 @@ impl State {
                 }
             }
 
+            if !saved_paths.is_empty()
+                && let Some(directory) = output_dir
+            {
+                let _ = directory.keep();
+            }
             let _ = tx.send(BgMessage::ProofreadFinished {
                 scope,
                 original_changed,

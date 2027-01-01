@@ -13,6 +13,14 @@ use vellum_core::subtitle::{
 };
 
 impl State {
+    pub fn open_assa_tab(&mut self, tab: super::AssaDesignTab) {
+        if tab != self.assa_tab {
+            self.assa_tab = tab;
+            self.ass_color_target = None;
+            self.font_picker.open = false;
+        }
+    }
+
     // ─── Universal Design Undo / Redo (ASSA Styles, Logo, Extra Layers & Masks) ──
 
     pub fn capture_design_snapshot(&self, label: &str) -> super::DesignSnapshot {
@@ -666,64 +674,56 @@ impl State {
 
     /// Losslessly muxes Original (+ Translated if present) soft-subtitle `mov_text` tracks into MP4.
     pub fn start_remux_mp4(&mut self) {
-        if self.is_running() {
-            return;
-        }
-        let media = PathBuf::from(self.input_path.text.trim());
-        if !media.is_file() {
-            self.toast = Some("Open a video file first.".into());
-            return;
-        }
-        if self.segments.is_empty() {
-            self.toast = Some("No subtitles loaded to mux into MP4.".into());
-            return;
-        }
-        let stem = media
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("video");
-        let default_name = format!("{stem}_softsubs.mp4");
-        let Some(out_mp4) = save_dialog("Save Multi-Track Soft-Sub MP4", &default_name, &["*.mp4"])
-        else {
-            return;
-        };
+        self.choose_video_export_destination(super::video_export::VideoExportKind::SoftMp4);
+    }
 
+    pub(super) fn render_remux_mp4(
+        &mut self,
+        destination: super::video_export::VideoExportDestination,
+    ) {
         self.sync_selected_editor_to_cue();
-        let segs = self.segments.clone();
+        let media = PathBuf::from(self.input_path.text.trim());
+        let segments = self.segments.clone();
+        let track = self.settings.burn_track_mode;
+        let external = PathBuf::from(self.settings.burn_external_sub_path.trim());
         let wrap = self.settings.max_wrap_chars;
-        let lang_code = self.settings.target_lang.code().to_string();
-        let cancel_flag = Arc::new(AtomicBool::new(false));
+        let lang = self.settings.target_lang.code();
+        let cancel = Arc::new(AtomicBool::new(false));
         self.burn_running = true;
-        self.burn_cancel = Some(Arc::clone(&cancel_flag));
+        self.burn_cancel = Some(Arc::clone(&cancel));
         self.burn_progress = None;
         self.status = JobStatus::Running {
-            stage: "Muxing Multi-Track Soft-Sub MP4...".to_string(),
-            progress: 0.45,
-            detail: "Lossless stream-copy with mov_text subtitle track(s)".to_string(),
+            stage: format!("Muxing Soft-Sub MP4 ({})", track.short_label()),
+            progress: 0.4,
+            detail: "Copying video and audio with a selectable subtitle track".into(),
         };
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         let waker = Arc::clone(&self.waker);
-        self.toast = Some("Muxing lossless multi-track soft-sub MP4...".into());
 
         std::thread::spawn(move || {
-            let notify = || {
-                if let Ok(g) = waker.lock() {
-                    if let Some(ref w) = *g {
-                        w();
-                    }
-                }
-            };
-            match vellum_core::edit::remux_multitrack_mp4(&media, &segs, &out_mp4, wrap, &lang_code)
+            let result = destination.write(|work| {
+                let subtitles = if track == BurnTrackMode::ExternalFile {
+                    vellum_core::subtitle::parse_any_subtitle(&external)
+                        .map_err(|error| format!("Cannot read {}: {error:#}", external.display()))?
+                } else {
+                    vellum_core::subtitle::segments_for_track(&segments, track)
+                };
+                let lang = (track == BurnTrackMode::TranslatedOnly).then_some(lang);
+                vellum_core::edit::remux_soft_subtitles_mp4(
+                    &media, work, &subtitles, wrap, lang, &cancel,
+                )
+                .map_err(|error| format!("{error:#}"))
+            });
+            let _ = tx.send(match result {
+                Ok(path) => BgMessage::BurnDone(path),
+                Err(error) => BgMessage::BurnFailed(error),
+            });
+            if let Ok(wake) = waker.lock()
+                && let Some(wake) = wake.as_ref()
             {
-                Ok(out) => {
-                    let _ = tx.send(BgMessage::BurnDone(out));
-                }
-                Err(e) => {
-                    let _ = tx.send(BgMessage::BurnFailed(format!("{e:#}")));
-                }
+                wake();
             }
-            notify();
         });
     }
 

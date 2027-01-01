@@ -1,6 +1,6 @@
 use super::types::{DialogKind, discover_installed_fonts, run_native_file_dialog};
 use super::video_export::{VideoExportDestination, VideoExportKind};
-use super::{BgMessage, ExportPreviewMode, JobStatus, NavPage, SetupIssue, State};
+use super::{BgMessage, JobStatus, NavPage, SetupIssue, State};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,11 +11,9 @@ use vellum_core::downloads::{
     target_path_for,
 };
 use vellum_core::glossary::SeriesPreset;
-use vellum_core::subtitle::{
-    OutputFormat, write_outputs_with_wrap, write_translated_srt_with_wrap,
-};
-use vellum_core::translate::{ProviderPreset, translate_segments};
-use vellum_core::{PipelineRequest, ProgressEvent, SystemInfo, run_pipeline};
+use vellum_core::subtitle::{BurnTrackMode, OutputFormat};
+use vellum_core::translate::{ProviderPreset, translate_segments_cancellable};
+use vellum_core::{PipelineRequest, ProgressEvent, SystemInfo, transcribe_for_project};
 
 impl State {
     // ─── In-App Downloads & Live Dependency Verification ──────────────────────
@@ -561,7 +559,7 @@ impl State {
     }
 
     pub(super) fn run_transcription(&mut self, full_auto: bool) {
-        if self.is_running() {
+        if self.is_running() || self.rx.is_some() {
             return;
         }
         self.sync_text_settings();
@@ -582,29 +580,16 @@ impl State {
             return;
         }
 
-        let req = self.build_pipeline_request(input, self.series);
+        let mut req = self.build_pipeline_request(input, self.series);
         let auto_tr = self.settings.auto_translate_after;
         let tr_cfg = self.build_translate_config(self.series);
-        let bilingual = self.settings.bilingual_export;
-        let wrap = self.settings.max_wrap_chars;
-
         if full_auto {
             self.full_auto_stage = Some(1);
         }
         self.page = NavPage::Studio;
         self.live_cue_count = 0;
-        self.segments.clear();
-        self.selected_index = None;
-        self.cue_editor.replace_text("");
-        self.translation_editor.replace_text("");
-        self.saved_files.clear();
-        self.last_rendered_video = None;
-        self.exact_preview_pixels = None;
-        self.rendered_player = None;
-        self.rendered_player_time_s = 0.0;
-        self.rendered_player_dur_s = 0.0;
-        self.export_preview_mode = ExportPreviewMode::LiveWysiwyg;
-        self.dirty = false;
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.transcription_cancel = Some(Arc::clone(&cancel));
         self.toast = None;
         self.status = JobStatus::Running {
             stage: "Preparing audio pipeline...".to_string(),
@@ -625,112 +610,122 @@ impl State {
                 }
             };
 
-            let res = run_pipeline(&req, |ev| {
-                let _ = tx.send(BgMessage::Pipeline(ev));
-                notify();
-            });
-
-            match res {
-                Ok(mut done) => {
-                    if auto_tr && !done.segments.is_empty() {
-                        let _ = tx.send(BgMessage::Pipeline(ProgressEvent::Stage(format!(
-                            "Auto-translating into {}...",
-                            tr_cfg.target.display_name()
-                        ))));
+            let result = (|| -> Result<_, String> {
+                let stems = if req.save_stems
+                    && req.vocal_mode == vellum_core::VocalIsolationMode::FullVocals
+                {
+                    let parent = vellum_core::platform::data_dir().join("audio-stems");
+                    std::fs::create_dir_all(&parent).map_err(|error| {
+                        format!("Cannot create the audio stems folder: {error}")
+                    })?;
+                    let directory = tempfile::Builder::new()
+                        .prefix("vellum-")
+                        .tempdir_in(parent)
+                        .map_err(|error| format!("Cannot open the audio stems folder: {error}"))?;
+                    let name = req.input.file_name().unwrap_or("audio".as_ref());
+                    req.output_base = Some(directory.path().join(name));
+                    Some(directory)
+                } else {
+                    None
+                };
+                let mut result = transcribe_for_project(&req, &cancel, |event| {
+                    if !cancel.load(Ordering::Relaxed) {
+                        let _ = tx.send(BgMessage::Pipeline(event));
                         notify();
-                        if let Ok(pairs) = translate_segments(&done.segments, &tr_cfg, |d, t, b| {
-                            let _ = tx.send(BgMessage::TranslateBatch {
-                                done: d,
-                                total: t,
-                                pairs: b.to_vec(),
-                            });
-                            notify();
-                        }) {
-                            for (idx, tr) in pairs {
-                                if let Some(s) = done.segments.iter_mut().find(|x| x.index == idx) {
-                                    s.translation = Some(tr);
+                    }
+                })
+                .map_err(|error| format!("{error:#}"))?;
+
+                if result.segments.is_empty() {
+                    return Err("Whisper did not find any subtitle cues.".into());
+                }
+                if auto_tr && !cancel.load(Ordering::Relaxed) {
+                    let _ = tx.send(BgMessage::Pipeline(ProgressEvent::Stage(format!(
+                        "Auto-translating into {}...",
+                        tr_cfg.target.display_name()
+                    ))));
+                    notify();
+                    match translate_segments_cancellable(
+                        &result.segments,
+                        &tr_cfg,
+                        Some(&cancel),
+                        |_, _, _| {},
+                    ) {
+                        Ok(pairs) => {
+                            for (id, translation) in pairs {
+                                if let Some(cue) =
+                                    result.segments.iter_mut().find(|cue| cue.index == id)
+                                {
+                                    if vellum_core::glossary::is_quran_or_religious_recitation(
+                                        &translation,
+                                    ) {
+                                        cue.is_music = false;
+                                    }
+                                    cue.translation = Some(translation);
                                 }
                             }
-                            if let Ok(p) = write_translated_srt_with_wrap(
-                                &done.segments,
-                                &req.input,
-                                tr_cfg.target.code(),
-                                bilingual,
-                                wrap,
-                            ) {
-                                done.saved_files.push(p);
-                            }
                         }
+                        Err(error) if !cancel.load(Ordering::Relaxed) => {
+                            let _ = tx.send(BgMessage::TranscriptionTranslationFailed(format!(
+                                "{error:#}"
+                            )));
+                        }
+                        Err(_) => {}
                     }
-                    let _ = tx.send(BgMessage::Pipeline(ProgressEvent::Finished(done)));
                 }
-                Err(err) => {
-                    let _ = tx.send(BgMessage::Pipeline(ProgressEvent::Failed(format!(
-                        "{err:#}"
-                    ))));
+                if cancel.load(Ordering::Relaxed) {
+                    return Err("Transcription cancelled".into());
                 }
-            }
+                if let (Some(directory), Some(base)) = (stems, req.output_base.as_ref()) {
+                    result.saved_files.extend(
+                        [
+                            base.with_extension("vocals.wav"),
+                            base.with_extension("music.wav"),
+                        ]
+                        .into_iter()
+                        .filter(|path| path.is_file()),
+                    );
+                    if !result.saved_files.is_empty() {
+                        let _ = directory.keep();
+                    }
+                }
+                Ok(result)
+            })();
+
+            let message = match result {
+                Ok(result) => BgMessage::Pipeline(ProgressEvent::Finished(result)),
+                Err(_) if cancel.load(Ordering::Relaxed) => BgMessage::TranscriptionCancelled,
+                Err(error) => BgMessage::Pipeline(ProgressEvent::Failed(error)),
+            };
+            let _ = tx.send(message);
             notify();
         });
     }
 
-    pub fn export_current(&mut self, fmt: OutputFormat) {
-        if self.segments.is_empty() {
-            self.toast =
-                Some("Nothing to export yet — transcribe or open an SRT first.".to_string());
-            return;
-        }
-        self.sync_selected_editor_to_cue();
-        let base = if !self.input_path.text.trim().is_empty() {
-            PathBuf::from(self.input_path.text.trim())
-        } else {
-            self.project_root.join("samples/vellum_export")
-        };
-        match write_outputs_with_wrap(&self.segments, &base, fmt, self.settings.max_wrap_chars) {
-            Ok(files) => {
-                if let Some(first) = files.first() {
-                    self.toast = Some(format!("Exported {}", first.display()));
-                }
-                self.saved_files = files;
-            }
-            Err(e) => {
-                self.toast = Some(format!("Export failed: {e}"));
-            }
+    pub fn cancel_transcription(&mut self) {
+        if let Some(cancel) = &self.transcription_cancel {
+            cancel.store(true, Ordering::Relaxed);
+            self.toast = Some("Stopping after the current processing step…".into());
         }
     }
 
+    pub fn export_current(&mut self, format: OutputFormat) {
+        self.export_for_track(format, BurnTrackMode::OriginalOnly);
+    }
+
     pub fn export_translated_srt(&mut self) {
-        if !self.has_translations() {
-            self.toast = Some("No translations yet — open AI Translator first.".to_string());
-            return;
-        }
-        self.sync_selected_editor_to_cue();
-        let base = if !self.input_path.text.trim().is_empty() {
-            PathBuf::from(self.input_path.text.trim())
+        let track = if self.settings.bilingual_export {
+            BurnTrackMode::Bilingual
         } else {
-            self.project_root.join("samples/vellum_export")
+            BurnTrackMode::TranslatedOnly
         };
-        match write_translated_srt_with_wrap(
-            &self.segments,
-            &base,
-            self.settings.target_lang.code(),
-            self.settings.bilingual_export,
-            self.settings.max_wrap_chars,
-        ) {
-            Ok(path) => {
-                self.toast = Some(format!("Saved {}", path.display()));
-                self.saved_files.push(path);
-            }
-            Err(e) => {
-                self.toast = Some(format!("Translated export failed: {e}"));
-            }
-        }
+        self.export_for_track(OutputFormat::Srt, track);
     }
 
     pub fn open_output_folder(&mut self) {
         let dir = self
             .saved_files
-            .first()
+            .last()
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .or_else(|| {
                 let raw = self.input_path.text.trim();

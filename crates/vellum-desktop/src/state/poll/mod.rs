@@ -457,6 +457,11 @@ fn handle_worker_exit(s: &mut State) {
         messages::handle_bg_message(s, BgMessage::UrlDownloadFailed(error.into()));
     } else if s.burn_running {
         messages::handle_bg_message(s, BgMessage::BurnFailed(error.into()));
+    } else if s.audio_export_cancel.is_some() {
+        s.finish_transcription_audio_export(
+            std::path::PathBuf::from(s.input_path.text.trim()),
+            Err(error.into()),
+        );
     } else if s.transcription_cancel.is_some() {
         messages::handle_bg_message(
             s,

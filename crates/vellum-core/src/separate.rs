@@ -5,6 +5,7 @@ use ort::value::TensorRef;
 use rustfft::num_complex::Complex32;
 use rustfft::{Fft, FftPlanner};
 use std::f32::consts::PI;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Arc, OnceLock, atomic::AtomicBool};
 use std::time::{Duration, Instant};
@@ -139,33 +140,10 @@ impl<'a> VocalSeparator<'a> {
             let chunk_l = &pad_l[offset..offset + CHUNK_SIZE];
             let chunk_r = &pad_r[offset..offset + CHUNK_SIZE];
 
-            match classify_chunk(
-                &chunk_l[TRIM..TRIM + GEN_SIZE],
-                &chunk_r[TRIM..TRIM + GEN_SIZE],
-            ) {
-                ChunkKind::Silence => {
-                    vocals_l.extend(std::iter::repeat_n(0.0f32, GEN_SIZE));
-                    vocals_r.extend(std::iter::repeat_n(0.0f32, GEN_SIZE));
-                }
-                ChunkKind::CleanSpeech => {
-                    vocals_l.extend_from_slice(&chunk_l[TRIM..TRIM + GEN_SIZE]);
-                    vocals_r.extend_from_slice(&chunk_r[TRIM..TRIM + GEN_SIZE]);
-                }
-                ChunkKind::MusicOrMixed => {
-                    if self.engine.is_none() {
-                        self.engine = Some(MdxEngine::new(model_path)?);
-                    }
-                    let engine = self.engine.as_mut().expect("the engine was initialized");
-                    engine.separate_chunk(chunk_l, chunk_r)?;
-                    for i in TRIM..TRIM + GEN_SIZE {
-                        vocals_l.push((engine.recon_l[i] * COMPENSATE).clamp(-1.0, 1.0));
-                        vocals_r.push((engine.recon_r[i] * COMPENSATE).clamp(-1.0, 1.0));
-                    }
-
-                    // Gentle 4ms yield between chunks keeps Wayland/X11 desktop UI responsive
-                    std::thread::sleep(Duration::from_millis(4));
-                }
-            }
+            self.isolate_chunk(chunk_l, chunk_r, GEN_SIZE, |l, r| {
+                vocals_l.push(l);
+                vocals_r.push(r);
+            })?;
 
             let done = chunk_idx + 1;
             let elapsed = start.elapsed().as_secs_f64();
@@ -197,6 +175,108 @@ impl<'a> VocalSeparator<'a> {
             elapsed_s: start.elapsed().as_secs_f64(),
             used_gpu: false,
         })
+    }
+
+    /// Reads 44.1 kHz stereo PCM and writes mono PCM using a single reusable model window.
+    /// Only the two context margins cross chunk boundaries. Every source frame has
+    /// one output frame, including silence and the final partial chunk.
+    pub(crate) fn stream_mono_s16(
+        &mut self,
+        mut input: impl Read,
+        mut output: impl Write,
+        cancel: &AtomicBool,
+        mut on_progress: impl FnMut(f64),
+    ) -> Result<u64> {
+        const FRAME_BYTES: usize = 4;
+        let mut raw = vec![0; TRIM * FRAME_BYTES];
+        let mut left = vec![0.0; CHUNK_SIZE];
+        let mut right = vec![0.0; CHUNK_SIZE];
+        let mut mono = Vec::with_capacity(GEN_SIZE * 2);
+        let mut total = 0u64;
+
+        loop {
+            crate::check_transcription_cancelled(Some(cancel))?;
+            input
+                .by_ref()
+                .take((CHUNK_SIZE * FRAME_BYTES - raw.len()) as u64)
+                .read_to_end(&mut raw)
+                .context("Could not read decoded audio")?;
+            let valid_bytes = raw.len();
+            anyhow::ensure!(
+                valid_bytes % FRAME_BYTES == 0,
+                "Incomplete decoded audio frame."
+            );
+            let available = valid_bytes / FRAME_BYTES - TRIM;
+            if available == 0 {
+                return Ok(total);
+            }
+            let frames = available.min(GEN_SIZE);
+
+            raw.resize(CHUNK_SIZE * FRAME_BYTES, 0);
+            for ((l, r), frame) in left
+                .iter_mut()
+                .zip(&mut right)
+                .zip(raw.chunks_exact(FRAME_BYTES))
+            {
+                *l = f32::from(i16::from_le_bytes([frame[0], frame[1]])) / 32768.0;
+                *r = f32::from(i16::from_le_bytes([frame[2], frame[3]])) / 32768.0;
+            }
+            mono.clear();
+            self.isolate_chunk(&left, &right, frames, |l, r| {
+                let sample = ((l + r) * 0.5 * 32767.0) as i16;
+                mono.extend_from_slice(&sample.to_le_bytes());
+            })?;
+            output
+                .write_all(&mono)
+                .context("Could not encode isolated vocals")?;
+            total += frames as u64;
+            on_progress(total as f64 / 44_100.0);
+
+            if available <= GEN_SIZE {
+                return Ok(total);
+            }
+            raw.copy_within(GEN_SIZE * FRAME_BYTES..valid_bytes, 0);
+            raw.truncate(valid_bytes - GEN_SIZE * FRAME_BYTES);
+        }
+    }
+
+    fn isolate_chunk(
+        &mut self,
+        left: &[f32],
+        right: &[f32],
+        frames: usize,
+        mut write_frame: impl FnMut(f32, f32),
+    ) -> Result<()> {
+        let center = TRIM..TRIM + GEN_SIZE;
+        let range = TRIM..TRIM + frames;
+        match classify_chunk(&left[center.clone()], &right[center]) {
+            ChunkKind::Silence => {
+                for _ in range {
+                    write_frame(0.0, 0.0);
+                }
+            }
+            ChunkKind::CleanSpeech => {
+                for i in range {
+                    write_frame(left[i], right[i]);
+                }
+            }
+            ChunkKind::MusicOrMixed => {
+                if self.engine.is_none() {
+                    self.engine = Some(MdxEngine::new(self.model_path)?);
+                }
+                let engine = self.engine.as_mut().expect("the engine was initialized");
+                engine.separate_chunk(left, right)?;
+                for i in range {
+                    write_frame(
+                        (engine.recon_l[i] * COMPENSATE).clamp(-1.0, 1.0),
+                        (engine.recon_r[i] * COMPENSATE).clamp(-1.0, 1.0),
+                    );
+                }
+                // Yield between model runs to keep the desktop responsive.
+                std::thread::sleep(Duration::from_millis(4));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -483,6 +563,40 @@ fn compute_istft_into(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streaming_vocals_match_full_separation_at_chunk_boundaries() {
+        let model = tempfile::NamedTempFile::new().unwrap();
+        let mut pcm = Vec::new();
+        let mut channel = Vec::new();
+        // Leave quiet regions in each chunk so the shared clean-speech path can
+        // pass these samples through without loading ONNX.
+        for i in 0..2 * GEN_SIZE + 509 {
+            let sample: i16 = if i % GEN_SIZE < 500 {
+                5200 - (i % 300) as i16
+            } else {
+                0
+            };
+            pcm.extend_from_slice(&sample.to_le_bytes());
+            pcm.extend_from_slice(&sample.to_le_bytes());
+            channel.push(f32::from(sample) / 32768.0);
+        }
+
+        let expected = VocalSeparator::new(model.path())
+            .separate(&channel, &channel, None, |_, _, _, _| {})
+            .unwrap()
+            .vocals_mono()
+            .iter()
+            .flat_map(|&sample| ((sample * 32767.0) as i16).to_le_bytes())
+            .collect::<Vec<_>>();
+        let mut streamed = Vec::new();
+        let samples = VocalSeparator::new(model.path())
+            .stream_mono_s16(&pcm[..], &mut streamed, &AtomicBool::new(false), |_| {})
+            .unwrap();
+
+        assert_eq!(samples as usize, channel.len());
+        assert_eq!(streamed, expected);
+    }
 
     #[test]
     fn test_shared_ort_env_reusable_across_calls() {

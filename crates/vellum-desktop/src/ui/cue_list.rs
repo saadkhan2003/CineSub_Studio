@@ -337,8 +337,10 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
     }
 
     let foreground_job = background_download_page(s).is_none();
-    let show_center_processing =
-        foreground_job && s.segments.is_empty() && matches!(s.status, JobStatus::Running { .. });
+    let show_center_processing = foreground_job
+        && s.audio_export_cancel.is_none()
+        && s.segments.is_empty()
+        && matches!(s.status, JobStatus::Running { .. });
     if !show_center_processing
         && matches!(
             s.status,
@@ -348,6 +350,46 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
         if let Some(banner) = job_status_banner(s, p) {
             out = out.child(el().w_full().px(10.0).py(5.0).child(banner));
         }
+    }
+    if let Some(output) = s.transcription_audio_output() {
+        let filename = output
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("FLAC");
+        out = out.child(
+            row()
+                .key("transcription-audio-output")
+                .w_full()
+                .px(10.0)
+                .py(6.0)
+                .gap(8.0)
+                .center_y()
+                .fill(p.sidebar)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(
+                            text("Transcription audio ready")
+                                .font(p.font_label())
+                                .color(p.fg),
+                        )
+                        .child(
+                            text(truncate_middle(filename, 44))
+                                .font(p.font_mono_sm())
+                                .color(p.fg_muted),
+                        ),
+                )
+                .child(
+                    ui::button_sm(
+                        p,
+                        "reveal-transcription-audio",
+                        "Show Folder",
+                        BtnVariant::Outline,
+                    )
+                    .on_press(|s: &mut State| s.open_transcription_audio_folder()),
+                ),
+        );
     }
 
     // In side-by-side multi-column layouts with Monitor open, use 2-line cue cards

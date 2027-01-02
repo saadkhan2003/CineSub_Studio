@@ -426,6 +426,14 @@ pub enum BgMessage {
     UrlDownloadProgress(UrlDownloadProgress),
     UrlDownloadDone(PathBuf),
     AudioImportFinished(Result<PathBuf, String>),
+    AudioExportProgress {
+        processed_s: f64,
+        duration_s: f64,
+    },
+    AudioExportFinished {
+        source: PathBuf,
+        result: Result<Option<PathBuf>, String>,
+    },
     UrlDownloadFailed(String),
     VoiceGenderDone {
         updates: Vec<(usize, String)>,

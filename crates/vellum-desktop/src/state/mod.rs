@@ -21,6 +21,7 @@ mod source_scan;
 mod studio_ops;
 mod subtitle_preview;
 mod system_ops;
+mod transcription_audio;
 mod types;
 mod video_export;
 mod workspace_actions;
@@ -267,6 +268,8 @@ pub struct State {
     pub burn_progress: Option<BurnProgress>,
     pub burn_cancel: Option<Arc<AtomicBool>>,
     pub transcription_cancel: Option<Arc<AtomicBool>>,
+    pub audio_export_cancel: Option<Arc<AtomicBool>>,
+    last_transcription_audio: Option<(PathBuf, PathBuf)>,
     pub last_rendered_video: Option<PathBuf>,
 
     // Self-Contained Downloads & Dependency Health Center
@@ -734,6 +737,8 @@ impl State {
             burn_progress: None,
             burn_cancel: None,
             transcription_cancel: None,
+            audio_export_cancel: None,
+            last_transcription_audio: None,
             last_rendered_video: None,
             deps,
             download_running: false,

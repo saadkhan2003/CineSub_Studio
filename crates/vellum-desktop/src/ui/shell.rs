@@ -462,7 +462,17 @@ fn top_header(s: &State, p: &Palette, window_width: f32) -> El {
 
     bar = bar.child(spacer());
 
-    if s.transcription_cancel.is_some() {
+    if s.audio_export_cancel.is_some() {
+        bar = bar.child(
+            ui::button_sm(
+                p,
+                "hdr-cancel-audio-export",
+                "Cancel Audio Export",
+                BtnVariant::Destructive,
+            )
+            .on_press(|s: &mut State| s.cancel_transcription_audio_export()),
+        );
+    } else if s.transcription_cancel.is_some() {
         bar = bar.child(
             ui::button(
                 p,
@@ -508,6 +518,26 @@ fn top_header(s: &State, p: &Palette, window_width: f32) -> El {
     }
 
     if s.page == NavPage::Studio {
+        if has_media && !add_video && s.audio_export_cancel.is_none() {
+            let export = ui::button_sm_icon(
+                p,
+                "hdr-export-transcription-audio",
+                Icon::Downloads,
+                if compact_studio { "" } else { "Export Audio" },
+                if running {
+                    BtnVariant::Disabled
+                } else {
+                    BtnVariant::Outline
+                },
+            )
+            .help("Export Audio for Transcription · isolate and level vocals into a 16 kHz FLAC")
+            .on_press(|s: &mut State| s.start_transcription_audio_export());
+            bar = bar.child(if compact_studio {
+                export.w(p.sz(32.0)).px(0.0)
+            } else {
+                export
+            });
+        }
         bar = bar
             .child(
                 ui::button_sm_icon(

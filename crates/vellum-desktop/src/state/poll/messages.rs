@@ -466,6 +466,24 @@ pub(super) fn handle_bg_message(s: &mut State, msg: BgMessage) -> bool {
             s.finish_local_audio_import(result);
             finished_channel = true;
         }
+        BgMessage::AudioExportProgress {
+            processed_s,
+            duration_s,
+        } => {
+            s.status = JobStatus::Running {
+                stage: "Exporting transcription audio".into(),
+                progress: if duration_s > 0.0 {
+                    (processed_s / duration_s).clamp(0.0, 0.99) as f32
+                } else {
+                    0.0
+                },
+                detail: format!("Isolating and leveling vocals · {processed_s:.0}s processed"),
+            };
+        }
+        BgMessage::AudioExportFinished { source, result } => {
+            s.finish_transcription_audio_export(source, result);
+            finished_channel = true;
+        }
         BgMessage::UrlDownloadProgress(prog) => {
             s.status = JobStatus::Running {
                 stage: format!(

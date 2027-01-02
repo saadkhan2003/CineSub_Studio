@@ -2,6 +2,11 @@ use anyhow::{Context, Result, bail};
 use std::path::Path;
 use std::process::Command;
 
+mod transcription_export;
+pub use transcription_export::export_transcription_audio;
+
+const VOCAL_LEVEL_FILTER: &str = "highpass=f=75,loudnorm=I=-16:TP=-1.5:LRA=11";
+
 /// Extracts 16 kHz mono 16-bit PCM WAV from any video/audio file using FFmpeg.
 pub fn extract_audio_to_f32(
     input: &Path,
@@ -139,8 +144,7 @@ pub fn resample_mono_44k_to_16k(samples_44k: &[f32], normalize_vocals: bool) -> 
         .arg(in_wav);
 
     if normalize_vocals {
-        cmd.arg("-af")
-            .arg("highpass=f=75,loudnorm=I=-16:TP=-1.5:LRA=11");
+        cmd.args(["-af", VOCAL_LEVEL_FILTER]);
     }
 
     cmd.arg("-ac")

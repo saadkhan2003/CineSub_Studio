@@ -59,6 +59,15 @@ first and rescues uncovered audio gaps with vocal isolation when needed.
 **Full Vocals** runs isolation across the clip. Isolation uses the CPU, while
 Whisper can run on the GPU.
 
+To prepare audio for an external transcriber, open the original media in
+**Studio** and choose **Export Audio** beside **Transcribe**. Vellum isolates
+vocals with Kim Vocal 2, removes low rumble, levels the vocals, and saves a
+16 kHz mono FLAC in a new folder beside the source. Use **Show Folder** to
+find the file. The export retains the original timeline, including quiet gaps,
+and finishes before local transcription. When you have the resulting SRT,
+open it in Studio with the original media still loaded. Use **Find Missing
+Speech** to review and rescue gaps before translating or publishing.
+
 When the whole clip is spoken in one language, use **Settings → Whisper →
 Source Audio Language** to skip automatic language detection. Keep **Auto** for clips
 with dialogue or recitation in more than one language. In the CLI, the equivalent

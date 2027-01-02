@@ -46,7 +46,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Release jobs check the pinned Rust toolchain, verify signed metadata with the updater key, and test clean installs and upgrades before publication.
 - Smart Auto reuses the loaded Whisper transcription engine during missing-speech gap rescue instead of reloading the model, and Whisper `initial_prompt` building deduplicates source terms (stripping `=>` / `->` targets) and truncates safely on UTF-8 boundaries.
 - Audio export streams typed PCM frame chunks through vocal separation to tighten buffer handling.
-- Updated release workflow actions: `softprops/action-gh-release` v3 and `actions/attest-build-provenance` v4.
+- Updated CI and release workflow actions (`softprops/action-gh-release` v3, `actions/attest-build-provenance` v4, `actions/cache` v6, `actions/download-artifact` v8) and Rust dependencies (`libloading` 0.9.1, `ureq` 3.6.1).
 
 ## [2.1.0] - 2026-12-31
 

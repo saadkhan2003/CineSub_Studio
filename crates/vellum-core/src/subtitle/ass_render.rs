@@ -62,7 +62,7 @@ impl Renderer {
 
         let module = candidates
             .iter()
-            .find_map(|name| unsafe { Library::new(name) }.ok())
+            .find_map(|name| unsafe { Library::new(*name) }.ok())
             .context("Could not load libass shared library")?;
         let (library, renderer, free_library, free_renderer, free_track, read, render, set_size) = unsafe {
             let init = *module.get::<Init>(b"ass_library_init")?;

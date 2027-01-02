@@ -203,7 +203,7 @@ impl<'a> VocalSeparator<'a> {
                 .context("Could not read decoded audio")?;
             let valid_bytes = raw.len();
             anyhow::ensure!(
-                valid_bytes % FRAME_BYTES == 0,
+                valid_bytes.is_multiple_of(FRAME_BYTES),
                 "Incomplete decoded audio frame."
             );
             let available = valid_bytes / FRAME_BYTES - TRIM;
@@ -213,11 +213,8 @@ impl<'a> VocalSeparator<'a> {
             let frames = available.min(GEN_SIZE);
 
             raw.resize(CHUNK_SIZE * FRAME_BYTES, 0);
-            for ((l, r), frame) in left
-                .iter_mut()
-                .zip(&mut right)
-                .zip(raw.chunks_exact(FRAME_BYTES))
-            {
+            let (stereo_frames, _) = raw.as_chunks::<FRAME_BYTES>();
+            for ((l, r), frame) in left.iter_mut().zip(&mut right).zip(stereo_frames) {
                 *l = f32::from(i16::from_le_bytes([frame[0], frame[1]])) / 32768.0;
                 *r = f32::from(i16::from_le_bytes([frame[2], frame[3]])) / 32768.0;
             }

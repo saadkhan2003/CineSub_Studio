@@ -356,6 +356,32 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("FLAC");
+        let prompt_copy = s.whisper_initial_prompt_text();
+        let mut actions = row().gap(6.0).center_y();
+        if let Some(prompt) = prompt_copy {
+            actions = actions.child(
+                ui::button_sm(
+                    p,
+                    "copy-transcription-prompt",
+                    "Copy Prompt",
+                    BtnVariant::Outline,
+                )
+                .help("Copy glossary & character names as Whisper initial_prompt")
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    tx.copy(prompt.clone());
+                    s.toast = Some("Copied Whisper initial prompt to clipboard.".into());
+                }),
+            );
+        }
+        actions = actions.child(
+            ui::button_sm(
+                p,
+                "reveal-transcription-audio",
+                "Show Folder",
+                BtnVariant::Outline,
+            )
+            .on_press(|s: &mut State| s.open_transcription_audio_folder()),
+        );
         out = out.child(
             row()
                 .key("transcription-audio-output")
@@ -380,15 +406,7 @@ pub(super) fn studio_cue_pane(s: &State, p: &Palette, qc: &QcReport) -> El {
                                 .color(p.fg_muted),
                         ),
                 )
-                .child(
-                    ui::button_sm(
-                        p,
-                        "reveal-transcription-audio",
-                        "Show Folder",
-                        BtnVariant::Outline,
-                    )
-                    .on_press(|s: &mut State| s.open_transcription_audio_folder()),
-                ),
+                .child(actions),
         );
     }
 

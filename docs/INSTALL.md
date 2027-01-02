@@ -62,11 +62,20 @@ Whisper can run on the GPU.
 To prepare audio for an external transcriber, open the original media in
 **Studio** and choose **Export Audio** beside **Transcribe**. Vellum isolates
 vocals with Kim Vocal 2, removes low rumble, levels the vocals, and saves a
-16 kHz mono FLAC in a new folder beside the source. Use **Show Folder** to
-find the file. The export retains the original timeline, including quiet gaps,
-and finishes before local transcription. When you have the resulting SRT,
-open it in Studio with the original media still loaded. Use **Find Missing
-Speech** to review and rescue gaps before translating or publishing.
+16 kHz mono FLAC (plus a `*.whisper-prompt.txt` glossary hint file when terms
+are configured) in a new folder beside the source. Use **Show Folder** to find
+the files or **Copy Prompt** to copy the character and glossary hints. The
+export retains the original timeline, including quiet gaps, and finishes before
+local transcription. To run Whisper Large-v3 on a Kaggle GPU, follow the
+[Kaggle transcription guide](KAGGLE_TRANSCRIPTION.md). When you have the
+resulting SRT, open it in Studio with the original media still loaded. Use
+**Find Missing Speech** to review and rescue gaps before translating or
+publishing.
+
+The CLI provides matching commands:
+- `vellum-cli run <media> --vocal-mode full-vocals` (or `smart-auto` / `fast-gpu`)
+- `vellum-cli export-audio <media> --series <preset> --write-prompt`
+- `vellum-cli export-prompt --series <preset>` (copy or write Whisper `initial_prompt` hints)
 
 When the whole clip is spoken in one language, use **Settings → Whisper →
 Source Audio Language** to skip automatic language detection. Keep **Auto** for clips

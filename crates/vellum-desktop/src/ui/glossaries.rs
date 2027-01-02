@@ -123,10 +123,12 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
     }
 
     let editing_custom = s.active_custom_bible.is_some();
-    let prompt_preview = s
-        .series
-        .initial_prompt()
+    let effective_prompt = s.whisper_initial_prompt_text();
+    let prompt_preview = effective_prompt
+        .as_deref()
         .unwrap_or("None (General 99-Language Whisper ASR)");
+    let copy_prompt_builtin = effective_prompt.clone();
+    let copy_prompt_custom = effective_prompt.clone();
     let bible_preview = s.series.llm_context_bible(s.settings.target_lang.code());
     let custom_count = s
         .custom_glossary
@@ -207,7 +209,33 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
                     .focus_border(p.ring)
                     .on_edit(|s: &mut State| &mut s.bible_body_input),
             )
-            .child(ui::section_label(p, "WHISPER ASR INITIAL PROMPT"))
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(6.0)
+                    .child(ui::section_label(p, "WHISPER ASR INITIAL PROMPT"))
+                    .child(spacer())
+                    .child(
+                        ui::button_sm(
+                            p,
+                            "gl-copy-cb-prompt",
+                            "Copy Prompt",
+                            if copy_prompt_custom.is_some() {
+                                BtnVariant::Outline
+                            } else {
+                                BtnVariant::Disabled
+                            },
+                        )
+                        .help("Copy combined Whisper initial_prompt for Kaggle or external transcribers")
+                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                            if let Some(ref prompt) = copy_prompt_custom {
+                                tx.copy(prompt.clone());
+                                s.toast = Some("Copied Whisper initial prompt to clipboard.".into());
+                            }
+                        }),
+                    ),
+            )
             .child(
                 text_input(&s.bible_prompt_input, p.font_mono_sm())
                     .key("gl-cb-prompt")
@@ -285,11 +313,47 @@ pub(super) fn page_glossaries(s: &State, p: &Palette) -> El {
             .child(
                 ui::card_padded(p, "gl-preview", 15.0)
                     .gap(8.0)
-                    .child(ui::card_header(
-                        p,
-                        "Whisper ASR Initial Prompt",
-                        "Biases local speech recognition toward your project's character names, places, and terminology.",
-                    ))
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .gap(8.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .gap(2.0)
+                                    .child(
+                                        text("Whisper ASR Initial Prompt")
+                                            .font(p.font_h2())
+                                            .color(p.fg),
+                                    )
+                                    .child(
+                                        text("Includes preset, custom glossary source terms, and Living Series Memory.")
+                                            .font(p.font_small())
+                                            .color(p.fg_muted),
+                                    ),
+                            )
+                            .child(
+                                ui::button_sm(
+                                    p,
+                                    "gl-copy-prompt",
+                                    "Copy Prompt",
+                                    if copy_prompt_builtin.is_some() {
+                                        BtnVariant::Outline
+                                    } else {
+                                        BtnVariant::Disabled
+                                    },
+                                )
+                                .help("Copy combined Whisper initial_prompt for Kaggle or external transcribers")
+                                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                                    if let Some(ref prompt) = copy_prompt_builtin {
+                                        tx.copy(prompt.clone());
+                                        s.toast = Some("Copied Whisper initial prompt to clipboard.".into());
+                                    }
+                                }),
+                            ),
+                    )
                     .child(
                         el().w_full()
                             .padding(10.0)

@@ -21,7 +21,7 @@ pub mod watch_folder;
 pub mod ytdl;
 
 use anyhow::Result;
-use glossary::{SeriesPreset, build_initial_prompt};
+use glossary::{SeriesPreset, build_initial_prompt_with_options};
 use std::path::{Path, PathBuf};
 use std::sync::{
     OnceLock,
@@ -446,16 +446,12 @@ fn run_pipeline_inner(
 
     let mem_additions = series_memory::SeriesMemory::load_for_series(req.series.cli_slug())
         .whisper_prompt_additions();
-    let merged_extra = match (req.extra_prompt.as_deref(), mem_additions.is_empty()) {
-        (Some(ex), false) => Some(format!("{ex}, {mem_additions}")),
-        (None, false) => Some(mem_additions),
-        (Some(ex), true) => Some(ex.to_string()),
-        (None, true) => None,
-    };
-    let initial_prompt = build_initial_prompt(
+    let initial_prompt = build_initial_prompt_with_options(
         req.series,
+        None,
         req.glossary_file.as_deref(),
-        merged_extra.as_deref(),
+        req.extra_prompt.as_deref(),
+        (!mem_additions.is_empty()).then_some(mem_additions.as_str()),
     )?;
 
     let model_file = req.whisper_model.file_name().unwrap_or_default();

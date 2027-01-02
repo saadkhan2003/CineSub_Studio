@@ -162,6 +162,31 @@ impl State {
         self.series_memory = SeriesMemory::load_for_series(slug);
     }
 
+    /// Builds the combined Whisper `initial_prompt` from the active series preset or custom
+    /// bible, custom glossary terms, and Living Series Memory for external transcribers.
+    pub fn whisper_initial_prompt_text(&self) -> Option<String> {
+        let custom_prompt = self.active_custom_bible.as_ref().and_then(|id| {
+            let text = self
+                .custom_bibles
+                .iter()
+                .find(|bible| &bible.id == id)
+                .map(|bible| bible.whisper_prompt.as_str())
+                .unwrap_or_default();
+            (!text.trim().is_empty()).then_some(text)
+        });
+        let custom_terms = self.custom_glossary.text.trim();
+        let mem_additions = self.series_memory.whisper_prompt_additions();
+        vellum_core::glossary::build_initial_prompt_with_options(
+            self.series,
+            custom_prompt,
+            None,
+            (!custom_terms.is_empty()).then_some(custom_terms),
+            (!mem_additions.is_empty()).then_some(mem_additions.as_str()),
+        )
+        .ok()
+        .flatten()
+    }
+
     fn active_bible_text_for_scout(&self) -> String {
         if let Some(ref id) = self.active_custom_bible {
             self.custom_bibles

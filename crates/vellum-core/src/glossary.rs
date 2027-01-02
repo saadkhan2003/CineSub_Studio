@@ -285,46 +285,100 @@ impl SeriesPreset {
     }
 }
 
-pub fn build_initial_prompt(
+/// Extracts clean source-language terms from glossary text lines (`Term => Target`,
+/// `Term -> Target`, or plain `Term`), skipping blanks and `#` comments.
+pub fn extract_glossary_source_terms(raw: &str) -> Vec<String> {
+    raw.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .flat_map(|line| {
+            let lhs = line
+                .split_once("=>")
+                .or_else(|| line.split_once("->"))
+                .map(|(left, _)| left)
+                .unwrap_or(line);
+            lhs.trim_start_matches('-').split([',', '|'])
+        })
+        .map(|term| term.trim().trim_end_matches('.').trim())
+        .filter(|term| !term.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Builds a Whisper `initial_prompt` from the active preset or custom bible prompt,
+/// optional glossary file, extra terms, and Living Series Memory additions.
+/// Terms are deduplicated case-insensitively and truncated safely on a UTF-8 boundary.
+pub fn build_initial_prompt_with_options(
     preset: SeriesPreset,
+    custom_prompt: Option<&str>,
     glossary_file: Option<&Path>,
     extra_prompt: Option<&str>,
+    memory_additions: Option<&str>,
 ) -> Result<Option<String>> {
-    let mut parts: Vec<String> = Vec::new();
+    let mut terms: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut push_terms = |items: Vec<String>| {
+        for item in items {
+            let trimmed = item.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let key = trimmed.to_lowercase();
+            if seen.insert(key) {
+                terms.push(trimmed.to_string());
+            }
+        }
+    };
 
-    if let Some(p) = preset.initial_prompt() {
-        parts.push(p.to_string());
+    if let Some(custom) = custom_prompt.filter(|p| !p.trim().is_empty()) {
+        push_terms(extract_glossary_source_terms(custom));
+    } else if let Some(preset_prompt) = preset.initial_prompt() {
+        push_terms(extract_glossary_source_terms(preset_prompt));
     }
 
     if let Some(path) = glossary_file {
         let raw = std::fs::read_to_string(path)
             .with_context(|| format!("Failed to read glossary file: {}", path.display()))?;
-        let cleaned: Vec<&str> = raw
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .collect();
-        if !cleaned.is_empty() {
-            parts.push(cleaned.join(", "));
-        }
+        push_terms(extract_glossary_source_terms(&raw));
     }
 
     if let Some(extra) = extra_prompt {
-        let trimmed = extra.trim();
-        if !trimmed.is_empty() {
-            parts.push(trimmed.to_string());
-        }
+        push_terms(extract_glossary_source_terms(extra));
     }
 
-    if parts.is_empty() {
-        Ok(None)
-    } else {
-        let mut combined = parts.join(" ");
-        if combined.len() > 800 {
-            combined.truncate(800);
-        }
-        Ok(Some(combined))
+    if let Some(mem) = memory_additions {
+        push_terms(extract_glossary_source_terms(mem));
     }
+
+    if terms.is_empty() {
+        return Ok(None);
+    }
+
+    let mut combined = format!("{}.", terms.join(", "));
+    const MAX_BYTES: usize = 800;
+    if combined.len() > MAX_BYTES {
+        let cut = combined.floor_char_boundary(MAX_BYTES);
+        let prefix = &combined[..cut];
+        let trimmed = prefix
+            .rsplit_once(", ")
+            .map(|(head, _)| head)
+            .unwrap_or(prefix)
+            .trim_end_matches(|c: char| c.is_whitespace() || c == ',' || c == '.');
+        combined = if trimmed.is_empty() {
+            prefix.trim().to_string()
+        } else {
+            format!("{trimmed}.")
+        };
+    }
+    Ok(Some(combined))
+}
+
+pub fn build_initial_prompt(
+    preset: SeriesPreset,
+    glossary_file: Option<&Path>,
+    extra_prompt: Option<&str>,
+) -> Result<Option<String>> {
+    build_initial_prompt_with_options(preset, None, glossary_file, extra_prompt, None)
 }
 
 pub fn normalize_turkish_text(input: &str) -> String {
@@ -838,4 +892,55 @@ pub fn extract_candidate_names(
     out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     out.truncate(24);
     out
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::*;
+
+    #[test]
+    fn extracts_source_terms_without_targets_or_comments() {
+        let raw = "# Characters\nOsman Bey => عثمان بے\n- Bala Hatun -> بالا خاتون\nSöğüt, İnegöl\n";
+        assert_eq!(
+            extract_glossary_source_terms(raw),
+            vec!["Osman Bey", "Bala Hatun", "Söğüt", "İnegöl"]
+        );
+    }
+
+    #[test]
+    fn builds_deduplicated_prompt_with_custom_override_and_memory() {
+        let prompt = build_initial_prompt_with_options(
+            SeriesPreset::KurulusOsman,
+            Some("Sultan Mehmed, Çandarlı Halil Paşa"),
+            None,
+            Some("Çandarlı Halil Paşa => چاندارلی خلیل پاشا\nZağanos Paşa"),
+            Some("Akşemseddin, Sultan Mehmed"),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            prompt,
+            "Sultan Mehmed, Çandarlı Halil Paşa, Zağanos Paşa, Akşemseddin."
+        );
+    }
+
+    #[test]
+    fn truncates_multibyte_prompts_on_utf8_boundaries() {
+        let long_terms = std::iter::repeat_n("Şehzade Öğretmen Çağrı", 60)
+            .enumerate()
+            .map(|(i, s)| format!("{s} {i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let prompt = build_initial_prompt_with_options(
+            SeriesPreset::None,
+            None,
+            None,
+            Some(&long_terms),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(prompt.len() <= 800);
+        assert!(prompt.ends_with('.'));
+    }
 }

@@ -16,6 +16,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Vellum starts in a compact Projects window with a searchable library, separate recovery actions, and link import. The window expands into Studio when the project is ready. Create named projects, browse for existing projects by source file, or filter and sort the library.
 - New local videos show media setup before Studio opens. Choose the original video or create a separate lossless audio project. Saved projects and local audio files open directly in Studio.
 - Open folders from Projects, Studio, or Batch Queue. A single episode can load its matching subtitle from a separate subfolder into a new project. Vellum keeps saved edits on reopening and queues multi-episode folders. Folder scans skip hidden entries, `Processed`, and Vellum output folders.
+- Subtitle-only Studio projects can attach media with **Add Video**, saving a video-backed copy with existing cue edits, translations, timing, and project settings while preserving the original subtitle-only project.
+- Studio adds **Export Audio** beside **Transcribe** to isolate vocals with Kim Vocal 2, remove low rumble, level loudness, and save a full-timeline 16 kHz mono FLAC (plus a sibling `*.whisper-prompt.txt` glossary hint file when terms are configured) in a new sibling folder for external transcribers.
+- **Glossaries** and the **Transcription audio ready** banner add **Copy Prompt** to copy the deduplicated Whisper `initial_prompt` (preset or custom Series Bible, custom glossary source terms, and Living Series Memory).
+- `vellum-cli` adds `--vocal-mode smart-auto|fast-gpu|full-vocals` on `run`, a standalone `export-audio` subcommand (with optional `--write-prompt`), and an `export-prompt` subcommand.
+- Added a ready-to-run Kaggle Whisper Large-v3 workflow (`scripts/kaggle/vellum_whisper_large_v3.ipynb`, `scripts/kaggle/transcribe_large_v3.py`, and `docs/KAGGLE_TRANSCRIPTION.md`) designed to consume Vellum's isolated FLAC and glossary hints and output a timestamped SRT ready for **Find Missing Speech → Vocal Split**.
 
 ### Fixed
 
@@ -39,6 +44,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Urdu font setup downloads Noto Nastaliq Urdu. Vellum can still use a licensed Jameel Noori Nastaleeq font installed by the user.
 - Watch Folder scans subfolders and ignores hidden entries, `Processed`, and Vellum output folders. Completed nested inputs are marked and moved into `Processed`.
 - Release jobs check the pinned Rust toolchain, verify signed metadata with the updater key, and test clean installs and upgrades before publication.
+- Smart Auto reuses the loaded Whisper transcription engine during missing-speech gap rescue instead of reloading the model, and Whisper `initial_prompt` building deduplicates source terms (stripping `=>` / `->` targets) and truncates safely on UTF-8 boundaries.
+- Audio export streams typed PCM frame chunks through vocal separation to tighten buffer handling.
+- Updated release workflow actions: `softprops/action-gh-release` v3 and `actions/attest-build-provenance` v4.
 
 ## [2.1.0] - 2026-12-31
 

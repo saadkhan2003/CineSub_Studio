@@ -25,6 +25,7 @@ impl State {
         }
 
         let cancel = Arc::new(AtomicBool::new(false));
+        let initial_prompt = self.whisper_initial_prompt_text();
         let (tx, rx) = mpsc::channel();
         let waker = Arc::clone(&self.waker);
         self.audio_export_cancel = Some(Arc::clone(&cancel));
@@ -44,12 +45,18 @@ impl State {
                     wake();
                 }
             };
-            let result = export_audio(&input, &vocal_model, &cancel, |processed_s, duration_s| {
-                send(BgMessage::AudioExportProgress {
-                    processed_s,
-                    duration_s,
-                });
-            });
+            let result = export_audio(
+                &input,
+                &vocal_model,
+                initial_prompt.as_deref(),
+                &cancel,
+                |processed_s, duration_s| {
+                    send(BgMessage::AudioExportProgress {
+                        processed_s,
+                        duration_s,
+                    });
+                },
+            );
             send(BgMessage::AudioExportFinished {
                 source: input,
                 result,
@@ -111,6 +118,7 @@ impl State {
 fn export_audio(
     input: &Path,
     vocal_model: &Path,
+    initial_prompt: Option<&str>,
     cancel: &AtomicBool,
     mut progress: impl FnMut(f64, f64),
 ) -> Result<Option<PathBuf>, String> {
@@ -118,8 +126,8 @@ fn export_audio(
         super::export_folder::create_dir(input, "transcription-audio").map_err(|error| {
             format!("Could not create the export folder beside the source: {error}")
         })?;
-    let output =
-        super::export_folder::base_in(directory.path(), input).with_extension("transcription.flac");
+    let base = super::export_folder::base_in(directory.path(), input);
+    let output = base.with_extension("transcription.flac");
     let duration = vellum_core::edit::probe_media_duration_s(input);
     let result =
         vellum_core::audio::export_transcription_audio(input, &output, vocal_model, cancel, |s| {
@@ -129,6 +137,10 @@ fn export_audio(
         return Ok(None);
     }
     result.map_err(|error| format!("{error:#}"))?;
+    if let Some(prompt) = initial_prompt.filter(|text| !text.trim().is_empty()) {
+        let prompt_path = base.with_extension("whisper-prompt.txt");
+        let _ = std::fs::write(&prompt_path, format!("{}\n", prompt.trim()));
+    }
     let _ = directory.keep();
     Ok(Some(output))
 }

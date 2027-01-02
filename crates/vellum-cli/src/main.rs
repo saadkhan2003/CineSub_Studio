@@ -1,3 +1,5 @@
+mod export;
+
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
 use std::io::Write;
@@ -108,6 +110,23 @@ impl From<CliFormat> for OutputFormat {
     }
 }
 
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum CliVocalMode {
+    SmartAuto,
+    FastGpu,
+    FullVocals,
+}
+
+impl From<CliVocalMode> for vellum_core::VocalIsolationMode {
+    fn from(v: CliVocalMode) -> Self {
+        match v {
+            CliVocalMode::SmartAuto => Self::SmartAuto,
+            CliVocalMode::FastGpu => Self::FastGpu,
+            CliVocalMode::FullVocals => Self::FullVocals,
+        }
+    }
+}
+
 #[derive(Parser, Debug)]
 #[command(
     name = "vellum-cli",
@@ -162,6 +181,10 @@ enum Commands {
 
         #[arg(long, default_value = "models/Kim_Vocal_2.onnx")]
         vocal_model: PathBuf,
+
+        /// Vocal isolation mode: smart-auto (default), fast-gpu, or full-vocals (full-clip Kim_Vocal_2)
+        #[arg(long, value_enum)]
+        vocal_mode: Option<CliVocalMode>,
 
         #[arg(long, default_value_t = false)]
         no_separate_vocals: bool,
@@ -265,6 +288,63 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         bilingual: bool,
     },
+
+    /// Isolate, filter rumble, level vocals, and export a 16 kHz mono FLAC for external transcribers (e.g. Kaggle)
+    ExportAudio {
+        /// Path to source video or audio file
+        input: PathBuf,
+
+        /// Optional output .flac path (defaults to a new sibling folder beside the source)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+
+        /// Path to Kim_Vocal_2.onnx vocal separation model
+        #[arg(long, default_value = "models/Kim_Vocal_2.onnx")]
+        vocal_model: PathBuf,
+
+        /// Series preset for optional sibling Whisper prompt export
+        #[arg(short, long, value_enum, default_value_t = CliSeries::None)]
+        series: CliSeries,
+
+        /// Optional glossary text file to include in the Whisper prompt sidecar
+        #[arg(long)]
+        glossary_file: Option<PathBuf>,
+
+        /// Optional extra terms to append to the Whisper prompt sidecar
+        #[arg(long)]
+        prompt: Option<String>,
+
+        /// Also write a sibling .whisper-prompt.txt containing glossary & character hints
+        #[arg(long, default_value_t = false)]
+        write_prompt: bool,
+    },
+
+    /// Export a series glossary & character list as a Whisper initial_prompt text hint
+    ExportPrompt {
+        /// Series preset to export hints for
+        #[arg(short, long, value_enum, default_value_t = CliSeries::HollywoodCinema)]
+        series: CliSeries,
+
+        /// Optional custom base prompt overriding the preset's built-in prompt
+        #[arg(long)]
+        custom_prompt: Option<String>,
+
+        /// Optional glossary file (`Term => Target` or plain terms)
+        #[arg(long)]
+        glossary_file: Option<PathBuf>,
+
+        /// Optional extra character names or domain terms
+        #[arg(long)]
+        prompt: Option<String>,
+
+        /// Optional Living Series Memory slug override (defaults to preset slug)
+        #[arg(long)]
+        memory_slug: Option<String>,
+
+        /// Optional output text file (prints to stdout when omitted)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
 }
 
 fn main() -> Result<()> {
@@ -326,6 +406,7 @@ fn main() -> Result<()> {
             model,
             vad_model,
             vocal_model,
+            vocal_mode,
             no_separate_vocals,
             save_stems,
             no_vad,
@@ -341,6 +422,8 @@ fn main() -> Result<()> {
             music_debug,
             verbose,
         } => {
+            let resolved_vocal_mode =
+                export::resolve_vocal_mode(no_separate_vocals, vocal_mode.map(Into::into))?;
             let req = PipelineRequest {
                 input,
                 output_base: output,
@@ -352,12 +435,8 @@ fn main() -> Result<()> {
                 whisper_model: model,
                 vad_model,
                 vocal_model,
-                vocal_mode: if no_separate_vocals {
-                    vellum_core::VocalIsolationMode::FastGpu
-                } else {
-                    vellum_core::VocalIsolationMode::SmartAuto
-                },
-                separate_vocals: !no_separate_vocals,
+                vocal_mode: resolved_vocal_mode,
+                separate_vocals: resolved_vocal_mode == vellum_core::VocalIsolationMode::FullVocals,
                 vocal_use_gpu: false,
                 save_stems,
                 use_vad: !no_vad,
@@ -605,5 +684,37 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
+        Commands::ExportAudio {
+            input,
+            output,
+            vocal_model,
+            series,
+            glossary_file,
+            prompt,
+            write_prompt,
+        } => export::run_export_audio(
+            input,
+            output,
+            vocal_model,
+            series.into(),
+            glossary_file,
+            prompt,
+            write_prompt,
+        ),
+        Commands::ExportPrompt {
+            series,
+            custom_prompt,
+            glossary_file,
+            prompt,
+            memory_slug,
+            output,
+        } => export::run_export_prompt(
+            series.into(),
+            custom_prompt,
+            glossary_file,
+            prompt,
+            memory_slug,
+            output,
+        ),
     }
 }
